@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { setCsrfToken } from '@/utils/request'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, onScopeDispose } from 'vue'
 import { changeOwnPassword, claimDailyCheckin, getCurrentUser, getSiteSettings, getUnreadNotificationCount, loginAccount, logoutAccount, redeemMatchmakingTrial, registerAccount } from '@/api'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -11,6 +11,8 @@ export const useAuthStore = defineStore('auth', () => {
   const announcement = ref({ enabled: false, title: '公告', content: '', tone: 'info' })
   const unreadNotifications = ref(0)
   const authPrompt = ref('')
+  const activeCheckin = shallowRef(null)
+  const checkingIn = computed(() => activeCheckin.value !== null)
   const pendingPath = ref('')
 
   const isLoggedIn = computed(() => Boolean(user.value?.id))
@@ -21,6 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   let refreshPending
   let identityVersion = 0
+  let claimVersion = 0
 
   function clearTaskSession() {
     try {
@@ -34,7 +37,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function stopCheckin() {
+    activeCheckin.value?.abort()
+    activeCheckin.value = null
+  }
+  onScopeDispose(stopCheckin)
+
   function applyUser(data) {
+    if (user.value?.id !== data?.id) stopCheckin()
     if (!data || typeof data !== 'object') {
       clearTaskSession()
       setCsrfToken('')
@@ -56,10 +66,14 @@ export const useAuthStore = defineStore('auth', () => {
   function refresh({ force = false } = {}) {
     if (refreshPending && !force) return refreshPending
     const version = identityVersion
+    const claimAtStart = claimVersion
     loading.value = true
     const request = Promise.all([getCurrentUser(), getSiteSettings().catch(() => null)])
       .then(async ([res, site]) => {
         if (version !== identityVersion || request !== refreshPending) return user.value
+        // Midnight refresh can be in flight as the first check-in completes.
+        // Re-read instead of rolling back a confirmed balance and card.
+        if (claimAtStart !== claimVersion && res.data?.id === user.value?.id) return refresh({ force: true })
         applyUser(res.data)
         if (site) {
           visibility.value = { ...visibility.value, ...(site.data?.visibility || {}) }
@@ -78,6 +92,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function changeIdentity(data) {
+    stopCheckin()
     identityVersion++
     refreshPending = null
     loading.value = false
@@ -120,14 +135,36 @@ export const useAuthStore = defineStore('auth', () => {
     if (user.value) user.value = { ...user.value, credits: Number(value || 0) }
   }
 
+  function requestCheckin() {
+    if (!isLoggedIn.value) requestLogin('/')
+    else if (!isMatchmakingTrial.value && !checkingIn.value) authPrompt.value = 'checkin'
+  }
+
   async function checkIn() {
     const owner = user.value?.id
-    const res = await claimDailyCheckin()
-    if (owner && user.value?.id === owner) {
-      const data = res.data || {}
+    if (!owner || isMatchmakingTrial.value || checkingIn.value) return
+    const request = new AbortController()
+    activeCheckin.value = request
+    const current = () => user.value?.id === owner && activeCheckin.value === request
+    try {
+      const { data } = await claimDailyCheckin(request.signal)
+      if (!current()) return
+      if (!data?.claimed) throw new Error('未能确认签到状态，请刷新后查看。')
+      claimVersion++
       user.value = { ...user.value, credits: Number(data.balance ?? user.value.credits), dailyCheckin: { ...data } }
+      return data
+    } catch (error) {
+      if (!current()) return
+      if (error.status && error.status < 500) throw error
+      // The POST may have committed before the connection dropped. Only a
+      // fresh read can confirm that. Never repeat the write automatically.
+      const fresh = await refresh({ force: true }).catch(() => null)
+      if (!current()) return
+      if (fresh?.dailyCheckin?.claimed && fresh.dailyCheckin.tarotCard) return fresh.dailyCheckin
+      throw new Error('暂时无法确认签到结果，请刷新后查看。')
+    } finally {
+      if (current()) activeCheckin.value = null
     }
-    return res.data
   }
 
   function isPaused(feature) {
@@ -155,5 +192,5 @@ export const useAuthStore = defineStore('auth', () => {
   function clearAuthPrompt() { authPrompt.value = '' }
   function consumePendingPath() { const path = pendingPath.value; pendingPath.value = ''; authPrompt.value = ''; return path }
 
-  return { user, loading, isLoggedIn, isRoot, isMatchmakingTrial, credits, dailyCheckin, visibility, pausedFeatures, announcement, unreadNotifications, authPrompt, isPaused, canView, requestLogin, requestPermissionDenied, clearAuthPrompt, consumePendingPath, refresh, refreshUnreadNotifications, login, register, redeemTrial, logout, changePassword, updateCredits, checkIn }
+  return { user, loading, checkingIn, requestCheckin, isLoggedIn, isRoot, isMatchmakingTrial, credits, dailyCheckin, visibility, pausedFeatures, announcement, unreadNotifications, authPrompt, isPaused, canView, requestLogin, requestPermissionDenied, clearAuthPrompt, consumePendingPath, refresh, refreshUnreadNotifications, login, register, redeemTrial, logout, changePassword, updateCredits, checkIn }
 })

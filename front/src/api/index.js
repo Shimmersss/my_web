@@ -76,8 +76,10 @@ export function changeOwnPassword(currentPassword, newPassword) {
   return put("/auth/password", { currentPassword, newPassword });
 }
 
-export function claimDailyCheckin() {
-  return post("/auth/daily-checkin", {});
+export function claimDailyCheckin(signal) {
+  return requestWithOptions("/auth/daily-checkin", {
+    method: "POST", body: "{}", signal, timeoutMs: 15000,
+  });
 }
 
 export function getDailyCheckinLeaderboard({ signal } = {}) {

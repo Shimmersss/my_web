@@ -12,9 +12,29 @@ import { pdfTextLines } from '../src/utils/pdfText.js'
 import { requestChannel } from '../src/utils/requestChannel.js'
 import { cleanExcerpt } from '../src/utils/excerpt.js'
 import { clockLabel, createClock, dayKey, readClock, remainingMs, settle, toggleClock } from '../src/utils/focusClock.js'
+import { dayHeading, nextStationDay, stationDay } from '../src/utils/stationDay.js'
+import { ticketLabel } from '../src/components/common/ticketPrint.js'
 import { taskRows } from '../src/utils/taskList.js'
 import { tools } from '../src/utils/navigation.js'
 import { contrastRatio, filterTemplates, specimenInk } from '../src/views/PptGenerate/styleLibrary.js'
+
+test('the station, daily card and leaderboard roll over at Beijing midnight', () => {
+  const midnight = Date.parse('2027-01-01T00:00:00+08:00')
+  assert.equal(stationDay(midnight - 1), '2026-12-31')
+  assert.equal(stationDay(midnight), '2027-01-01')
+  assert.equal(nextStationDay(midnight - 1), midnight)
+  assert.equal(nextStationDay(midnight), midnight + 86400000)
+  assert.equal(dayHeading(stationDay(midnight)), '1月1日  星期五')
+})
+
+test('souvenir prints only day and public card labels from a matching snapshot', () => {
+  const day = '2026-12-27'
+  const card = { name: '星星', themeName: '海岸', date: day, username: 'private', balance: 99, id: 1 }
+  assert.deepEqual(ticketLabel(day, card), { day, stamped: true, title: '星星', edition: '海岸' })
+  assert.equal(ticketLabel(day, null).stamped, false)
+  assert.equal(ticketLabel(day, { ...card, date: '2026-12-26' }).stamped, false)
+  assert.deepEqual(ticketLabel(day, { date: day, name: '太阳' }), { day, stamped: true, title: '太阳', edition: '海岸线' })
+})
 
 test('locate exact, unique passages across PDF runs using native text offsets', () => {
   assert.deepEqual(passageBounds(['海', ' 岸\n🌊', '', '列 车', ' 到站'], ' 岸🌊\n列车'), {

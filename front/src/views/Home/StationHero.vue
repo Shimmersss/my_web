@@ -17,7 +17,8 @@
   </StationLandscape>
 </template>
 <script setup>
-import { onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
+import { dayHeading } from '@/utils/stationDay'
 import { NIcon } from 'naive-ui'
 import { SearchOutline } from '@vicons/ionicons5'
 import StationLandscape from '@/components/common/StationLandscape.vue'
@@ -25,11 +26,7 @@ import { useWorkbench } from '@/stores/workbench'
 
 const desk = useWorkbench()
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
-const format = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
-const today = () => format.format(new Date()).replace('星期', '  星期')
-const date = ref(today())
-const timer = window.setInterval(() => { date.value = today() }, 60000)
-onBeforeUnmount(() => window.clearInterval(timer))
+const date = computed(() => dayHeading(desk.today))
 </script>
 <style scoped>
 .home-hero { display: grid; align-items: center; min-height: clamp(300px, 26.5vw, 375px); }

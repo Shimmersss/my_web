@@ -1,6 +1,6 @@
 <template>
   <header class="app-header">
-    <StationNavigation :busy="checkingIn" @login="openLogin" @password="openPasswordModal"
+    <StationNavigation :busy="auth.checkingIn" @login="openLogin" @password="openPasswordModal"
       @checkin="handleDailyCheckin" @logout="handleLogout" />
     <ToolSearch />
 
@@ -45,8 +45,15 @@
       </form>
     </n-modal>
 
-    <n-modal v-model:show="dailyTarotOpen" preset="card" class="daily-tarot-modal" title="今日塔罗" :bordered="false" closable>
-      <DailyTarotCard v-if="dailyTarotCard" :card="dailyTarotCard" />
+    <n-modal v-model:show="dailyTarotOpen" preset="card" class="daily-tarot-modal"
+      role="dialog" aria-label="今日塔罗" aria-modal="true" :bordered="false" closable>
+      <template #header>
+        <div class="daily-heading">
+          今日塔罗
+          <span v-if="dailyAward" class="daily-award" role="status">签到 +{{ dailyAward }} 积分</span>
+        </div>
+      </template>
+      <DailyTarotCard v-if="dailyTarotCard && dailyTarotOpen" :card="dailyTarotCard" />
     </n-modal>
   </header>
 </template>
@@ -68,7 +75,6 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const message = useMessage()
-const checkingIn = ref(false)
 const authModalOpen = ref(false)
 const authMode = ref('login')
 const authSubmitting = ref(false)
@@ -77,6 +83,7 @@ const passwordModalOpen = ref(false)
 const passwordSubmitting = ref(false)
 const passwordError = ref('')
 const dailyTarotOpen = ref(false)
+const dailyAward = ref(0)
 const dailyTarotCard = ref(null)
 const DailyTarotCard = defineAsyncComponent(() => import('./DailyTarotCard.vue'))
 const authForm = reactive({
@@ -130,6 +137,9 @@ watch(passwordModalOpen, open => {
 watch(() => auth.authPrompt, prompt => {
   if (prompt === 'login') {
     openLogin()
+  } else if (prompt === 'checkin') {
+    auth.clearAuthPrompt()
+    handleDailyCheckin()
   } else if (prompt === 'forbidden') {
     message.error(auth.isMatchmakingTrial ? '内测身份只能使用月下占卜' : '当前账号没有访问权限')
     auth.clearAuthPrompt()
@@ -220,9 +230,15 @@ async function handleLogout() {
   }
 }
 
+watch([() => auth.user?.id, () => auth.dailyCheckin?.date], () => {
+  dailyTarotOpen.value = false
+  dailyTarotCard.value = null
+}, { flush: 'sync' })
+
 async function handleDailyCheckin() {
-  if (checkingIn.value) return
-  checkingIn.value = true
+  if (auth.checkingIn || !auth.isLoggedIn || auth.isMatchmakingTrial) return
+  const owner = auth.user.id
+  dailyAward.value = 0
   try {
     if (auth.dailyCheckin?.claimed && auth.dailyCheckin?.tarotCard) {
       dailyTarotCard.value = auth.dailyCheckin.tarotCard
@@ -230,16 +246,15 @@ async function handleDailyCheckin() {
       return
     }
     const result = await auth.checkIn()
-    if (result?.tarotCard) {
+    if (!result || auth.user?.id !== owner) return
+    if (result.tarotCard) {
+      dailyAward.value = result.granted || 0
       dailyTarotCard.value = result.tarotCard
       dailyTarotOpen.value = true
-    }
-    if (result?.granted) message.success(`签到成功，获得 ${result.granted} 积分和一张今日牌`)
+    } else if (result.granted) message.success(`签到成功，获得 ${result.granted} 积分`)
     else message.info('今天已经签到过了')
   } catch (error) {
-    message.error(error.message || '签到失败，请稍后重试')
-  } finally {
-    checkingIn.value = false
+    if (auth.user?.id === owner) message.error(error.message || '签到失败，请稍后重试')
   }
 }
 </script>
@@ -256,5 +271,23 @@ async function handleDailyCheckin() {
 .password-change-note { font-size: 14px; color: var(--desk-muted); }
 @media(max-height: 640px) { .account-scene { display: none; } .auth-form { gap: 12px; } }
 
-:global(.daily-tarot-modal) { width: min(650px, calc(100vw - 28px)); }
+:global(.daily-tarot-modal.n-card) {
+  width: min(674px, calc(100vw - 26px));
+  border-radius: 20px; background: var(--desk-surface);
+  --n-padding-bottom: 20px !important;
+}
+.daily-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.daily-award {
+  font-size: 13px; font-weight: 600; border-radius: 18px; padding: 3px 11px;
+  background: var(--station-teal-soft); color: var(--station-teal);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .daily-award { animation: credited .55s .35s var(--desk-ease) both; }
+  @keyframes credited { from { opacity: 0; transform: translateY(7px) scale(.9); } }
+}
+@media (max-width: 560px), (max-height: 545px) {
+  :global(.daily-tarot-modal.n-card) {
+    --n-padding-left: 16px !important; --n-padding-top: 11px !important; --n-padding-bottom: 11px !important;
+  }
+}
 </style>

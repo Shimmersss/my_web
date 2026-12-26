@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, onScopeDispose } from 'vue'
+import { nextStationDay, stationDay } from '@/utils/stationDay'
 import { visibleTools, tools } from '@/utils/navigation'
 import { isAndroidMobileWeb } from '@/utils/androidBridge'
 import { useAuthStore } from './auth'
@@ -15,6 +16,30 @@ function readPins() {
 
 export const useWorkbench = defineStore('workbench', () => {
   const auth = useAuthStore()
+  const today = ref(stationDay())
+  let midnight
+  function syncDay() {
+    clearTimeout(midnight)
+    const current = stationDay()
+    if (today.value !== current) {
+      today.value = current
+      // Waking from sleep can skip more than one midnight. Read once, never claim.
+      if (auth.isLoggedIn) auth.refresh({ force: true }).catch(() => {})
+    }
+    midnight = window.setTimeout(syncDay, Math.max(1000, nextStationDay() - Date.now() + 300))
+  }
+  function onVisible() {
+    if (!document.hidden) syncDay()
+  }
+  syncDay()
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', syncDay)
+  onScopeDispose(() => {
+    clearTimeout(midnight)
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('pageshow', syncDay)
+  })
+
   const searchOpen = ref(false)
   const pins = ref(readPins())
   const entries = computed(() => visibleTools(auth, isAndroidMobileWeb()))
@@ -30,5 +55,5 @@ export const useWorkbench = defineStore('workbench', () => {
     return true
   }
 
-  return { searchOpen, pins, entries, byKey, sorted, togglePin }
+  return { today, searchOpen, pins, entries, byKey, sorted, togglePin }
 })

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createPinia } from 'pinia'
 
 // Mirror Vite's environment replacement while testing the actual shared request code.
 const source = (await readFile(new URL('../src/utils/request.js', import.meta.url), 'utf8')).replace('import.meta.env.VITE_API_BASE_URL', "''")
@@ -53,13 +54,109 @@ test('CSRF survives blocked storage in memory and respects removal in another ta
   }
 })
 
-async function loadApi() {
+async function apiModuleUrl() {
   const requestUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
   const apiSource = (await readFile(new URL('../src/api/index.js', import.meta.url), 'utf8'))
     .replace('"@/utils/request"', JSON.stringify(requestUrl))
     .replace('import { requestAndroidDownload } from "@/utils/androidBridge";', 'const requestAndroidDownload = () => { throw new Error("unused in quota save") };')
-  return import(`data:text/javascript;base64,${Buffer.from(apiSource).toString('base64')}`)
+  return `data:text/javascript;base64,${Buffer.from(apiSource).toString('base64')}`
 }
+
+async function loadApi() {
+  return import(await apiModuleUrl())
+}
+
+// Resolve the same Pinia store and request functions as the site. Controlling
+// fetch completion order lets the two account races run without timing sleeps.
+async function dailyStore(t, respond) {
+  const requestUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const accountSource = (await readFile(new URL('../src/stores/auth.js', import.meta.url), 'utf8'))
+    .replace("'vue'", JSON.stringify(import.meta.resolve('vue')))
+    .replace("'pinia'", JSON.stringify(import.meta.resolve('pinia')))
+    .replace("'@/api'", JSON.stringify(await apiModuleUrl()))
+    .replace("'@/utils/request'", JSON.stringify(requestUrl))
+  const { useAuthStore } = await import(`data:text/javascript;base64,${Buffer.from(accountSource).toString('base64')}`)
+  const auth = useAuthStore(createPinia())
+  const previousFetch = globalThis.fetch
+  const previousStorage = globalThis.localStorage
+  const storage = new Map()
+  globalThis.localStorage = {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)
+  }
+  setCsrfToken('test-csrf')
+  t.after(() => {
+    auth.$dispose()
+    setCsrfToken('')
+    globalThis.localStorage = previousStorage
+    globalThis.fetch = previousFetch
+  })
+  globalThis.fetch = async (url, options) => {
+    const data = ['/api/auth/site-settings', '/api/notifications/unread-count'].includes(url)
+      ? {} : await respond(url, options)
+    return Response.json({ code: 200, data })
+  }
+  auth.user = { id: 1, credits: 30, dailyCheckin: { claimed: false } }
+  return auth
+}
+
+const claimed = { claimed: true, balance: 32, granted: 2, tarotCard: { name: '星星' } }
+
+test('a wake-up read started before a claim cannot roll the badge and balance back', async t => {
+  let finish, reads = 0
+  const auth = await dailyStore(t, url => {
+    if (url === '/api/auth/daily-checkin') return claimed
+    assert.equal(url, '/api/auth/me')
+    if (++reads === 1) return new Promise(resolve => { finish = resolve })
+    return { id: 1, credits: 32, dailyCheckin: claimed }
+  })
+  const waking = auth.refresh()
+  await auth.checkIn()
+  finish({ id: 1, credits: 30, dailyCheckin: { claimed: false } })
+  await waking
+  assert.equal(reads, 2)
+  assert.equal(auth.credits, 32)
+  assert.equal(auth.dailyCheckin.claimed, true)
+  assert.equal(auth.loading, false)
+})
+
+test('a late daily result is discarded even if a new owner is already checking in', async t => {
+  const requests = []
+  const auth = await dailyStore(t, (url, options) => {
+    if (url === '/api/auth/logout') return {}
+    assert.equal(url, '/api/auth/daily-checkin')
+    return new Promise(resolve => requests.push({ resolve, signal: options.signal }))
+  })
+  const first = auth.checkIn()
+  await auth.checkIn()
+  assert.equal(requests.length, 1)
+  await auth.logout()
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(auth.checkingIn, false)
+  auth.user = { id: 2, credits: 5, dailyCheckin: { claimed: false } }
+  const second = auth.checkIn()
+  requests[0].resolve(claimed)
+  assert.equal(await first, undefined)
+  assert.equal(auth.credits, 5)
+  assert.equal(auth.checkingIn, true)
+  requests[1].resolve({ ...claimed, balance: 7 })
+  await second
+  assert.equal(auth.credits, 7)
+  assert.equal(auth.checkingIn, false)
+})
+
+test('an uncertain daily write is reconciled by one read, never another POST', async t => {
+  const calls = []
+  const auth = await dailyStore(t, (url, options) => {
+    calls.push([url, options.method || 'GET'])
+    if (url === '/api/auth/daily-checkin') throw new DOMException('Timeout', 'AbortError')
+    return { id: 1, credits: 32, dailyCheckin: { claimed: true, tarotCard: claimed.tarotCard } }
+  })
+  const result = await auth.checkIn()
+  assert.deepEqual(calls, [['/api/auth/daily-checkin', 'POST'], ['/api/auth/me', 'GET']])
+  assert.equal(result.tarotCard.name, '星星')
+  assert.equal(result.granted, undefined)
+  assert.equal(auth.credits, 32)
+})
 
 test('admin quota save transmits moonlit draw price with the existing billing fields', async () => {
   const { updateQuotaSettings } = await loadApi()

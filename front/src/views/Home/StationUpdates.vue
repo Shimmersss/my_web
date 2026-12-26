@@ -30,15 +30,28 @@
     <div class="panel board">
       <header>
         <h2><n-icon size="22"><TrophyOutline /></n-icon>今日签到榜</h2>
-        <span>前 10 名</span>
+        <button v-if="condensed.length < rows.length && !boardFailed" class="unfold" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ expanded ? '收起榜单' : '展开前 ' + rows.length + ' 名' }}
+          <n-icon size="14"><ChevronDownOutline /></n-icon>
+        </button>
+        <span v-else>前 10 名</span>
       </header>
+      <div v-if="canVisit" class="arrival">
+        <StationTicket :day="auth.dailyCheckin?.date || desk.today" :card="card" />
+        <button type="button" class="visit" :disabled="auth.checkingIn || auth.loading" @click="auth.requestCheckin">
+          <n-icon size="18"><TicketOutline /></n-icon>
+          {{ auth.checkingIn ? '正在签到…' : !auth.isLoggedIn ? '登录后签到' : card ? '查看今日牌' : '签到领今日牌' }}
+        </button>
+      </div>
       <div aria-live="polite">
         <p v-if="boardFailed" class="state">签到榜加载失败 <button @click="reloadBoard">重新加载</button></p>
-        <p v-else-if="boardLoading" class="state">正在读取签到记录…</p>
-        <p v-else-if="!leaders?.length" class="state">今天还没有人签到。</p>
+        <p v-else-if="boardLoading && !leaders" class="state">正在读取签到记录…</p>
+        <p v-else-if="!rows.length" class="state">今天还没有人签到。</p>
         <ol v-else class="leaders">
-          <li v-for="(item, index) in leaders.slice(0, 10)" :key="index">
-            <b>{{ index + 1 }}</b><span>{{ item.username }}</span><small>+{{ item.amount }} 积分</small>
+          <li v-for="item in expanded ? rows : condensed" :key="item.username" :value="item.place">
+            <b>{{ item.place }}</b>
+            <span>{{ item.username }}<i v-if="item.mine">我</i></span>
+            <small>+{{ item.amount }} 积分</small>
           </li>
         </ol>
       </div>
@@ -57,7 +70,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
-import { LogoGithub, TrophyOutline, StarOutline } from '@vicons/ionicons5'
+import StationTicket from '@/components/common/StationTicket.vue'
+import { ChevronDownOutline, LogoGithub, TrophyOutline, StarOutline, TicketOutline } from '@vicons/ionicons5'
 import { getDailyCheckinLeaderboard, getGithubRankings, getHomeDailyStatus } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkbench } from '@/stores/workbench'
@@ -71,7 +85,24 @@ const periods = [{ id: 'weekly', title: '周榜' }, { id: 'monthly', title: '月
 const { data: rankings, loading: rankingLoading, failed: rankingFailed, load: reloadRanking } = useRemotePanel(getGithubRankings, () => news.value && !auth.loading)
 const { data: status, failed: statusFailed, load: reloadStatus } = useRemotePanel(getHomeDailyStatus)
 const { data: leaders, loading: boardLoading, failed: boardFailed, load: reloadBoard } = useRemotePanel(getDailyCheckinLeaderboard)
+const expanded = ref(false)
+const rows = computed(() => Array.isArray(leaders.value)
+  ? leaders.value.slice(0, 10).map((row, i) => ({
+      ...row, place: i + 1, mine: !auth.isMatchmakingTrial && row.username === auth.user?.username,
+    }))
+  : [])
+// Keep the viewer's true position visible below the podium when the board is folded.
+const condensed = computed(() => rows.value.filter(row => row.place <= 3 || row.mine))
+const card = computed(() => auth.dailyCheckin?.claimed ? auth.dailyCheckin.tarotCard : null)
+const canVisit = computed(() => !auth.isMatchmakingTrial && (!auth.isLoggedIn || card.value || auth.dailyCheckin?.enabled))
 watch(() => auth.dailyCheckin?.claimed, (claimed, previous) => { if (claimed && previous === false) reloadBoard() })
+watch(() => desk.today, () => {
+  expanded.value = false
+  leaders.value = null
+  reloadBoard()
+  reloadStatus()
+  if (news.value) reloadRanking()
+})
 const stars = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const projects = computed(() => (rankings.value?.[period.value]?.projects || [])
   .filter(project => /^[\w.-]+\/[\w.-]+$/.test(project.full_name)).slice(0, 3))
@@ -106,7 +137,25 @@ button { cursor: pointer; border: none; background: none; color: var(--desk-acce
 .project-list small { gap: 4px; }
 .project-list p { margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 li + li { border-top: 1px solid var(--desk-border); }
-.leaders li { padding: 9px 0; }
+.arrival { margin: 16px 0 6px; }
+.ticket { max-width: 444px; margin-inline: auto; }
+.visit {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--station-teal); border-radius: 11px; min-height: 42px;
+  background: var(--station-teal-soft); width: 100%; margin: 12px auto 0;
+  font-size: 14px; font-weight: 600; max-width: 444px;
+}
+.visit:hover { color: var(--desk-text); }
+.visit:disabled { cursor: wait; opacity: .65; }
+.arrival + div .state { padding: 10px 0; }
+.unfold { color: var(--station-teal); font-size: 13px; display: flex; gap: 4px; align-items: center; min-height: 38px; }
+.unfold[aria-expanded=true] .n-icon { transform: rotate(180deg); }
+.unfold:hover { text-decoration: underline; }
+.leaders li { padding: 9px 0; grid-template-columns: 24px minmax(0, 1fr) auto; }
+.leaders span i {
+  font-size: 12px; color: var(--station-teal); background: var(--station-teal-soft);
+  border-radius: 7px; padding: 2px 6px; margin-left: 6px; font-style: normal;
+}
 .leaders small { color: var(--station-teal); font-weight: 600; }
 .more { margin-top: auto; padding-top: 10px; font-weight: 600; font-size: 14px; }
 .more:hover { text-decoration: underline; }

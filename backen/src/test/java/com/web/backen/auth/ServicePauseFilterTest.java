@@ -18,6 +18,7 @@ class ServicePauseFilterTest {
         assertEquals("Contact", ServicePauseFilter.featureFor("/api/ppt-generate/tasks"));
         assertEquals("ImageGenerate", ServicePauseFilter.featureFor("/api/image-generate"));
         assertEquals("Publications", ServicePauseFilter.featureFor("/api/zotero/items"));
+        assertEquals("Publications", ServicePauseFilter.featureFor("/api/zotero/snapshot"));
         assertNull(ServicePauseFilter.featureFor("/api/translate/tasks"));
         assertNull(ServicePauseFilter.featureFor("/api/zotero-other"));
     }

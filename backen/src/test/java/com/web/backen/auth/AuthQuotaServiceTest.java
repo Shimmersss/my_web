@@ -1,5 +1,6 @@
 package com.web.backen.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.backen.config.AuthConfig;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -192,6 +193,33 @@ class AuthQuotaServiceTest {
         assertEquals(7, services.quota().balance(userId));
         assertEquals(1, services.jdbc().queryForObject("SELECT COUNT(*) FROM daily_checkins WHERE user_id=?", Integer.class, userId));
         assertEquals(1, services.jdbc().queryForObject("SELECT COUNT(*) FROM credit_transactions WHERE user_id=? AND kind='DAILY_CHECKIN'", Integer.class, userId));
+    }
+
+    @Test
+    void checkinAndAdminListsExposeLowercaseJsonFieldsOnH2() {
+        TestServices services = newServices();
+        QuotaService quota = services.quota();
+        quota.createInvite(1L, "test-list", 1, 1);
+        long id = services.auth().register("reader", "test-password", "test-list").id();
+        quota.claimDailyCheckin(id);
+        // Keep this field-name check independent of the build host's SQL time zone.
+        services.jdbc().update("UPDATE credit_transactions SET created_at=? WHERE kind='DAILY_CHECKIN'",
+                LocalDate.now(ZoneId.of("Asia/Shanghai")).atTime(12, 0));
+        // A Spring column map is case insensitive for get(). Inspect the JSON the browser receives.
+        ObjectMapper json = new ObjectMapper();
+        var leader = json.valueToTree(quota.dailyCheckinLeaderboard()).path(0);
+        assertEquals("reader", leader.path("username").asText());
+        assertEquals(2, leader.path("amount").asInt());
+        assertTrue(leader.has("created_at"));
+        assertEquals(3, leader.size());
+        var account = json.valueToTree(quota.users()).path(1);
+        assertEquals("reader", account.path("username").asText());
+        assertFalse(account.has("password_hash"));
+        assertEquals(3, account.path("credits").asInt());
+        assertEquals(1, json.valueToTree(quota.invites()).path(0).path("used_count").asInt());
+        var latest = json.valueToTree(quota.transactions()).path(0);
+        assertEquals("DAILY_CHECKIN", latest.path("kind").asText());
+        assertEquals(3, latest.path("balance_after").asInt());
     }
 
     @Test

@@ -148,10 +148,11 @@ public class AdminAccountController {
             authService.requireCsrf(request);
             authService.requireRoot(request);
             runtimeConfigService.update(body);
-            zoteroCache.refreshAsync();
-            pptGenerationService.cleanupHistory();
-            translationService.cleanupHistory();
-            imageGenerationService.cleanupHistory();
+            // Keep independent admin edits local to the submitted settings.
+            if (!map(body.get("zotero")).isEmpty()) zoteroCache.refreshAsync();
+            if (!map(body.get("pptRetention")).isEmpty()) pptGenerationService.cleanupHistory();
+            if (!map(body.get("translationRetention")).isEmpty()) translationService.cleanupHistory();
+            if (!map(body.get("imageRetention")).isEmpty()) imageGenerationService.cleanupHistory();
             return ResponseEntity.ok(Map.of("code", 200, "data", publicApiSettings(), "message", "success"));
         } catch (AuthException e) { return error(e); }
     }

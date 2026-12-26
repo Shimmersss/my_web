@@ -171,8 +171,18 @@ public class TranslationService {
             if (user != null && !user.isRoot() && session.getUserId() != user.id()) {
                 throw new IllegalArgumentException("任务不存在");
             }
-            if (Set.of("queued", "translating", "completed", "cancelled").contains(session.getStatus())) {
+            if (sessions.get(taskId) != session) throw new IllegalArgumentException("任务不存在");
+            if (Set.of("creating", "queued", "translating", "completed", "cancelled").contains(session.getStatus())) {
                 return session;
+            }
+            // A retry reuses the task directory. Never replace its previous spend ID while a refund is outstanding.
+            if (session.isRefundPending()) {
+                try {
+                    refundIfNeeded(session, "翻译重试前补偿额度");
+                } catch (RuntimeException error) {
+                    throw new IllegalStateException("上次翻译的积分仍待返还，请稍后重试");
+                }
+                if (session.isRefundPending()) throw new IllegalStateException("上次翻译的积分仍待返还，请稍后重试");
             }
             int effectiveStart = Math.max(1, startPage);
             int effectiveEnd = Math.min(endPage, session.getTotalPages());
@@ -215,16 +225,21 @@ public class TranslationService {
             session.setProgressStage("queued");
             session.setStatus("queued");
             saveMetadata(session);
-        }
-
-        try {
-            taskFutures.put(session.getTaskId(), executor.submit(() -> runTranslation(session)));
-        } catch (RejectedExecutionException e) {
-            refundIfNeeded(session, "翻译队列已满自动退回额度");
-            session.setStatus("preview");
-            session.setProgressStage("");
-            saveMetadata(session);
-            throw new IllegalStateException("翻译队列已满，请等待前面的任务完成后再提交");
+            try {
+                enqueue(session);
+            } catch (RejectedExecutionException e) {
+                try {
+                    refundIfNeeded(session, "翻译队列已满自动退回额度");
+                } catch (RuntimeException error) {
+                    session.setRefundPending(true);
+                    session.setRefundError("退款待重试");
+                }
+                session.setStatus(session.isRefundPending() ? "error" : "preview");
+                session.setProgressStage(session.isRefundPending() ? "error" : "");
+                session.setErrorMessage("翻译队列已满，请稍后重新提交");
+                saveMetadata(session);
+                throw new IllegalStateException("翻译队列已满，请等待前面的任务完成后再提交");
+            }
         }
 
         updateQueuePositions();
@@ -366,19 +381,35 @@ public class TranslationService {
         return safeBaseName(session.getFileName()) + suffix;
     }
 
+    private void enqueue(TranslationSession session) {
+        String id = session.getTaskId();
+        // A retry can start while the previous invocation is finishing its housekeeping.
+        FutureTask<Void> future = new FutureTask<>(() -> runTranslation(session), null) {
+            @Override protected void done() { taskFutures.remove(id, this); }
+        };
+        taskFutures.put(id, future);
+        try { executor.execute(future); }
+        catch (RejectedExecutionException error) {
+            taskFutures.remove(id, future);
+            throw error;
+        }
+    }
+
     private void runTranslation(TranslationSession session) {
-        if ("cancelled".equals(session.getStatus())) return;
-        session.setStatus("translating");
-        session.setProgressStage("starting");
-        session.setQueuePosition(0);
-        session.setCompletedAt(0);
-        saveMetadata(session);
+        synchronized (session) {
+            if ("cancelled".equals(session.getStatus())) return;
+            session.setStatus("translating");
+            session.setProgressStage("starting");
+            session.setQueuePosition(0);
+            session.setCompletedAt(0);
+            saveMetadata(session);
+        }
         updateQueuePositions();
         emit(session, "layout", Map.of("message", session.isImageInput()
                 ? "正在使用视觉模型识别图片文字并生成译文图像"
                 : "正在使用 BabelDOC 分析版面、翻译并重建 PDF"));
 
-        while (true) {
+        while (!"cancelled".equals(session.getStatus())) {
             try {
                 // A pressure-triggered process has just been terminated.  Waiting here is
                 // essential: translatePdf otherwise starts its first pending chunk before
@@ -420,30 +451,33 @@ public class TranslationService {
                                 progress -> sendProgress(session, progress));
                     }
                 }
-                if ("cancelled".equals(session.getStatus())) break;
-                // Partial delivery is charged as a full task; the warning says which pages kept source text.
-                session.setKeptSourceWarning(result == null ? null : BabelDocService.keptSourceWarning(result.paragraphs()));
-                session.setProgress(100);
-                session.setProgressStage("completed");
-                session.setCompletedAt(System.currentTimeMillis());
-                session.setStatus("completed");
-                saveMetadata(session);
+                synchronized (session) {
+                    if ("cancelled".equals(session.getStatus())) break;
+                    // Partial delivery is charged as a full task. The warning identifies the affected pages.
+                    session.setKeptSourceWarning(result == null ? null : BabelDocService.keptSourceWarning(result.paragraphs()));
+                    session.setProgress(100);
+                    session.setProgressStage("completed");
+                    session.setCompletedAt(System.currentTimeMillis());
+                    session.setStatus("completed");
+                    saveMetadata(session);
+                }
                 emit(session, "done", Map.of("taskId", session.getTaskId()));
                 completeEmitters(session.getTaskId());
                 break;
             } catch (BabelDocService.ResourcePressureException e) {
-                if ("cancelled".equals(session.getStatus())) break;
-                if (downgradeForResourcePressure(session, e)) {
-                    continue;
+                synchronized (session) {
+                    if ("cancelled".equals(session.getStatus())) break;
+                    if (downgradeForResourcePressure(session, e)) continue;
+                    failTranslation(session, e);
                 }
-                failTranslation(session, e);
                 break;
             } catch (Exception e) {
-                if ("cancelled".equals(session.getStatus())) break;
-                failTranslation(session, e);
+                synchronized (session) {
+                    if ("cancelled".equals(session.getStatus())) break;
+                    failTranslation(session, e);
+                }
                 break;
             } finally {
-                if (!"translating".equals(session.getStatus())) taskFutures.remove(session.getTaskId());
                 cleanupHistory();
                 updateQueuePositions();
             }
@@ -560,6 +594,7 @@ public class TranslationService {
     }
 
     private void sendProgress(TranslationSession session, BabelDocService.ProgressUpdate progress) {
+        if (!"translating".equals(session.getStatus())) return;
         if (Double.compare(session.getProgress(), progress.progress()) == 0
                 && Objects.equals(session.getProgressStage(), progress.stage())) {
             return;
@@ -676,8 +711,17 @@ public class TranslationService {
     }
 
     private void reconcileCreatingSession(TranslationSession session) {
-        if (session.isQuotaRequired() && session.getCreditTransactionId() == null && quotaService != null) {
-            session.setCreditTransactionId(quotaService.findSpendTransactionId(session.getTaskId()));
+        if (session.isQuotaRequired() && quotaService != null) {
+            if (session.isCreditRefunded()) {
+                // Retry crashed before the new spend was saved. The last refunded ID cannot fund a second run.
+                Long latest = quotaService.findSpendTransactionId(session.getTaskId());
+                if (latest != null && !latest.equals(session.getCreditTransactionId())) {
+                    session.setCreditTransactionId(latest);
+                    session.setCreditRefunded(false);
+                }
+            } else if (session.getCreditTransactionId() == null) {
+                session.setCreditTransactionId(quotaService.findSpendTransactionId(session.getTaskId()));
+            }
         }
         if (!session.isCreationReady() || !Files.isRegularFile(session.getInputPath())) {
             session.setStatus("error");
@@ -692,7 +736,7 @@ public class TranslationService {
             saveMetadata(session);
             return;
         }
-        if (session.isQuotaRequired() && session.getCreditTransactionId() == null) {
+        if (session.isQuotaRequired() && (session.getCreditTransactionId() == null || session.isCreditRefunded())) {
             session.setStatus("preview");
             session.setProgressStage("");
             session.setErrorMessage("服务在额度扣减完成前重启，请重新开始翻译");
@@ -737,7 +781,7 @@ public class TranslationService {
                     session.setCompletedAt(0);
                     saveMetadata(session);
                     try {
-                        executor.execute(() -> runTranslation(session));
+                        enqueue(session);
                         log.info("恢复未完成翻译任务: taskId={}, file={}", session.getTaskId(), session.getFileName());
                     } catch (RejectedExecutionException e) {
                         failRecoveredSession(session, "后端重启后翻译队列已满，请重新提交");
@@ -804,13 +848,13 @@ public class TranslationService {
                 .filter(session -> "preview".equals(session.getStatus()))
                 .sorted(Comparator.comparingLong(TranslationSession::getCreatedAt).reversed())
                 .toList();
-        cleanupSessionsAfter(previews);
+        cleanupSessionsAfter(previews, Set.of("preview"));
 
         List<TranslationSession> terminal = sessions.values().stream()
                 .filter(session -> Set.of("completed", "error", "cancelled").contains(session.getStatus()))
                 .sorted(Comparator.comparingLong(TranslationSession::getCreatedAt).reversed())
                 .toList();
-        cleanupSessionsAfter(terminal);
+        cleanupSessionsAfter(terminal, Set.of("completed", "error", "cancelled"));
     }
 
     private int maxPerUserHistory() {
@@ -822,10 +866,11 @@ public class TranslationService {
     }
 
     /** Previews and terminal jobs retain independent bounded lists, matching the existing task-state lifecycle. */
-    private void cleanupSessionsAfter(List<TranslationSession> orderedSessions) {
+    private void cleanupSessionsAfter(List<TranslationSession> orderedSessions, Set<String> eligible) {
         Map<Long, Integer> perUserCounts = new HashMap<>();
         Set<String> keep = new HashSet<>();
         for (TranslationSession session : orderedSessions) {
+            if (session.isRefundPending()) continue;
             long userId = session.getUserId();
             int count = perUserCounts.getOrDefault(userId, 0);
             if (count >= maxPerUserHistory()) continue;
@@ -840,8 +885,11 @@ public class TranslationService {
         }
         for (TranslationSession session : orderedSessions) {
             if (keep.contains(session.getTaskId())) continue;
-            sessions.remove(session.getTaskId(), session);
-            deleteRecursively(session.getTaskDir());
+            // Recheck under the same lock as retry/cancel. A preview can be queued after the snapshot.
+            synchronized (session) {
+                if (session.isRefundPending() || !eligible.contains(session.getStatus())) continue;
+                if (sessions.remove(session.getTaskId(), session)) deleteRecursively(session.getTaskDir());
+            }
         }
     }
 

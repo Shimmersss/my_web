@@ -83,7 +83,7 @@ public class ImageGenerationService {
             }
             if ("queued".equals(session.getStatus()) || "generating".equals(session.getStatus())) {
                 session.setStatus("queued"); session.setProgressStage("queued");
-            try { persist(session); taskFutures.put(session.getTaskId(), executor.submit(() -> run(session))); }
+                try { persist(session); enqueue(session); }
                 catch (Exception e) { fail(session, "任务恢复失败，请重新提交", e); }
             }
         });
@@ -133,14 +133,27 @@ public class ImageGenerationService {
                 persist(session);
             }
             session.setStatus("queued"); session.setProgressStage("queued"); persist(session); sessions.put(taskId, session);
-            try { taskFutures.put(taskId, executor.submit(() -> run(session))); }
+            try { enqueue(session); }
             catch (RejectedExecutionException e) {
                 fail(session, "当前生图队列已满，请稍后再试", e);
                 throw new IllegalStateException("当前生图队列已满，请稍后再试");
             }
             updateQueuePositions(); return session;
         } catch (Exception e) {
-            if (!sessions.containsKey(taskId)) { refund(session, "生图任务创建失败退款"); deleteDirectory(dir); }
+            if (!sessions.containsKey(taskId)) {
+                refund(session, "生图任务创建失败退款");
+                if (session.isRefundPending()) {
+                    // Keep the transaction evidence for initialize() instead of discarding it with a failed creation.
+                    session.setStatus("failed");
+                    session.setProgressStage("failed");
+                    session.setErrorMessage("创建生图任务失败，积分返还待处理");
+                    session.setCompletedAt(System.currentTimeMillis());
+                    sessions.put(taskId, session);
+                    try { persist(session); } catch (IOException failure) { e.addSuppressed(failure); }
+                } else {
+                    deleteDirectory(dir);
+                }
+            }
             if (e instanceof IOException io) throw io;
             if (e instanceof RuntimeException runtimeException) throw runtimeException;
             throw new IllegalStateException("创建生图任务失败", e);
@@ -174,20 +187,53 @@ public class ImageGenerationService {
         if (!names.isEmpty()) { session.setReferenceFileName(names.get(0)); session.setReferenceContentType(types.get(0)); }
     }
 
-    private void run(ImageGenerationSession session) {
-        try {
+    private void enqueue(ImageGenerationSession session) {
+        synchronized (session) {
             if ("cancelled".equals(session.getStatus())) return;
-            session.setStatus("generating"); session.setProgressStage("generating"); persist(session); send(session);
+            taskFutures.put(session.getTaskId(), executor.submit(() -> run(session)));
+        }
+    }
+
+    private void run(ImageGenerationSession session) {
+        Path outputTemp = session.getTaskDir().resolve("output.png.tmp");
+        Path previewTemp = session.getTaskDir().resolve("preview.jpg.tmp");
+        try {
+            synchronized (session) {
+                if ("cancelled".equals(session.getStatus())) return;
+                session.setStatus("generating");
+                session.setProgressStage("generating");
+                persist(session);
+            }
+            send(session);
             byte[] output = "EDIT".equals(session.getMode())
                     ? client.edit(session.getPrompt(), session.getSize(), session.getQuality(), session.getReferencePaths(), session.getReferenceContentTypes())
                     : client.generate(session.getPrompt(), session.getSize(), session.getQuality());
-            Path temp = session.getTaskDir().resolve("output.png.tmp"); Files.write(temp, output); move(temp, session.getResultPath());
-            createPreview(session.getResultPath(), session.getPreviewPath());
             if ("cancelled".equals(session.getStatus())) return;
-            session.setStatus("completed"); session.setProgressStage("completed"); session.setCompletedAt(System.currentTimeMillis());
-            persist(session); send(session); completeEmitters(session.getTaskId()); cleanupHistory();
-        } catch (Exception e) { if (!"cancelled".equals(session.getStatus())) fail(session, failureMessage(e), e); }
-        finally { taskFutures.remove(session.getTaskId()); updateQueuePositions(); }
+            Files.write(outputTemp, output);
+            createPreview(outputTemp, previewTemp);
+            // Providers may ignore interruption. Only publish the validated files if cancel did not win.
+            synchronized (session) {
+                if ("cancelled".equals(session.getStatus())) return;
+                move(outputTemp, session.getResultPath());
+                move(previewTemp, session.getPreviewPath());
+                session.setProgressStage("completed");
+                session.setCompletedAt(System.currentTimeMillis());
+                session.setStatus("completed");
+                persist(session);
+            }
+            send(session);
+            completeEmitters(session.getTaskId());
+            cleanupHistory();
+        } catch (Exception e) {
+            fail(session, failureMessage(e), e);
+        } finally {
+            try {
+                Files.deleteIfExists(outputTemp);
+                Files.deleteIfExists(previewTemp);
+            } catch (IOException e) { log.warn("清理生图临时文件失败: taskId={}", session.getTaskId(), e); }
+            taskFutures.remove(session.getTaskId());
+            updateQueuePositions();
+        }
     }
 
     private static String failureMessage(Exception error) {
@@ -197,10 +243,16 @@ public class ImageGenerationService {
     }
 
     private void fail(ImageGenerationSession session, String safeMessage, Exception error) {
-        log.error("生图任务失败: taskId={}", session.getTaskId(), error);
-        session.setStatus("failed"); session.setProgressStage("failed"); session.setErrorMessage(safeMessage); session.setCompletedAt(System.currentTimeMillis());
-        refund(session, "生图任务未完成退款");
-        try { persist(session); } catch (Exception persistError) { log.error("保存生图失败状态失败: {}", session.getTaskId(), persistError); }
+        synchronized (session) {
+            if ("cancelled".equals(session.getStatus())) return;
+            log.error("生图任务失败: taskId={}", session.getTaskId(), error);
+            session.setProgressStage("failed");
+            session.setErrorMessage(safeMessage);
+            session.setCompletedAt(System.currentTimeMillis());
+            refund(session, "生图任务未完成退款");
+            session.setStatus("failed");
+            try { persist(session); } catch (Exception persistError) { log.error("保存生图失败状态失败: {}", session.getTaskId(), persistError); }
+        }
         send(session); completeEmitters(session.getTaskId());
     }
 
@@ -248,8 +300,11 @@ public class ImageGenerationService {
     public long latestTaskUpdateAt() { return sessions.values().stream().mapToLong(ImageGenerationSession::getUpdatedAt).max().orElse(0L); }
     public void delete(String taskId, AuthUser user) {
         ImageGenerationSession session = requireOwned(taskId, user);
-        if (!TERMINAL.contains(session.getStatus())) throw new IllegalStateException("运行中的任务不能删除");
-        sessions.remove(taskId); deleteDirectory(session.getTaskDir());
+        synchronized (session) {
+            if (!TERMINAL.contains(session.getStatus())) throw new IllegalStateException("运行中的任务不能删除");
+            if (session.isRefundPending()) throw new IllegalStateException("积分返还待处理，暂时不能删除这条记录");
+            if (sessions.remove(taskId, session)) deleteDirectory(session.getTaskDir());
+        }
     }
     public SseEmitter subscribe(String taskId, AuthUser user) {
         ImageGenerationSession session = requireReadable(taskId, user); SseEmitter emitter = new SseEmitter(0L);
@@ -267,6 +322,7 @@ public class ImageGenerationService {
         data.put("status", session.getStatus()); data.put("stage", session.getProgressStage()); data.put("queuePosition", session.getQueuePosition());
         data.put("error", session.getErrorMessage()); data.put("createdAt", session.getCreatedAt()); data.put("updatedAt", session.getUpdatedAt());
         data.put("creditCost", session.getCreditCost()); data.put("creditRefunded", session.isCreditRefunded());
+        data.put("refundPending", session.isRefundPending());
         data.put("resultReady", "completed".equals(session.getStatus())); return data;
     }
 
@@ -282,7 +338,12 @@ public class ImageGenerationService {
             if (count >= runtime.imageMaxHistory()) continue;
             keep.add(session.getTaskId()); perUser.put(session.getUserId(), count + 1);
         }
-        terminal.stream().filter(s -> !keep.contains(s.getTaskId())).forEach(s -> { sessions.remove(s.getTaskId()); deleteDirectory(s.getTaskDir()); });
+        terminal.stream().filter(s -> !keep.contains(s.getTaskId())).forEach(session -> {
+            synchronized (session) {
+                if (session.isRefundPending() || !TERMINAL.contains(session.getStatus())) return;
+                if (sessions.remove(session.getTaskId(), session)) deleteDirectory(session.getTaskDir());
+            }
+        });
     }
 
     private void send(ImageGenerationSession session) {

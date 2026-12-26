@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.backen.matchmaking.TarotDeck;
 import com.web.backen.moonlit.MoonlitDeck;
 import com.web.backen.moonlit.MoonlitRecords;
+import org.springframework.jdbc.core.ColumnMapRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,7 @@ import jakarta.annotation.PostConstruct;
 
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -21,6 +23,15 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class QuotaService {
+    // ColumnMapRowMapper allows case-insensitive Java lookups, but Jackson writes the
+    // driver's actual column labels (uppercase on H2). Keep our JSON keys stable.
+    private static final ColumnMapRowMapper API_ROW = new ColumnMapRowMapper() {
+        @Override
+        protected String getColumnKey(String columnName) {
+            return columnName.toLowerCase(Locale.ROOT);
+        }
+    };
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
     private final SecureRandom tarotRandom = new SecureRandom();
@@ -239,29 +250,29 @@ public class QuotaService {
     }
 
     public List<Map<String, Object>> users() {
-        return jdbc.queryForList("SELECT id, username, role, credits, enabled, created_at FROM users WHERE role<>'MATCHMAKING_TRIAL' ORDER BY id");
+        return jdbc.query("SELECT id, username, role, credits, enabled, created_at FROM users WHERE role<>'MATCHMAKING_TRIAL' ORDER BY id", API_ROW);
     }
 
     public List<Map<String, Object>> transactions() {
-        return jdbc.queryForList("""
+        return jdbc.query("""
                 SELECT t.*, u.username FROM credit_transactions t
                 JOIN users u ON u.id=t.user_id
                 WHERE u.role<>'MATCHMAKING_TRIAL'
                 ORDER BY t.id DESC LIMIT 100
-                """);
+                """, API_ROW);
     }
 
     public List<Map<String, Object>> dailyCheckinLeaderboard() {
-        return jdbc.queryForList("""
+        return jdbc.query("""
                 SELECT u.username, t.amount, t.created_at
                 FROM credit_transactions t JOIN users u ON u.id=t.user_id
                 WHERE t.kind='DAILY_CHECKIN' AND u.role<>'MATCHMAKING_TRIAL' AND CAST(t.created_at AS DATE)=?
                 ORDER BY t.amount DESC, t.created_at ASC LIMIT 10
-                """, today());
+                """, API_ROW, today());
     }
 
     public List<Map<String, Object>> invites() {
-        return jdbc.queryForList("SELECT * FROM invite_codes ORDER BY id DESC LIMIT 100");
+        return jdbc.query("SELECT * FROM invite_codes ORDER BY id DESC LIMIT 100", API_ROW);
     }
 
     @Transactional

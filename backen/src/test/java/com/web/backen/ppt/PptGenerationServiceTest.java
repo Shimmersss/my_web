@@ -32,6 +32,31 @@ class PptGenerationServiceTest {
     Path tempDir;
 
     @Test
+    void catalogKeepsDistinctSearchableDesignsAndFormatBoundaries() throws Exception {
+        PptGenerationService service = service(successfulRunner(), null);
+        try {
+            var catalog = service.templates();
+            assertEquals(43, catalog.stream().map(t -> t.get("key")).distinct().count());
+            var designs = catalog.stream().filter(t -> "pptd".equals(t.get("category"))).toList();
+            assertEquals(30, designs.size());
+            assertEquals(30, designs.stream().map(t -> t.get("palette")).distinct().count());
+            assertEquals(30, designs.stream().map(t -> t.get("displayName")).distinct().count());
+            assertTrue(designs.stream().anyMatch(t -> "pptd-navy-cyan-technology".equals(t.get("key"))));
+            for (var item : designs) {
+                assertEquals(List.of("pptx"), item.get("formats"));
+                assertEquals("pptd-" + item.get("design"), item.get("key"));
+                assertTrue(item.get("family") instanceof String family && !family.isBlank());
+                assertTrue(item.get("palette") instanceof List<?> colors && colors.size() == 5
+                        && colors.stream().allMatch(c -> c instanceof String s && s.matches("[0-9A-F]{6}")));
+            }
+            assertEquals(13, catalog.stream().filter(t -> List.of("html").equals(t.get("formats"))
+                    && t.get("key").toString().startsWith("html-")).count());
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
     void codexHtmlTaskPersistsRealPreviewResearchModeEngineAndAccessControl() throws Exception {
         PptGenerationService service = service(successfulRunner(), null);
         AuthUser owner = new AuthUser(7, "owner", "USER", 100, true);
@@ -327,6 +352,124 @@ class PptGenerationServiceTest {
             assertEquals(88L, service.getSession("ready001").getCreditTransactionId());
             verify(quota, never()).refund(eq(88L), anyString());
         } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void restartResumesManualExportWithoutReauthoringOrSpendingCredits() throws Exception {
+        Path dir = Files.createDirectories(tempDir.resolve("manual01"));
+        PptGenerationSession task = new PptGenerationSession("manual01", "Manual", dir);
+        task.setUserId(9);
+        task.setStatus("generating");
+        task.setProgressStage("rendering");
+        task.setManualVersion(true);
+        new ObjectMapper().writeValue(task.getMetadataPath().toFile(), task);
+        QuotaService quota = mock(QuotaService.class);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doThrow(new IllegalStateException("interrupted before export")).when(runner).finalizePptdProject(any(), any());
+        PptGenerationService service = service(runner, quota);
+        try {
+            awaitStatus(service, "manual01", "error");
+            assertTrue(service.getSession("manual01").isManualVersion());
+            verify(runner).finalizePptdProject(any(), any());
+            verify(runner, never()).run(any(), any(), any());
+            verifyNoInteractions(quota);
+        } finally { service.shutdown(); }
+    }
+
+    @Test
+    void restartReconcilesCancelledCreditsExactlyOnceAndKeepsTheOutcome() throws Exception {
+        Path dir = Files.createDirectories(tempDir.resolve("cancel01"));
+        PptGenerationSession task = new PptGenerationSession("cancel01", "Cancelled", dir);
+        task.setUserId(9);
+        task.setStatus("cancelled");
+        task.setProgressStage("cancelled");
+        task.setRefundPending(true);
+        task.setCreditTransactionId(481L);
+        new ObjectMapper().writeValue(task.getMetadataPath().toFile(), task);
+        QuotaService quota = mock(QuotaService.class);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        for (int i = 0; i < 2; i++) {
+            PptGenerationService service = service(runner, quota);
+            try {
+                PptGenerationSession recovered = service.getSession("cancel01");
+                assertEquals("cancelled", recovered.getStatus());
+                assertTrue(recovered.isCreditRefunded());
+                assertFalse(recovered.isRefundPending());
+            } finally { service.shutdown(); }
+        }
+        verify(quota, times(1)).refund(eq(481L), contains("取消"));
+        verifyNoInteractions(runner);
+    }
+
+    @Test
+    void cancellingAQueuedPresentationFreesCapacityWithoutTouchingTheRunningTask() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doAnswer(call -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            throw new IllegalStateException("test interrupted");
+        }).when(runner).run(any(), any(), any());
+        PptGenerationService service = service(runner, null);
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        try {
+            var current = service.createTask("Current", "html-reveal-black", 100, null, null, owner, "run", "html", "off");
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            var next = service.createTask("Next", "html-reveal-white", 100, null, null, owner, "next", "html", "off");
+            service.cancel(next.getTaskId(), owner);
+            assertEquals("cancelled", next.getStatus());
+            verify(runner, never()).cancelActiveTask();
+            var replacement = service.createTask("Replacement", "html-reveal-white", 100, null, null, owner, "later", "html", "off");
+            assertEquals("queued", replacement.getStatus());
+            service.cancel(replacement.getTaskId(), owner);
+            service.cancel(current.getTaskId(), owner);
+            assertEquals("cancelled", current.getStatus());
+            verify(runner, times(1)).cancelActiveTask();
+            verify(runner, times(1)).run(any(), any(), any());
+        } finally {
+            release.countDown();
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void lateAgentEventsCannotReplaceCancelledStageOrLosePendingCreditEvidence() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch ended = new CountDownLatch(1);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doAnswer(call -> {
+            java.util.function.BiConsumer<String, Map<String, Object>> events = call.getArgument(2);
+            started.countDown();
+            try { release.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) { /* emitting buffered events */ }
+            events.accept("reviewing", Map.of("progress", 97));
+            ended.countDown();
+            throw new IllegalStateException("cancelled child process");
+        }).when(runner).run(any(), any(), any());
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.pptCreditPerTask()).thenReturn(10);
+        when(quota.spend(anyLong(), anyInt(), anyString(), anyString(), anyString())).thenReturn(482L);
+        doThrow(new IllegalStateException("database unavailable")).when(quota).refund(eq(482L), anyString());
+        PptGenerationService service = service(runner, quota);
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        try {
+            var task = service.createTask("One", "html-reveal-black", 100, null, null, owner, "one", "html", "off");
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            service.cancel(task.getTaskId(), owner);
+            release.countDown();
+            assertTrue(ended.await(2, TimeUnit.SECONDS));
+            var saved = new ObjectMapper().readValue(task.getMetadataPath().toFile(), PptGenerationSession.class);
+            assertEquals("cancelled", saved.getStatus());
+            assertEquals("cancelled", saved.getProgressStage());
+            assertTrue(saved.isRefundPending());
+            assertFalse(saved.isCreditRefunded());
+            assertThrows(IllegalStateException.class, () -> service.cancel(task.getTaskId(), owner));
+            verify(quota, times(1)).refund(eq(482L), anyString());
+        } finally {
+            release.countDown();
             service.shutdown();
         }
     }

@@ -352,10 +352,12 @@ public class RuntimeConfigService {
         Map<String, Object> matchmakingBody = map(body.get("matchmaking"));
         Map<String, Object> babelBody = map(body.get("babeldoc"));
         Map<String, Object> zoteroBody = map(body.get("zotero"));
-        save(LLM_URL, url(string(llmBody, "baseUrl"), llmUrl()));
-        save(LLM_MODEL, text(string(llmBody, "model"), llmModel()));
-        save(LLM_PROTOCOL, normalizeProtocol(string(llmBody, "protocol").isBlank() ? llmProtocol() : string(llmBody, "protocol")));
-        saveSecret(LLM_KEY, llmBody.get("apiKey"), llmKey());
+        if (!llmBody.isEmpty()) {
+            save(LLM_URL, url(string(llmBody, "baseUrl"), llmUrl()));
+            save(LLM_MODEL, text(string(llmBody, "model"), llmModel()));
+            save(LLM_PROTOCOL, normalizeProtocol(string(llmBody, "protocol").isBlank() ? llmProtocol() : string(llmBody, "protocol")));
+            saveSecret(LLM_KEY, llmBody.get("apiKey"), llmKey());
+        }
         if (!matchmakingBody.isEmpty()) {
             save(MATCHMAKING_LLM_URL, url(string(matchmakingBody, "baseUrl"), matchmakingLlmUrl()));
             save(MATCHMAKING_LLM_MODEL, text(string(matchmakingBody, "model"), matchmakingLlmModel()));
@@ -365,12 +367,16 @@ public class RuntimeConfigService {
             if (matchmakingBody.containsKey("tarotAiEnabled"))
                 save(MATCHMAKING_TAROT_AI_ENABLED, Boolean.toString(booleanValue(matchmakingBody.get("tarotAiEnabled"), tarotAiEnabled())));
         }
-        save(BABEL_URL, url(string(babelBody, "baseUrl"), babelUrl()));
-        save(BABEL_MODEL, text(string(babelBody, "model"), babelModel()));
-        saveSecret(BABEL_KEY, babelBody.get("apiKey"), babelKey());
-        save(ZOTERO_URL, url(string(zoteroBody, "baseUrl"), zoteroUrl()));
-        save(ZOTERO_USER, text(string(zoteroBody, "userId"), zoteroUser()));
-        saveSecret(ZOTERO_KEY, zoteroBody.get("apiKey"), zoteroKey());
+        if (!babelBody.isEmpty()) {
+            save(BABEL_URL, url(string(babelBody, "baseUrl"), babelUrl()));
+            save(BABEL_MODEL, text(string(babelBody, "model"), babelModel()));
+            saveSecret(BABEL_KEY, babelBody.get("apiKey"), babelKey());
+        }
+        if (!zoteroBody.isEmpty()) {
+            save(ZOTERO_URL, url(string(zoteroBody, "baseUrl"), zoteroUrl()));
+            save(ZOTERO_USER, text(string(zoteroBody, "userId"), zoteroUser()));
+            saveSecret(ZOTERO_KEY, zoteroBody.get("apiKey"), zoteroKey());
+        }
         Map<String, Object> researchBody = map(body.get("research"));
         if (!researchBody.isEmpty()) {
             save(TAVILY_URL, url(string(researchBody, "baseUrl"), tavilyUrl()));
@@ -459,7 +465,8 @@ public class RuntimeConfigService {
         }
         Map<String, Object> visibility = map(body.get("visibility"));
         VISIBILITY_DEFAULTS.forEach((feature, fallback) -> {
-            String level = string(visibility, feature).toUpperCase();
+            if (!visibility.containsKey(feature)) return;
+            String level = string(visibility, feature).toUpperCase(Locale.ROOT);
             List<String> allowed = "ImageGenerate".equals(feature) ? List.of("USER", "ROOT") : List.of("PUBLIC", "USER", "ROOT");
             save("visibility." + feature, allowed.contains(level) ? level : value("visibility." + feature, fallback));
         });

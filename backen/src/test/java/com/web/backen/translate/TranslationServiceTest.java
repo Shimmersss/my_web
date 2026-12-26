@@ -64,6 +64,54 @@ class TranslationServiceTest {
     }
 
     @Test
+    void pendingCreditSurvivesHistoryPressureAndCannotBeOverwrittenByAnotherAttempt() throws Exception {
+        TranslationConfig config = new TranslationConfig();
+        config.setStorageDir(tempDir.toString());
+        config.setMaxHistory(1);
+        config.setMaxGlobalHistory(1);
+        QuotaService quota = mock(QuotaService.class);
+        PdfParseService parser = mock(PdfParseService.class);
+        when(parser.getTotalPages(any(Path.class))).thenReturn(1);
+        doThrow(new IllegalStateException("ledger unavailable")).when(quota).refund(eq(92L), anyString());
+        AuthUser member = new AuthUser(2, "member", "USER", 6, true);
+        TranslationService service = new TranslationService(parser, mock(BabelDocService.class), config, new ObjectMapper(), quota);
+        service.initialize();
+        String id;
+        try {
+            TranslationSession failed = service.createSessionPreview(
+                    "previous.pdf", new ByteArrayInputStream("pdf".getBytes()), member.id());
+            id = failed.getTaskId();
+            failed.setCreditTransactionId(92L);
+            failed.setRefundPending(true);
+            failed.setStatus("error");
+            failed.setCreatedAt(1L);
+            new ObjectMapper().writeValue(failed.getMetadataPath().toFile(), failed);
+            TranslationSession newer = service.createSessionPreview(
+                    "next.pdf", new ByteArrayInputStream("pdf".getBytes()), member.id());
+            newer.setStatus("completed");
+            service.cleanupHistory();
+            assertSame(failed, service.getSession(id));
+            assertTrue(Files.isRegularFile(failed.getMetadataPath()));
+            assertThrows(IllegalStateException.class, () -> service.startTranslation(id, 1, 1, "auto", 4, member));
+            assertEquals(92L, failed.getCreditTransactionId());
+            assertTrue(failed.isRefundPending());
+            verify(quota, never()).spend(anyLong(), anyInt(), anyString(), anyString(), anyString());
+        } finally {
+            service.shutdown();
+        }
+        QuotaService restored = mock(QuotaService.class);
+        TranslationService reboot = new TranslationService(parser, mock(BabelDocService.class), config, new ObjectMapper(), restored);
+        reboot.initialize();
+        try {
+            verify(restored).refund(eq(92L), anyString());
+            assertTrue(reboot.getSession(id).isCreditRefunded());
+            assertFalse(reboot.getSession(id).isRefundPending());
+        } finally {
+            reboot.shutdown();
+        }
+    }
+
+    @Test
     void queuesTranslationAndKeepsRecentResultFilesOnDisk() throws Exception {
         PdfParseService pdfParseService = mock(PdfParseService.class);
         BabelDocService babelDocService = mock(BabelDocService.class);
@@ -207,6 +255,43 @@ class TranslationServiceTest {
             awaitStatus(service, "creating01", "completed");
             assertEquals(99L, service.getSession("creating01").getCreditTransactionId());
             verify(quotaService, never()).refund(eq(99L), anyString());
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void restartAfterRetryOnlyAcceptsANewChargeForTheSameTask() throws Exception {
+        QuotaService quota = mock(QuotaService.class);
+        TranslationConfig config = new TranslationConfig();
+        config.setStorageDir(tempDir.toString());
+        ObjectMapper mapper = new ObjectMapper();
+        for (String id : java.util.List.of("before-spend", "after-spend")) {
+            TranslationSession session = new TranslationSession(id, "paper.pdf", Files.createDirectory(tempDir.resolve(id)));
+            session.setCreditTransactionId(71L);
+            session.setCreditRefunded(true);
+            session.setCreationReady(true);
+            session.setQuotaRequired(true);
+            session.setStatus("creating");
+            session.setPageRange(1, 1);
+            session.setTotalPages(1);
+            Files.writeString(session.getInputPdfPath(), "pdf");
+            mapper.writeValue(session.getMetadataPath().toFile(), session);
+        }
+        when(quota.findSpendTransactionId("before-spend")).thenReturn(71L);
+        when(quota.findSpendTransactionId("after-spend")).thenReturn(72L);
+        BabelDocService babel = mock(BabelDocService.class);
+        when(babel.translatePdf(any(), any(), anyString(), anyInt(), anyInt(), anyString(), anyInt(), any()))
+                .thenThrow(new IllegalStateException("provider unavailable"));
+        TranslationService service = new TranslationService(mock(PdfParseService.class), babel, config, mapper, quota);
+        service.initialize();
+        try {
+            awaitStatus(service, "after-spend", "error");
+            assertEquals("preview", service.getSession("before-spend").getStatus());
+            assertTrue(service.getSession("before-spend").isCreditRefunded());
+            assertEquals(72L, service.getSession("after-spend").getCreditTransactionId());
+            verify(quota, never()).refund(eq(71L), anyString());
+            verify(quota).refund(eq(72L), anyString());
         } finally {
             service.shutdown();
         }

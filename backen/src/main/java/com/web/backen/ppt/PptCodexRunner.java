@@ -784,10 +784,16 @@ public class PptCodexRunner {
         if (codexHome != null) builder.environment().put("CODEX_HOME", codexHome.toString());
         prependLockedCodexBin(builder);
         builder.environment().putAll(extraEnv);
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException("演示任务已停止");
         Process process = builder.start();
         active.add(process);
         try (OutputStreamWriter writer = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8)) {
             writer.write(stdin == null ? "" : stdin);
+        } catch (IOException error) {
+            // A cancellation can close stdin before the read loop takes ownership.
+            try { terminate(process); }
+            finally { active.remove(process); }
+            throw error;
         }
         StringBuilder outputLog = new StringBuilder();
         long deadline = System.nanoTime() + timeout.toNanos();

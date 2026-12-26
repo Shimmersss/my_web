@@ -31,27 +31,46 @@ public class ZoteroController {
     }
 
     /**
-     * 文献列表（命中内存缓存，毫秒级返回）
-     * ?refresh=true 触发后台刷新（不阻塞当前请求）
+     * One read for the whole library. A returning client with the current
+     * generation can poll status without transferring the entire collection.
      */
+    @GetMapping("/snapshot")
+    public Map<String, Object> snapshot(@RequestParam(required = false) Boolean refresh,
+                                        @RequestParam(required = false) Long known) {
+        requirePublicationAccess();
+        boolean configured = zoteroService.isConfigured();
+        if (configured && Boolean.TRUE.equals(refresh)) zoteroCache.refreshAsync();
+        ZoteroCache.Snapshot current = zoteroCache.readSnapshot();
+        Map<String, Object> result = summary(current);
+        result.put("configured", configured);
+        if (configured && !Objects.equals(known, current.updatedAt())) {
+            result.put("items", current.items());
+            result.put("collections", current.collections());
+        }
+        return result;
+    }
+
+    private Map<String, Object> summary(ZoteroCache.Snapshot current) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("code", 200);
+        result.put("updatedAt", current.updatedAt());
+        result.put("warmedUp", current.warmedUp());
+        result.put("refreshing", zoteroCache.isRefreshing());
+        String warning = zoteroCache.getLastError();
+        if (warning != null) result.put("syncWarning", warning);
+        return result;
+    }
+
     @GetMapping("/items")
     public Map<String, Object> items(@RequestParam(required = false) Boolean refresh) {
         requirePublicationAccess();
-        Map<String, Object> result = new HashMap<>();
         if (!zoteroService.isConfigured()) {
-            result.put("code", 500);
-            result.put("message", "Zotero 未配置：请设置 ZOTERO_API_KEY 和 ZOTERO_USER_ID");
-            return result;
+            return Map.of("code", 500, "message", "本站暂未连接 Zotero");
         }
-        if (Boolean.TRUE.equals(refresh)) {
-            zoteroCache.refreshAsync();
-        }
-        result.put("code", 200);
-        result.put("data", zoteroCache.getItems());
-        result.put("updatedAt", zoteroCache.getItemsUpdatedAt());
-        result.put("warmedUp", zoteroCache.isWarmedUp());
-        result.put("refreshing", zoteroCache.isRefreshing());
-        if (zoteroCache.getLastError() != null) result.put("syncWarning", zoteroCache.getLastError());
+        if (Boolean.TRUE.equals(refresh)) zoteroCache.refreshAsync();
+        ZoteroCache.Snapshot current = zoteroCache.readSnapshot();
+        Map<String, Object> result = summary(current);
+        result.put("data", current.items());
         result.put("message", "success");
         return result;
     }
@@ -65,22 +84,14 @@ public class ZoteroController {
     @GetMapping("/collections")
     public Map<String, Object> collections(@RequestParam(required = false) Boolean refresh) {
         requirePublicationAccess();
-        Map<String, Object> result = new HashMap<>();
-        if (Boolean.TRUE.equals(refresh) && zoteroService.isConfigured()) {
-            zoteroCache.refreshAsync();
-        }
-        result.put("code", 200);
-        result.put("data", zoteroCache.getCollections());
-        result.put("updatedAt", zoteroCache.getCollectionsUpdatedAt());
-        result.put("warmedUp", zoteroCache.isWarmedUp());
-        result.put("refreshing", zoteroCache.isRefreshing());
-        if (zoteroCache.getLastError() != null) result.put("syncWarning", zoteroCache.getLastError());
+        if (Boolean.TRUE.equals(refresh) && zoteroService.isConfigured()) zoteroCache.refreshAsync();
+        ZoteroCache.Snapshot current = zoteroCache.readSnapshot();
+        Map<String, Object> result = summary(current);
+        result.put("data", current.collections());
         return result;
     }
 
-    /**
-     * PDF / 附件文件代理，inline 显示
-     */
+    /** Attachment text is read by the app, never served as a same-origin HTML document. */
     @GetMapping("/file/{key}")
     public ResponseEntity<?> file(@PathVariable String key) {
         requirePublicationAccess();
@@ -91,7 +102,13 @@ public class ZoteroController {
             ZoteroService.ProxiedFile upstream = zoteroService.fetchItemFile(key);
             HttpHeaders out = new HttpHeaders();
             out.setContentType(upstream.contentType());
-            out.set(HttpHeaders.CONTENT_DISPOSITION, "inline");
+            MediaType type = upstream.contentType();
+            boolean inline = MediaType.APPLICATION_PDF.includes(type) || MediaType.IMAGE_JPEG.includes(type)
+                    || MediaType.IMAGE_PNG.includes(type) || MediaType.IMAGE_GIF.includes(type)
+                    || ("image".equalsIgnoreCase(type.getType()) && "webp".equalsIgnoreCase(type.getSubtype()));
+            out.set(HttpHeaders.CONTENT_DISPOSITION, inline ? "inline" : "attachment");
+            out.set("X-Content-Type-Options", "nosniff");
+            if (!inline) out.set("Content-Security-Policy", "default-src 'none'; sandbox");
             out.setCacheControl("private, max-age=3600");
             out.set("X-Accel-Buffering", "no");
             if (upstream.contentLength() >= 0) {

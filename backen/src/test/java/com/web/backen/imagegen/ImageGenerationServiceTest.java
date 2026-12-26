@@ -14,7 +14,10 @@ import org.springframework.mock.web.MockMultipartFile;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -78,6 +81,103 @@ class ImageGenerationServiceTest {
         assertEquals("failed", session.getStatus());
         assertEquals("内容被 OpenAI 安全系统拒绝，请修改提示词或参考图后重试", session.getErrorMessage());
         verify(quota).refund(43L, "生图任务未完成退款");
+    }
+
+    @Test
+    void pendingRefundCannotBeDeletedAndBecomesRemovableAfterReconciliation() throws Exception {
+        AuthUser user = new AuthUser(7, "member", "USER", 20, true);
+        ImageGenerationSession record = new ImageGenerationSession("recover", "海岸", Files.createDirectory(temp.resolve("recover")));
+        record.setUserId(user.id());
+        record.setStatus("failed");
+        record.setCreditTransactionId(99L);
+        record.setRefundPending(true);
+        ObjectMapper json = new ObjectMapper();
+        json.writeValue(record.getMetadataPath().toFile(), record);
+        ImageGenerationConfig config = new ImageGenerationConfig();
+        config.setStorageDir(temp.toString());
+        RuntimeConfigService runtime = mock(RuntimeConfigService.class);
+        when(runtime.imageMaxHistory()).thenReturn(5);
+        when(runtime.imageMaxGlobalHistory()).thenReturn(20);
+        QuotaService quota = mock(QuotaService.class);
+        doThrow(new IllegalStateException("ledger unavailable")).doNothing().when(quota).refund(eq(99L), anyString());
+        service = new ImageGenerationService(config, mock(OpenAiImageClient.class), json, quota, runtime);
+        service.initialize();
+        assertThrows(IllegalStateException.class, () -> service.delete("recover", user));
+        assertTrue(Files.isRegularFile(record.getMetadataPath()));
+        var summary = service.summary(service.requireOwned("recover", user));
+        assertEquals(true, summary.get("refundPending"));
+        assertFalse(summary.containsKey("refundError"));
+        service.shutdown();
+        service = new ImageGenerationService(config, mock(OpenAiImageClient.class), json, quota, runtime);
+        service.initialize();
+        assertTrue(service.requireOwned("recover", user).isCreditRefunded());
+        service.delete("recover", user);
+        assertFalse(Files.exists(record.getTaskDir()));
+        verify(quota, times(2)).refund(eq(99L), anyString());
+    }
+
+    @Test
+    void failurePersistingAChargeKeepsAnUnsettledRecordForRecovery() throws Exception {
+        AuthUser member = new AuthUser(7, "member", "USER", 20, true);
+        ImageGenerationConfig config = new ImageGenerationConfig();
+        config.setStorageDir(temp.toString());
+        RuntimeConfigService runtime = mock(RuntimeConfigService.class);
+        when(runtime.imageGenerationKey()).thenReturn("configured");
+        when(runtime.imageMaxHistory()).thenReturn(5);
+        when(runtime.imageMaxGlobalHistory()).thenReturn(20);
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.imageCredit("medium")).thenReturn(4);
+        when(quota.spend(eq(7L), eq(4), anyString(), anyString(), anyString())).thenReturn(22L);
+        doThrow(new IllegalStateException("ledger unavailable")).doNothing().when(quota).refund(eq(22L), anyString());
+        ObjectMapper flaky = spy(new ObjectMapper());
+        doCallRealMethod().doThrow(new java.io.IOException("interrupted metadata write")).doCallRealMethod()
+                .when(flaky).writeValue(any(java.io.File.class), any(ImageGenerationSession.class));
+        OpenAiImageClient client = mock(OpenAiImageClient.class);
+        service = new ImageGenerationService(config, client, flaky, quota, runtime);
+        service.initialize();
+        assertThrows(java.io.IOException.class,
+                () -> service.create("海岸", "GENERATE", "1024x1024", "medium", null, null, member));
+        ImageGenerationSession task = service.recent(member).get(0);
+        assertTrue(task.isRefundPending());
+        assertTrue(Files.isRegularFile(task.getMetadataPath()));
+        service.shutdown();
+        service = new ImageGenerationService(config, client, new ObjectMapper(), quota, runtime);
+        service.initialize();
+        assertTrue(service.requireOwned(task.getTaskId(), member).isCreditRefunded());
+        assertEquals("failed", service.get(task.getTaskId()).getStatus());
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void cancelledOutputCannotBePublishedEvenWhenProviderIgnoresInterrupt() throws Exception {
+        OpenAiImageClient client = mock(OpenAiImageClient.class);
+        CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
+        byte[] png = validPng();
+        when(client.generate(anyString(), anyString(), anyString())).thenAnswer(call -> {
+            started.countDown();
+            try { release.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) { /* provider still returns */ }
+            return png;
+        });
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.imageCredit("medium")).thenReturn(4);
+        when(quota.spend(eq(7L), eq(4), anyString(), anyString(), anyString())).thenReturn(22L, 23L);
+        service = service(client, quota);
+        AuthUser member = new AuthUser(7, "member", "USER", 20, true);
+        ImageGenerationSession cancelled = service.create("海岸", "GENERATE", "1024x1024", "medium", null, null, member);
+        try {
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            service.cancel(cancelled.getTaskId(), member);
+        } finally {
+            release.countDown();
+        }
+        // A second job on the same single worker is a barrier for the cancelled call.
+        ImageGenerationSession next = service.create("海浪", "GENERATE", "1024x1024", "medium", null, null, member);
+        awaitTerminal(next);
+        assertEquals("completed", next.getStatus());
+        assertEquals("cancelled", cancelled.getStatus());
+        assertFalse(Files.exists(cancelled.getResultPath()));
+        assertFalse(Files.exists(cancelled.getPreviewPath()));
+        verify(quota).refund(eq(22L), anyString());
     }
 
     @Test

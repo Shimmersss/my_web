@@ -247,6 +247,7 @@ public class TranslateController {
         data.put("queuePosition", session.getQueuePosition());
         data.put("creditCost", session.getCreditCost());
         data.put("credits", quotaService.balance(user.id()));
+        data.put("refundPending", session.isRefundPending());
         data.put("createdAt", session.getCreatedAt());
         data.put("updatedAt", session.getUpdatedAt());
         data.put("completedAt", session.getCompletedAt());
@@ -387,6 +388,7 @@ public class TranslateController {
         data.put("resourceDowngradeReason", session.getResourceDowngradeReason() != null ? session.getResourceDowngradeReason() : "");
         data.put("queuePosition", session.getQueuePosition());
         data.put("creditCost", session.getCreditCost());
+        data.put("refundPending", session.isRefundPending());
         data.put("createdAt", session.getCreatedAt());
         data.put("completedAt", session.getCompletedAt());
         data.put("errorMessage", session.getErrorMessage() != null ? session.getErrorMessage() : "");

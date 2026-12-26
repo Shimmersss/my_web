@@ -42,6 +42,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -76,6 +77,7 @@ public class PptGenerationService {
     private final SecureRandom secureRandom = new SecureRandom();
     private final PptxQualityGate qualityGate = new PptxQualityGate();
     private final ThreadPoolExecutor executor;
+    private final ConcurrentHashMap<String, FutureTask<Void>> executions = new ConcurrentHashMap<>();
     private PresentationImageGalleryService presentationImageGallery;
     private Path storageDir;
 
@@ -141,26 +143,8 @@ public class PptGenerationService {
 
     public List<Map<String, Object>> templates() {
         List<Map<String, Object>> result = new ArrayList<>();
-        List<String> designs = List.of(
-                "blue-line-courseware", "color-stripes-documentary", "cream-collage", "dark-themed-data",
-                "dusk-violet-consulting", "fresh-brand", "gold-orange-type-journal", "honey-orange-memo",
-                "indigo-due-diligence", "ink-green-market-trends", "lead-gray-quarterly", "light-blue-product",
-                "lime-coral-workshop", "minimal-red-academic", "mint-green-training", "navy-cyan-technology",
-                "navy-gold-corporate", "neon-cyberpunk", "orange-black-launch", "paper-blue-research",
-                "peach-rose-story", "purple-gradient-ai", "red-black-editorial", "sand-brown-heritage",
-                "sky-blue-education", "slate-teal-analytics", "soft-pink-brand", "teal-grid-engineering",
-                "warm-yellow-business", "white-blue-medical");
-        List<List<String>> palettes = List.of(
-                List.of("2563EB", "EFF6FF", "F59E0B", "FFFFFF", "0F172A"),
-                List.of("0F766E", "ECFDF5", "FB7185", "FFFFFF", "134E4A"),
-                List.of("7C3AED", "F5F3FF", "22D3EE", "FFFFFF", "1E1B4B"),
-                List.of("EA580C", "FFF7ED", "111827", "FFFFFF", "431407"),
-                List.of("DC2626", "FEF2F2", "F59E0B", "FFFFFF", "450A0A"));
-        for (int index = 0; index < designs.size(); index++) {
-            String design = designs.get(index);
-            result.add(pptxTemplate("pptd-" + design, titleCase(design),
-                    "open-kimi-ppt Skill 设计系统；由 Codex 根据内容选择版式并生成可编辑 PPTD",
-                    palettes.get(index % palettes.size()), design));
+        for (PptDesign design : PptDesign.ALL) {
+            result.add(pptxTemplate(design));
         }
         result.addAll(List.of(
                 htmlTemplate("html-reveal-black", "Reveal Black", "纯黑演讲主题", List.of("111111", "000000", "D9A441", "111111", "F8FAFC"), "reveal-black"),
@@ -191,12 +175,16 @@ public class PptGenerationService {
                 .collect(java.util.stream.Collectors.joining(" "));
     }
 
-    private Map<String, Object> pptxTemplate(String key, String name, String description,
-                                             List<String> palette, String design) {
-        return template(key, name, description, palette, design, "PPTD 设计系统", List.of("pptx"),
-                "open-kimi-ppt-skill 1.3.0", "MIT + separately authorized editor assets",
-                "https://github.com/Binaryify/open-kimi-ppt-skill",
-                "PPTX 权限由后台“PPT 生成”节目范围控制；自定义 PPTX 模板会作为视觉参考传给隔离 Codex 工作区");
+    private Map<String, Object> pptxTemplate(PptDesign design) {
+        Map<String, Object> fields = new LinkedHashMap<>(template(
+                "pptd-" + design.id(), titleCase(design.id()), design.description(), design.palette(),
+                design.id(), "PPTD 设计系统", List.of("pptx"), "open-kimi-ppt-skill 1.3.0",
+                "MIT + separately authorized editor assets", "https://github.com/Binaryify/open-kimi-ppt-skill",
+                "自定义 PPTX 模板作为视觉参考，最终版式会根据内容调整。"));
+        fields.put("displayName", design.displayName());
+        fields.put("family", design.family());
+        fields.put("recommendedFor", List.of(design.family()));
+        return Map.copyOf(fields);
     }
 
     private Map<String, Object> htmlTemplate(String key, String name, String description,
@@ -499,35 +487,61 @@ public class PptGenerationService {
         sessions.put(session.getTaskId(), session);
         if (claimKey != null) idempotencyClaims.put(claimKey, session.getTaskId());
         saveMetadata(session);
-        executor.execute(() -> runGenerationTask(session));
+        schedule(session);
         updateQueuePositions();
         emit(session, "queued", Map.of("message", message, "queuePosition", session.getQueuePosition()));
     }
 
+    private void schedule(PptGenerationSession session) {
+        synchronized (session) {
+            if (!"queued".equals(session.getStatus())) return;
+            FutureTask<Void> job = new FutureTask<>(() -> runGenerationTask(session), null);
+            executions.put(session.getTaskId(), job);
+            try {
+                executor.execute(job);
+            } catch (RejectedExecutionException e) {
+                executions.remove(session.getTaskId(), job);
+                throw e;
+            }
+        }
+    }
+
     private void runGenerationTask(PptGenerationSession session) {
-        if ("cancelled".equals(session.getStatus())) return;
-        session.setStatus("generating");
-        session.setQueuePosition(0);
-        saveAndProgress(session, 5, "planning", "正在启动演示 Agent");
-        updateQueuePositions();
+        boolean manual = session.isManualVersion();
         try {
+            synchronized (session) {
+                if (!"queued".equals(session.getStatus())) return;
+                session.setQueuePosition(0);
+                session.setStatus("generating");
+                if (manual) saveAndProgress(session, 20, "rendering", "正在导出手工编辑版本");
+                else saveAndProgress(session, 5, "planning", "正在启动演示 Agent");
+            }
+            updateQueuePositions();
             if (agentRunner == null) throw new IllegalStateException("PPT Agent runner 未配置");
-            Files.createDirectories(session.getImagesDir());
-            String sourceText = inputExtractor.extractPaperText(
-                    hasPaper(session) ? session.getPaperPath() : null,
-                    session.getPaperFileName(), session.getImagesDir(), 100,
-                    Math.min(config.getMaxExtractedImages(), 12), 0);
-            Files.writeString(session.getTaskDir().resolve("source.txt"),
-                    sourceText == null ? "" : sourceText, StandardCharsets.UTF_8);
-            agentRunner.run(session, storageDir, (event, data) -> handleAgentEvent(session, event, data));
-            verifyAgentArtifacts(session);
+            if (manual) {
+                agentRunner.finalizePptdProject(session, (event, data) -> handleAgentEvent(session, event, data));
+            } else {
+                Files.createDirectories(session.getImagesDir());
+                String sourceText = inputExtractor.extractPaperText(
+                        hasPaper(session) ? session.getPaperPath() : null,
+                        session.getPaperFileName(), session.getImagesDir(), 100,
+                        Math.min(config.getMaxExtractedImages(), 12), 0);
+                if ("cancelled".equals(session.getStatus())) return;
+                Files.writeString(session.getTaskDir().resolve("source.txt"),
+                        sourceText == null ? "" : sourceText, StandardCharsets.UTF_8);
+                agentRunner.run(session, storageDir, (event, data) -> handleAgentEvent(session, event, data));
+            }
             if ("cancelled".equals(session.getStatus())) return;
-            session.setStatus("completed");
-            session.setProgress(100);
-            session.setProgressStage("completed");
-            session.setCompletedAt(System.currentTimeMillis());
-            saveMetadata(session);
-            if (presentationImageGallery != null) {
+            verifyAgentArtifacts(session);
+            synchronized (session) {
+                if (!"generating".equals(session.getStatus())) return;
+                session.setProgress(100);
+                session.setProgressStage("completed");
+                session.setCompletedAt(System.currentTimeMillis());
+                session.setStatus("completed");
+                saveMetadata(session);
+            }
+            if (!manual && presentationImageGallery != null) {
                 try { presentationImageGallery.publish(session); }
                 catch (Exception galleryError) { log.warn("演示生图图库发布失败: taskId={}", session.getTaskId(), galleryError); }
             }
@@ -535,8 +549,11 @@ public class PptGenerationService {
                     "sourceCount", session.getSourceCount()));
             completeEmitters(session.getTaskId());
         } catch (Exception e) {
-            if (!"cancelled".equals(session.getStatus())) failTask(session, e);
+            failTask(session, e);
         } finally {
+            // Do not let this single worker advance while cancellation is still
+            // terminating the child process tree for this specific session.
+            synchronized (session) { executions.remove(session.getTaskId()); }
             cleanupHistory();
         }
     }
@@ -572,6 +589,13 @@ public class PptGenerationService {
     }
 
     private void handleAgentEvent(PptGenerationSession session, String eventName, Map<String, Object> data) {
+        synchronized (session) {
+            if (!"generating".equals(session.getStatus())) return;
+            updateAgentProgress(session, eventName, data);
+        }
+    }
+
+    private void updateAgentProgress(PptGenerationSession session, String eventName, Map<String, Object> data) {
         if (data.get("progress") instanceof Number value) session.setProgress(value.doubleValue());
         if (data.get("sourceCount") instanceof Number value) session.setSourceCount(value.intValue());
         if (data.get("iteration") instanceof Number value) session.setAgentIteration(value.intValue());
@@ -705,6 +729,7 @@ public class PptGenerationService {
         session.setParentTaskId(parent.getTaskId());
         session.setRevisionOfTaskId(parent.getTaskId());
         session.setRevisionPrompt("PPTD 编辑器手工保存");
+        session.setManualVersion(true);
         session.setOutputFileName(outputFileName(session));
         session.setStatus("creating");
         session.setProgressStage("creating");
@@ -721,29 +746,14 @@ public class PptGenerationService {
         session.setStatus("queued");
         session.setProgressStage("queued");
         saveMetadata(session);
-        executor.execute(() -> runManualVersionTask(session));
+        try {
+            schedule(session);
+        } catch (RejectedExecutionException e) {
+            failTask(session, new IllegalStateException("导出任务超过有界队列容量", e));
+            throw new IllegalStateException("PPT 生成队列已满，请稍后再试");
+        }
         updateQueuePositions();
         return session;
-    }
-
-    private void runManualVersionTask(PptGenerationSession session) {
-        session.setStatus("generating");
-        saveAndProgress(session, 20, "rendering", "正在导出手工编辑版本");
-        try {
-            agentRunner.finalizePptdProject(session, (event, data) -> handleAgentEvent(session, event, data));
-            verifyAgentArtifacts(session);
-            session.setStatus("completed");
-            session.setProgress(100);
-            session.setProgressStage("completed");
-            session.setCompletedAt(System.currentTimeMillis());
-            saveMetadata(session);
-            emit(session, "done", Map.of("taskId", session.getTaskId(), "qaValid", session.isQaValid()));
-            completeEmitters(session.getTaskId());
-        } catch (Exception e) {
-            failTask(session, e);
-        } finally {
-            cleanupHistory();
-        }
     }
 
     private void requireCompletedPptd(PptGenerationSession session) {
@@ -1048,17 +1058,11 @@ public class PptGenerationService {
     }
 
     private void failTask(PptGenerationSession session, Exception error) {
-        log.error("PPT Agent 任务失败: taskId={}", session.getTaskId(), error);
-        session.setStatus("error");
-        session.setProgressStage("error");
-        session.setErrorMessage(error.getMessage() == null ? "PPT 生成失败" : error.getMessage());
-        saveMetadata(session);
-        try {
-            refundIfNeeded(session, "PPT 生成失败自动退回额度");
-        } catch (Exception refundError) {
-            session.setRefundPending(true);
-            session.setRefundError(trimLog(refundError.getMessage()));
-            saveMetadata(session);
+        synchronized (session) {
+            if (!Set.of("queued", "generating").contains(session.getStatus())) return;
+            log.error("PPT Agent 任务失败: taskId={}", session.getTaskId(), error);
+            finishUnsuccessful(session, "error", error.getMessage() == null ? "PPT 生成失败" : error.getMessage(),
+                    "PPT 生成失败自动退回额度");
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("message", session.getErrorMessage());
@@ -1067,24 +1071,51 @@ public class PptGenerationService {
         completeEmitters(session.getTaskId());
     }
 
+    // Called under the session lock. Record the outstanding charge before the
+    // terminal state can be observed by history cleanup or a restarted worker.
+    private void finishUnsuccessful(PptGenerationSession session, String status, String message, String reason) {
+        session.setRefundPending(session.getCreditTransactionId() != null && !session.isCreditRefunded());
+        session.setProgressStage(status);
+        session.setErrorMessage(message);
+        session.setCompletedAt(System.currentTimeMillis());
+        session.setQueuePosition(0);
+        session.setStatus(status);
+        saveMetadata(session);
+        try {
+            refundIfNeeded(session, reason);
+        } catch (Exception refundError) {
+            session.setRefundPending(true);
+            session.setRefundError("退款待重试");
+            saveMetadata(session);
+        }
+    }
+
     public void cancel(String taskId, AuthUser user) {
         PptGenerationSession session = getSession(taskId);
         if (!canAccess(session, user)) throw new AuthException(403, "无权访问该任务");
-        boolean wasGenerating;
         synchronized (session) {
             if (!Set.of("queued", "generating").contains(session.getStatus())) throw new IllegalStateException("当前任务无法取消");
-            wasGenerating = "generating".equals(session.getStatus());
-            session.setStatus("cancelled"); session.setProgressStage("cancelled"); session.setErrorMessage("已由用户取消"); session.setCompletedAt(System.currentTimeMillis());
-            try { refundIfNeeded(session, "PPT 任务已取消退回额度"); } catch (Exception e) { session.setRefundPending(true); session.setRefundError("退款待重试"); }
-            saveMetadata(session);
+            boolean running = "generating".equals(session.getStatus());
+            FutureTask<Void> job = executions.remove(taskId);
+            if (job != null) {
+                job.cancel(true);
+                executor.remove(job);
+            }
+            finishUnsuccessful(session, "cancelled", "已由用户取消", "PPT 任务已取消退回额度");
+            if (running && agentRunner != null) agentRunner.cancelActiveTask();
         }
-        if (wasGenerating && agentRunner != null) agentRunner.cancelActiveTask();
-        emit(session, "cancelled", Map.of("message", "任务已取消")); completeEmitters(taskId); updateQueuePositions(); cleanupHistory();
+        emit(session, "cancelled", Map.of("message", "任务已取消"));
+        completeEmitters(taskId);
+        updateQueuePositions();
+        cleanupHistory();
     }
 
     private void handleCreationFailure(PptGenerationSession session, String claimKey,
                                        Exception cause, String refundReason) {
-        boolean keep = persistCreationFailure(session, cause, refundReason);
+        boolean keep;
+        synchronized (session) {
+            keep = persistCreationFailure(session, cause, refundReason);
+        }
         if (!keep) {
             sessions.remove(session.getTaskId());
             deleteRecursively(session.getTaskDir());
@@ -1099,20 +1130,22 @@ public class PptGenerationService {
     }
 
     private boolean persistCreationFailure(PptGenerationSession session, Exception cause, String refundReason) {
+        session.setRefundPending(session.getCreditTransactionId() != null && !session.isCreditRefunded());
         session.setStatus("error");
         session.setProgressStage("error");
         session.setErrorMessage(cause.getMessage() == null ? "PPT 任务创建失败" : cause.getMessage());
-        boolean keep = false;
+        // Keep this record even if the process exits between a failed queue
+        // insertion and the database refund.
+        saveMetadata(session);
         try {
             refundIfNeeded(session, refundReason);
         } catch (Exception refundError) {
-            keep = true;
             session.setRefundPending(true);
             session.setRefundError(trimLog(refundError.getMessage()));
         }
-        if (keep) sessions.put(session.getTaskId(), session);
+        if (session.isRefundPending()) sessions.put(session.getTaskId(), session);
         saveMetadata(session);
-        return keep;
+        return session.isRefundPending();
     }
 
     private void refundIfNeeded(PptGenerationSession session, String reason) {
@@ -1252,7 +1285,7 @@ public class PptGenerationService {
                 .sorted(Comparator.comparingLong(PptGenerationSession::getCreatedAt))
                 .forEach(session -> {
                     try {
-                        executor.execute(() -> runGenerationTask(session));
+                        schedule(session);
                     } catch (RejectedExecutionException e) {
                         failTask(session, new IllegalStateException("恢复任务超过有界队列容量", e));
                     }
@@ -1276,11 +1309,12 @@ public class PptGenerationService {
 
     private void reconcilePendingRefunds() {
         if (quotaService == null) return;
-        sessions.values().stream().filter(session -> "error".equals(session.getStatus()))
+        sessions.values().stream().filter(session -> Set.of("error", "cancelled").contains(session.getStatus()))
                 .filter(session -> session.getCreditTransactionId() != null && !session.isCreditRefunded())
                 .forEach(session -> {
                     try {
-                        refundIfNeeded(session, "PPT 生成失败自动补偿额度");
+                        refundIfNeeded(session, "cancelled".equals(session.getStatus())
+                                ? "PPT 任务取消自动补偿额度" : "PPT 生成失败自动补偿额度");
                     } catch (Exception e) {
                         session.setRefundPending(true);
                         session.setRefundError(trimLog(e.getMessage()));
@@ -1312,8 +1346,10 @@ public class PptGenerationService {
         }
         for (PptGenerationSession session : terminal) {
             if (keep.contains(session.getTaskId())) continue;
-            sessions.remove(session.getTaskId(), session);
-            deleteRecursively(session.getTaskDir());
+            synchronized (session) {
+                if (session.isRefundPending() || executions.containsKey(session.getTaskId())) continue;
+                if (sessions.remove(session.getTaskId(), session)) deleteRecursively(session.getTaskDir());
+            }
         }
     }
 

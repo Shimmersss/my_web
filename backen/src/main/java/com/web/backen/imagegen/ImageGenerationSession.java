@@ -20,7 +20,7 @@ public class ImageGenerationSession {
     /** New tasks may keep several references. The scalar fields above remain for old task.json files. */
     private List<String> referenceFileNames = new ArrayList<>();
     private List<String> referenceContentTypes = new ArrayList<>();
-    private String status = "queued";
+    private volatile String status = "queued";
     private String progressStage = "queued";
     private String errorMessage;
     private int queuePosition;

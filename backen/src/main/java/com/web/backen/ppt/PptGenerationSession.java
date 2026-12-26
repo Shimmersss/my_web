@@ -30,7 +30,7 @@ public class PptGenerationSession {
     private int extractionPercent = 50;
     private String paperFileName;
     private String outputFileName;
-    private String status = "queued";
+    private volatile String status = "queued";
     private String progressStage = "queued";
     private String errorMessage;
     private double progress;
@@ -45,7 +45,7 @@ public class PptGenerationSession {
     private int imageGenerationCreditCost;
     private Long creditTransactionId;
     private boolean creditRefunded;
-    private boolean refundPending;
+    private volatile boolean refundPending;
     private String refundError;
     private String revisionOfTaskId;
     private String revisionPrompt;
@@ -53,6 +53,7 @@ public class PptGenerationSession {
     private int agentIteration;
     private boolean qaValid;
     private boolean creationReady;
+    private boolean manualVersion;
     private boolean quotaRequired;
     private String engine;
     private int version = 1;
@@ -153,6 +154,8 @@ public class PptGenerationSession {
     public void setAgentIteration(int agentIteration) { this.agentIteration = agentIteration; touch(); }
     public boolean isQaValid() { return qaValid; }
     public void setQaValid(boolean qaValid) { this.qaValid = qaValid; touch(); }
+    public boolean isManualVersion() { return manualVersion; }
+    public void setManualVersion(boolean manualVersion) { this.manualVersion = manualVersion; touch(); }
     public boolean isCreationReady() { return creationReady; }
     public void setCreationReady(boolean creationReady) { this.creationReady = creationReady; touch(); }
     public boolean isQuotaRequired() { return quotaRequired; }

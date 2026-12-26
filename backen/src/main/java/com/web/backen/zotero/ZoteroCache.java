@@ -96,7 +96,7 @@ public class ZoteroCache {
             Set<String> activeCollectionKeys = new HashSet<>();
             collections.forEach(collection -> activeCollectionKeys.add(String.valueOf(collection.get("key"))));
             List<Map<String, Object>> items = processItems(zoteroService.listAllItems(), activeCollectionKeys);
-            long updatedAt = System.currentTimeMillis();
+            long updatedAt = Math.max(snapshot.get().updatedAt() + 1, System.currentTimeMillis());
             snapshot.set(new Snapshot(items, collections, updatedAt, true));
             lastError = null;
             log.info("Zotero 缓存原子刷新完成: items={}, collections={}, elapsedMs={}",
@@ -108,6 +108,10 @@ public class ZoteroCache {
             refreshing = false;
         }
     }
+
+    // Hold one reference while building a response. A refresh can publish a
+    // newer generation between any two independent getter calls.
+    Snapshot readSnapshot() { return snapshot.get(); }
 
     public List<Map<String, Object>> getItems() { return snapshot.get().items(); }
     public List<Map<String, Object>> getCollections() { return snapshot.get().collections(); }
@@ -213,7 +217,7 @@ public class ZoteroCache {
     private List<String> stringList(Object value) { return value instanceof List<?> list ? list.stream().map(String::valueOf).filter(s -> !s.isBlank()).distinct().toList() : List.of(); }
     private List<Map<String, Object>> safeList(List<Map<String, Object>> value) { return value == null ? List.of() : value; }
 
-    private record Snapshot(List<Map<String, Object>> items, List<Map<String, Object>> collections,
+    record Snapshot(List<Map<String, Object>> items, List<Map<String, Object>> collections,
                             long updatedAt, boolean warmedUp) {
         private static Snapshot empty() { return new Snapshot(List.of(), List.of(), 0, false); }
     }

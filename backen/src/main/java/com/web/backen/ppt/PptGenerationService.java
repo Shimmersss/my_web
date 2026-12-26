@@ -124,6 +124,13 @@ public class PptGenerationService {
         Files.createDirectories(storageDir);
         loadRecentSessions();
         reconcilePendingRefunds();
+        // Older versions could create several failed tasks with the same key.
+        // Retain the newest outcome independently of filesystem listing order.
+        sessions.values().stream().sorted(Comparator.comparingLong(PptGenerationSession::getCreatedAt)
+                .thenComparing(PptGenerationSession::getTaskId)).forEach(session -> {
+                    String key = storedClaimKey(session);
+                    if (key != null) idempotencyClaims.put(key, session.getTaskId());
+                });
         recoverPendingSessions();
         cleanupHistory();
         log.info("PPT Agent 队列已启动: workers=1, queueCapacity={}, maxPerUserHistory={}, maxTotalHistory={}, storage={}",
@@ -298,22 +305,8 @@ public class PptGenerationService {
         if (validatedPageCount > 0 && validatedImageCount > Math.max(0, validatedPageCount - 2)) {
             throw new IllegalArgumentException("生图数量不能超过封面和结束页之外的内容页数量");
         }
-        String requestId = normalizeClientRequestId(clientRequestId);
-        String claimKey = claimIdempotency(user, requestId);
-        if (claimKey != null) {
-            PptGenerationSession existing = claimedSession(claimKey, user.id(), requestId);
-            if (existing != null) return existing;
-            if (idempotencyClaims.putIfAbsent(claimKey, "__creating__") != null) {
-                throw new IllegalStateException("任务正在创建，请稍后再试");
-            }
-        }
-
         String taskId = UUID.randomUUID().toString().substring(0, 8);
-        Path taskDir = Files.createDirectories(storageDir.resolve(taskId));
-        PptGenerationSession session = new PptGenerationSession(taskId, cleanPrompt, taskDir);
-        if (user != null) session.setUserId(user.id());
-        session.setClientRequestId(requestId.isBlank() ? null : requestId);
-        session.setAccessToken(newAccessToken());
+        PptGenerationSession session = new PptGenerationSession(taskId, cleanPrompt, storageDir.resolve(taskId));
         session.setOutputFormat(normalizedOutputFormat);
         session.setEngine("html".equals(normalizedOutputFormat) ? "codex-html" : "codex-pptd");
         session.setTemplateKey(normalizeTemplateKey(templateKey, normalizedOutputFormat));
@@ -324,29 +317,7 @@ public class PptGenerationService {
         session.setRequestedPageCount(validatedPageCount);
         session.setRequestedImageGenerationCount(validatedImageCount);
         session.setFontFamily(normalizeFontFamily(fontFamily));
-        session.setQuotaRequired(user != null && quotaService != null && !user.isRoot());
-        session.setExtractionPercent(100);
-        session.setStatus("creating");
-        session.setProgressStage("creating");
-        sessions.put(session.getTaskId(), session);
-        saveMetadata(session);
-
-        try {
-            acceptUploads(session, templateFile, sourceFile);
-            session.setCreationReady(true);
-            saveMetadata(session);
-            charge(session, user, "PPT", "PPT 生成任务");
-            queue(session, claimKey, "任务已进入 PPT Agent 队列");
-            return session;
-        } catch (RejectedExecutionException e) {
-            handleCreationFailure(session, claimKey, e, "PPT 队列已满自动退回额度");
-            throw new IllegalStateException("PPT 生成队列已满，请稍后再试");
-        } catch (Exception e) {
-            handleCreationFailure(session, claimKey, e, "PPT 任务创建失败自动退回额度");
-            if (e instanceof IOException io) throw io;
-            if (e instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(e.getMessage(), e);
-        }
+        return submit(session, user, clientRequestId, () -> acceptUploads(session, templateFile, sourceFile));
     }
 
     public PptGenerationSession createRevisionTask(PptGenerationSession original, String revisionPrompt,
@@ -361,24 +332,11 @@ public class PptGenerationService {
         }
         String instruction = validateRevisionPrompt(revisionPrompt);
         if (instruction.isBlank()) throw new IllegalArgumentException("请输入二次修改要求");
-        String requestId = normalizeClientRequestId(clientRequestId);
-        String claimKey = claimIdempotency(user, requestId);
-        if (claimKey != null) {
-            PptGenerationSession existing = claimedSession(claimKey, user.id(), requestId);
-            if (existing != null) return existing;
-            if (idempotencyClaims.putIfAbsent(claimKey, "__creating__") != null) {
-                throw new IllegalStateException("任务正在创建，请稍后再试");
-            }
-        }
-
         String taskId = UUID.randomUUID().toString().substring(0, 8);
-        Path taskDir = Files.createDirectories(storageDir.resolve(taskId));
+        Path taskDir = storageDir.resolve(taskId);
         String combined = validatePrompt(trim(original.getPrompt(), 4200)
                 + "\n\n【二次修改要求】\n" + trim(instruction, 3600));
         PptGenerationSession session = new PptGenerationSession(taskId, combined, taskDir);
-        session.setUserId(user.id());
-        session.setClientRequestId(requestId.isBlank() ? null : requestId);
-        session.setAccessToken(newAccessToken());
         session.setTemplateKey(original.getTemplateKey());
         session.setOutputFormat(original.getOutputFormat());
         session.setEngine(original.getEngine());
@@ -395,14 +353,7 @@ public class PptGenerationService {
         session.setPaperFileName(original.getPaperFileName());
         session.setRevisionOfTaskId(original.getTaskId());
         session.setRevisionPrompt(instruction);
-        session.setExtractionPercent(100);
-        session.setQuotaRequired(quotaService != null && !user.isRoot());
-        session.setStatus("creating");
-        session.setProgressStage("creating");
-        sessions.put(session.getTaskId(), session);
-        saveMetadata(session);
-
-        try {
+        return submit(session, user, clientRequestId, () -> {
             copyOptional(original.getTemplatePath(), session.getTemplatePath());
             copyOptional(original.getPaperPath(), session.getPaperPath());
             copyDirectoryContents(original.getImagesDir(), session.getImagesDir());
@@ -413,19 +364,68 @@ public class PptGenerationService {
                     "html".equalsIgnoreCase(original.getOutputFormat()) ? "previous-output.html" : "previous-output.pptx"));
             copyDirectoryContents(original.getPreviewDir(), taskDir.resolve("previous-preview"));
             copyDirectoryContents(original.getPptdProjectDir(), taskDir.resolve("previous-pptd-project"));
-            session.setCreationReady(true);
+        });
+    }
+
+    @FunctionalInterface
+    private interface PrepareFiles {
+        void write() throws IOException;
+    }
+
+    // New tasks and revisions share the same acceptance boundary. Validate options
+    // before reserving a key. A duplicate must never see a half-written submission.
+    private PptGenerationSession submit(PptGenerationSession session, AuthUser user,
+                                        String clientRequestId, PrepareFiles files) throws IOException {
+        String requestId = normalizeClientRequestId(clientRequestId);
+        boolean revision = session.getRevisionOfTaskId() != null;
+        String description = revision ? "PPT 二次修改" : "PPT 生成任务";
+        if (user != null) session.setUserId(user.id());
+        session.setClientRequestId(requestId.isBlank() ? null : requestId);
+        session.setAccessToken(newAccessToken());
+        session.setQuotaRequired(user != null && quotaService != null && !user.isRoot());
+        session.setExtractionPercent(100);
+        session.setStatus("creating");
+        session.setProgressStage("creating");
+
+        String claimKey = storedClaimKey(session);
+        String reservation = "creating:" + session.getTaskId();
+        if (claimKey != null) {
+            String existingId = idempotencyClaims.putIfAbsent(claimKey, reservation);
+            if (existingId != null) {
+                PptGenerationSession existing = sessions.get(existingId);
+                if (existing == null || !claimKey.equals(storedClaimKey(existing))) {
+                    throw new IllegalStateException("任务正在创建，请稍后再试");
+                }
+                if ("error".equals(existing.getStatus()) && existing.isRefundPending()) {
+                    throw new IllegalStateException("上一次任务正在补偿额度，请稍后再试");
+                }
+                // A transport retry after a fast failure still belongs to that
+                // accepted task. Only an explicit new attempt gets a fresh key.
+                return existing;
+            }
+        }
+        try {
+            Files.createDirectory(session.getTaskDir());
+            sessions.put(session.getTaskId(), session);
             saveMetadata(session);
-            charge(session, user, "PPT_REVISION", "PPT 二次修改");
-            queue(session, claimKey, "二次修改任务已进入 PPT Agent 队列");
-            return session;
-        } catch (RejectedExecutionException e) {
-            handleCreationFailure(session, claimKey, e, "PPT 二次修改队列已满自动退回额度");
-            throw new IllegalStateException("PPT 生成队列已满，请稍后再试");
-        } catch (Exception e) {
-            handleCreationFailure(session, claimKey, e, "PPT 二次修改创建失败自动退回额度");
-            if (e instanceof IOException io) throw io;
-            if (e instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(e.getMessage(), e);
+            try {
+                files.write();
+                session.setCreationReady(true);
+                saveMetadata(session);
+                charge(session, user, revision ? "PPT_REVISION" : "PPT", description);
+                queue(session, claimKey, revision ? "二次修改任务已进入 PPT Agent 队列" : "任务已进入 PPT Agent 队列");
+                return session;
+            } catch (RejectedExecutionException e) {
+                handleCreationFailure(session, claimKey, e, revision ? "PPT 二次修改队列已满自动退回额度" : "PPT 队列已满自动退回额度");
+                throw new IllegalStateException("PPT 生成队列已满，请稍后再试");
+            } catch (Exception e) {
+                handleCreationFailure(session, claimKey, e, description + "创建失败自动退回额度");
+                if (e instanceof IOException io) throw io;
+                if (e instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException(e.getMessage(), e);
+            }
+        } finally {
+            if (claimKey != null) idempotencyClaims.remove(claimKey, reservation);
         }
     }
 
@@ -481,13 +481,14 @@ public class PptGenerationService {
     }
 
     private void queue(PptGenerationSession session, String claimKey, String message) {
-        session.setOutputFileName(outputFileName(session));
-        session.setStatus("queued");
-        session.setProgressStage("queued");
-        sessions.put(session.getTaskId(), session);
-        if (claimKey != null) idempotencyClaims.put(claimKey, session.getTaskId());
-        saveMetadata(session);
-        schedule(session);
+        synchronized (session) {
+            session.setOutputFileName(outputFileName(session));
+            session.setProgressStage("queued");
+            session.setStatus("queued");
+            saveMetadata(session);
+            schedule(session);
+            if (claimKey != null) idempotencyClaims.put(claimKey, session.getTaskId());
+        }
         updateQueuePositions();
         emit(session, "queued", Map.of("message", message, "queuePosition", session.getQueuePosition()));
     }
@@ -1025,23 +1026,10 @@ public class PptGenerationService {
         return normalized.length() <= 128 && normalized.matches("[A-Za-z0-9._:-]+") ? normalized : "";
     }
 
-    private String claimIdempotency(AuthUser user, String requestId) {
-        return user == null || requestId.isBlank() ? null : user.id() + ":" + requestId;
-    }
-
-    private PptGenerationSession claimedSession(String claimKey, long userId, String requestId) {
-        String taskId = idempotencyClaims.get(claimKey);
-        PptGenerationSession claimed = taskId == null || "__creating__".equals(taskId) ? null : sessions.get(taskId);
-        if (claimed != null && !"error".equals(claimed.getStatus())) return claimed;
-        if (claimed != null && claimed.isRefundPending()) {
-            throw new IllegalStateException("上一次任务正在补偿额度，请稍后再试");
-        }
-        if (taskId != null && !"__creating__".equals(taskId)) idempotencyClaims.remove(claimKey, taskId);
-        return sessions.values().stream()
-                .filter(session -> session.getUserId() == userId)
-                .filter(session -> requestId.equals(session.getClientRequestId()))
-                .filter(session -> !"error".equals(session.getStatus()))
-                .max(Comparator.comparingLong(PptGenerationSession::getCreatedAt)).orElse(null);
+    private String storedClaimKey(PptGenerationSession session) {
+        String requestId = session.getClientRequestId();
+        return session.getUserId() <= 0 || requestId == null || requestId.isBlank()
+                ? null : session.getUserId() + ":" + requestId;
     }
 
     private String outputFileName(PptGenerationSession session) {
@@ -1120,13 +1108,7 @@ public class PptGenerationService {
             sessions.remove(session.getTaskId());
             deleteRecursively(session.getTaskDir());
         }
-        if (claimKey != null) {
-            if (keep) idempotencyClaims.put(claimKey, session.getTaskId());
-            else {
-                idempotencyClaims.remove(claimKey, session.getTaskId());
-                idempotencyClaims.remove(claimKey, "__creating__");
-            }
-        }
+        if (keep && claimKey != null) idempotencyClaims.put(claimKey, session.getTaskId());
     }
 
     private boolean persistCreationFailure(PptGenerationSession session, Exception cause, String refundReason) {
@@ -1239,10 +1221,6 @@ public class PptGenerationService {
                     }
                     saveMetadata(session);
                     sessions.put(session.getTaskId(), session);
-                    if (session.getUserId() > 0 && session.getClientRequestId() != null
-                            && (!"error".equals(session.getStatus()) || session.isRefundPending())) {
-                        idempotencyClaims.put(session.getUserId() + ":" + session.getClientRequestId(), session.getTaskId());
-                    }
                 } catch (Exception e) {
                     log.warn("读取 PPT Agent 任务记录失败: {}", metadata, e);
                 }
@@ -1348,7 +1326,11 @@ public class PptGenerationService {
             if (keep.contains(session.getTaskId())) continue;
             synchronized (session) {
                 if (session.isRefundPending() || executions.containsKey(session.getTaskId())) continue;
-                if (sessions.remove(session.getTaskId(), session)) deleteRecursively(session.getTaskDir());
+                if (sessions.remove(session.getTaskId(), session)) {
+                    String key = storedClaimKey(session);
+                    if (key != null) idempotencyClaims.remove(key, session.getTaskId());
+                    deleteRecursively(session.getTaskDir());
+                }
             }
         }
     }

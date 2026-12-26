@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.FutureTask;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -133,6 +134,174 @@ class PptGenerationServiceTest {
             assertTrue(Files.isRegularFile(revision.getTaskDir().resolve("previous-sources.json")));
         } finally {
             service.shutdown();
+        }
+    }
+
+    @Test
+    void lostResponseReplaysAnAlreadyRefundedJobEvenAfterRestart() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.pptCreditPerTask()).thenReturn(10);
+        when(quota.spend(anyLong(), anyInt(), anyString(), anyString(), anyString())).thenReturn(42L);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doThrow(new IllegalStateException("not configured")).when(runner).run(any(), any(), any());
+        PptGenerationService service = service(runner, quota);
+        String first;
+        try {
+            var task = service.createTask("fast failure", null, 100, null, null, owner, "interrupted", "html");
+            first = task.getTaskId();
+            awaitStatus(service, first, "error");
+            synchronized (task) { assertTrue(task.isCreditRefunded()); }
+            assertEquals(first, service.createTask("fast failure", null, 100, null, null,
+                    owner, "interrupted", "html").getTaskId());
+        } finally {
+            service.shutdown();
+        }
+        PptGenerationService restarted = service(runner, quota);
+        try {
+            var replay = restarted.createTask("fast failure", null, 100, null, null, owner, "interrupted", "html");
+            assertEquals(first, replay.getTaskId());
+            assertEquals("error", replay.getStatus());
+            verify(quota, times(1)).spend(eq(9L), eq(10), eq("PPT"), anyString(), anyString());
+            verify(quota, times(1)).refund(eq(42L), anyString());
+            verify(runner, times(1)).run(any(), any(), any());
+            var retry = restarted.createTask("fast failure", null, 100, null, null, owner, "new-attempt", "html");
+            assertNotEquals(first, retry.getTaskId());
+            awaitStatus(restarted, retry.getTaskId(), "error");
+            synchronized (retry) { assertTrue(retry.isCreditRefunded()); }
+        } finally {
+            restarted.shutdown();
+        }
+    }
+
+    @Test
+    void failedRevisionReplaysOnceButDoesNotShareAnotherOwnersRequestKey() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        AuthUser another = new AuthUser(8, "other", "USER", 100, true);
+        PptAgentRunner runner = successfulRunner();
+        PptGenerationService service = service(runner, null);
+        try {
+            var task = service.createTask("base", null, 100, null, null, owner, "base", "html");
+            awaitStatus(service, task.getTaskId(), "completed");
+            doThrow(new IllegalStateException("revision failed")).when(runner).run(any(), any(), any());
+            var revision = service.createRevisionTask(task, "edit", List.of(), owner, "revision");
+            awaitStatus(service, revision.getTaskId(), "error");
+            assertSame(revision, service.createRevisionTask(task, "edit", List.of(), owner, "revision"));
+            var separate = service.createTask("new", null, 100, null, null, another, "revision", "html");
+            assertNotEquals(revision.getTaskId(), separate.getTaskId());
+            awaitStatus(service, separate.getTaskId(), "error");
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void invalidOptionsDoNotStrandTheRequestKeyOrCreateAnEmptyFolder() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        PptGenerationService service = service(successfulRunner(), null);
+        try {
+            assertThrows(IllegalArgumentException.class, () -> service.createTask("hello", null, 100, null, null,
+                    owner, "corrected", "html", "unknown"));
+            var valid = service.createTask("hello", null, 100, null, null, owner, "corrected", "html", "off");
+            awaitStatus(service, valid.getTaskId(), "completed");
+            try (var folders = Files.list(tempDir)) {
+                assertEquals(1, folders.count());
+            }
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void concurrentRequestNeverGetsAProvisionalJobWhilePaymentIsPending() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        CountDownLatch spending = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.pptCreditPerTask()).thenReturn(10);
+        when(quota.spend(anyLong(), anyInt(), anyString(), anyString(), anyString())).thenAnswer(call -> {
+            spending.countDown();
+            if (!release.await(4, TimeUnit.SECONDS)) throw new IllegalStateException("spend timeout");
+            return 71L;
+        });
+        PptGenerationService service = service(successfulRunner(), quota);
+        FutureTask<PptGenerationSession> create = new FutureTask<>(() ->
+                service.createTask("hello", null, 100, null, null, owner, "overlap", "html"));
+        Thread thread = new Thread(create);
+        thread.start();
+        try {
+            assertTrue(spending.await(2, TimeUnit.SECONDS));
+            assertThrows(IllegalStateException.class, () ->
+                    service.createTask("hello", null, 100, null, null, owner, "overlap", "html"));
+            release.countDown();
+            var first = create.get(2, TimeUnit.SECONDS);
+            assertSame(first, service.createTask("hello", null, 100, null, null, owner, "overlap", "html"));
+            awaitStatus(service, first.getTaskId(), "completed");
+            verify(quota, times(1)).spend(eq(9L), eq(10), eq("PPT"), anyString(), anyString());
+        } finally {
+            release.countDown();
+            thread.join(3000);
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void failedUploadReleasesItsKeyAndExpiredHistoryDoesNotBlockANewSubmission() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        RuntimeConfigService runtime = mock(RuntimeConfigService.class);
+        PptGenerationService service = service(successfulRunner(), null, runtime);
+        when(runtime.pptMaxHistory()).thenReturn(1);
+        try {
+            MockMultipartFile invalid = new MockMultipartFile("sourceFile", "broken.bin",
+                    "application/octet-stream", new byte[] { 1 });
+            assertThrows(IllegalArgumentException.class, () ->
+                    service.createTask("bad", null, 100, null, invalid, owner, "released", "html"));
+            var first = service.createTask("one", null, 100, null, null, owner, "released", "html");
+            awaitStatus(service, first.getTaskId(), "completed");
+            var next = service.createTask("two", null, 100, null, null, owner, "next", "html");
+            awaitStatus(service, next.getTaskId(), "completed");
+            service.cleanupHistory();
+            assertNull(service.getSession(first.getTaskId()));
+            assertSame(next, service.createTask("two", null, 100, null, null, owner, "next", "html"));
+            var fresh = service.createTask("three", null, 100, null, null, owner, "released", "html");
+            assertNotEquals(first.getTaskId(), fresh.getTaskId());
+            awaitStatus(service, fresh.getTaskId(), "completed");
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    void aPendingRefundBlocksResubmissionUntilRecoveryThenReplaysTheFailure() throws Exception {
+        AuthUser owner = new AuthUser(9, "owner", "USER", 100, true);
+        QuotaService quota = mock(QuotaService.class);
+        when(quota.pptCreditPerTask()).thenReturn(10);
+        when(quota.spend(anyLong(), anyInt(), anyString(), anyString(), anyString())).thenReturn(91L);
+        doThrow(new IllegalStateException("transient")).doNothing().when(quota).refund(eq(91L), anyString());
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doThrow(new IllegalStateException("unavailable")).when(runner).run(any(), any(), any());
+        PptGenerationService first = service(runner, quota);
+        String taskId;
+        try {
+            var submitted = first.createTask("one", null, 100, null, null, owner, "claim", "html");
+            taskId = submitted.getTaskId();
+            awaitStatus(first, taskId, "error");
+            synchronized (submitted) { assertTrue(submitted.isRefundPending()); }
+            assertThrows(IllegalStateException.class, () ->
+                    first.createTask("one", null, 100, null, null, owner, "claim", "html"));
+        } finally {
+            first.shutdown();
+        }
+        PptGenerationService second = service(runner, quota);
+        try {
+            var replay = second.createTask("one", null, 100, null, null, owner, "claim", "html");
+            assertEquals(taskId, replay.getTaskId());
+            assertTrue(replay.isCreditRefunded());
+            assertFalse(replay.isRefundPending());
+            verify(quota, times(1)).spend(eq(9L), eq(10), eq("PPT"), eq(taskId), anyString());
+            verify(quota, times(2)).refund(eq(91L), anyString());
+        } finally {
+            second.shutdown();
         }
     }
 

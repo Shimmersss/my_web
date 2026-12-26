@@ -57,7 +57,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { NIcon } from 'naive-ui'
-import { useRoute } from 'vue-router'
 import { Play, Pause, CameraOutline, SunnyOutline, MoonOutline, RainyOutline, EyeOffOutline, TrainOutline, CloseOutline } from '@vicons/ionicons5'
 import { useFocus } from '@/stores/focus'
 import { useThemeStore } from '@/stores/theme'
@@ -71,7 +70,7 @@ import { createWindowTrail } from './windowTrail'
 import sunset from '@/assets/images/station/sunset.webp'
 import midnight from '@/assets/images/station/midnight.webp'
 
-defineProps({ status: String, action: String, audio: { type: Object, required: true } })
+const props = defineProps({ scene: String, status: String, action: String, audio: { type: Object, required: true } })
 const emit = defineEmits(['close'])
 const windowView = ref(null)
 const canvas = ref(null)
@@ -80,7 +79,7 @@ const ready = ref(false)
 const photo = shallowRef(null)
 const captureError = ref(false)
 const focus = useFocus()
-const preset = useRoute().query.sky
+const preset = props.scene
 const aurora = ref(preset === 'aurora')
 const initialNight = preset === 'night' || aurora.value || (preset !== 'sunset' && useThemeStore().isDark)
 const firstSky = initialNight ? midnight : sunset

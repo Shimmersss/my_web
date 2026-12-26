@@ -45,6 +45,8 @@ export const useThemeStore = defineStore('theme', () => {
     const root = document.documentElement
     root.style.setProperty('--switch-x', x + 'px')
     root.style.setProperty('--switch-y', y + 'px')
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    root.style.setProperty('--switch-radius', Math.ceil(radius) + 'px')
     root.classList.add('theme-wipe')
     try {
       const change = document.startViewTransition(async () => {
@@ -61,6 +63,7 @@ export const useThemeStore = defineStore('theme', () => {
       root.classList.remove('theme-wipe')
       root.style.removeProperty('--switch-x')
       root.style.removeProperty('--switch-y')
+      root.style.removeProperty('--switch-radius')
     }
   }
 

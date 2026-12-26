@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { adminGroups, adminSection, filterSections } from '../src/views/Admin/sections.js'
 import { createPptMonitor } from '../src/views/PptGenerate/taskMonitor.js'
+import { passageBounds } from '../src/views/Excerpt/passage.js'
+import { makeClips } from '../src/views/PptGenerate/sourceClips.js'
 import { submissionKey } from '../src/views/PptGenerate/submission.js'
 import { editInk, inkHistory, inks, maxStrokes, sampleInk } from '../src/views/Focus/lightInk.js'
 import { createWindowTrail } from '../src/views/Focus/windowTrail.js'
@@ -13,6 +15,40 @@ import { clockLabel, createClock, dayKey, readClock, remainingMs, settle, toggle
 import { taskRows } from '../src/utils/taskList.js'
 import { tools } from '../src/utils/navigation.js'
 import { contrastRatio, filterTemplates, specimenInk } from '../src/views/PptGenerate/styleLibrary.js'
+
+test('locate exact, unique passages across PDF runs using native text offsets', () => {
+  assert.deepEqual(passageBounds(['海', ' 岸\n🌊', '', '列 车', ' 到站'], ' 岸🌊\n列车'), {
+    from: { run: 1, offset: 1 }, to: { run: 3, offset: 3 }
+  })
+  assert.deepEqual(passageBounds(['𠀀𠀁', ' \t海湾'], '𠀁海'), {
+    from: { run: 0, offset: 2 }, to: { run: 1, offset: 3 }
+  })
+  assert.equal(passageBounds(['A B', ' A\nB'], 'AB'), null)
+  assert.equal(passageBounds(['aaaa'], 'aaa'), null)
+  assert.equal(passageBounds(['longer'], 'gone'), null)
+  assert.equal(passageBounds(['short'], '   '), null)
+})
+
+test('selected PDF sections yield a text file with just the chosen words and page labels', async () => {
+  const pdf = new File(['private original'], 'private name.pdf', { type: 'application/pdf' })
+  const selection = [{ text: 'first 🔎', page: 4, id: 87 }, { text: '读一段。', page: 2, id: 243 }]
+  const clips = makeClips(pdf, selection)
+  assert.equal(clips.file.name, 'PDF 摘录.txt')
+  assert.equal(clips.file.type, 'text/plain;charset=utf-8')
+  assert.equal(await clips.file.text(), '【原文第 4 页】\nfirst 🔎\n\n【原文第 2 页】\n读一段。')
+  assert.deepEqual(clips.pieces[0], { page: 4, text: 'first 🔎' })
+  assert.throws(() => makeClips(pdf, []))
+  assert.throws(() => makeClips(pdf, [{ page: 0, text: 'invalid' }]))
+  assert.throws(() => makeClips(pdf, [{ page: 2, text: '  ' }]))
+  const keys = submissionKey()
+  const first = keys.for({ sourceFile: clips.file })
+  const again = makeClips(pdf, selection.map(item => ({ ...item, id: item.id + 2 })), clips)
+  assert.equal(keys.for({ sourceFile: again.file }), first)
+  const sorted = makeClips(pdf, selection.reverse(), clips)
+  assert.notEqual(keys.for({ sourceFile: sorted.file }), first)
+  assert.equal(sorted.pieces[0].page, 2)
+  assert.equal(clips.pieces[0].page, 4)
+})
 
 test('a postcard sketch remains reversible across a clear, branch and reopen without changing the saved lines', () => {
   const stroke = { color: inks[1].color, points: [{ x: 28, y: 5 }] }

@@ -52,7 +52,10 @@ kbd { margin-left: auto; border: 1px solid var(--desk-border); padding: 2px 8px;
   .search-entry { width: min(300px, 48%); }
 }
 @media (max-width: 710px) {
-  .home-hero { min-height: 0; }
+  .home-hero {
+    /* Reserve the whole day/night target below the search field, even in landscape. */
+    min-height: 0; padding-bottom: max(calc(var(--land-height) * .81 + 29px), calc(var(--land-height) * .905 + 4px));
+  }
   .hero-copy { padding: 24px 6% 0; }
   .date-line { font-size: 12px; }
   h1 { font-size: 36px; margin: 8px 0 6px; }
@@ -63,6 +66,16 @@ kbd { margin-left: auto; border: 1px solid var(--desk-border); padding: 2px 8px;
   .hero-copy { padding-top: 14px; }
   h1 { font-size: 31px; margin: 4px 0; }
   .search-entry { margin-top: 11px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-hero h1 svg path {
+    transform-box: fill-box; transform-origin: center; animation: first-light .86s var(--desk-ease) both;
+  }
+  .home-hero h1 svg path:last-child { animation-delay: .16s; }
+}
+@keyframes first-light {
+  from { transform: scale(.25) rotate(-40deg); opacity: 0; }
+  46% { transform: scale(1.14) rotate(8deg); opacity: 1; }
 }
 @media (pointer: coarse) { kbd { display: none; } }
 </style>

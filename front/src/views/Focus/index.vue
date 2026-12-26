@@ -3,7 +3,7 @@
     <header>
       <div>
         <h1 class="station-title">专注列车</h1>
-        <p>选好时长就能出发。切换页面或刷新后，计时会继续。</p>
+        <p>选好时长就出发。换页或刷新，计时继续。</p>
       </div>
       <div class="tally" aria-label="今日已完成的专注">
         <span>今日专注</span>
@@ -11,8 +11,8 @@
         <span>{{ focus.today.count }} 趟</span>
       </div>
     </header>
-    <TrainWindow v-if="immersive" :audio="audio" :action="action" :status="status" @close="exitWindow" />
-    <StationLandscape v-else ref="station" class="scene" @immerse="immersive = true">
+    <TrainWindow v-if="immersive" :scene="sky" :audio="audio" :action="action" :status="status" @close="exitWindow" />
+    <StationLandscape v-else ref="station" class="scene" @immerse="openWindow()">
       <div class="clock">
         <p role="status" class="route-label"><ToolSymbol name="Focus" :size="21" />{{ status }}</p>
         <div class="time" role="timer" :aria-label="modeLabel + '剩余 ' + focus.label">{{ focus.label }}</div>
@@ -50,6 +50,7 @@
       <Ambience v-if="!immersive" :audio="audio" />
     </div>
     <p class="privacy">{{ focus.persistent ? '计时和今日统计只保存在此浏览器。完成一整趟专注后计入统计，休息时间单独计时。' : '当前浏览器无法保存计时，刷新页面后将丢失进度。' }}</p>
+    <WindowGallery v-if="!immersive" ref="gallery" @visit="openWindow" />
   </div>
 </template>
 <script setup>
@@ -59,6 +60,7 @@ import { NIcon, useDialog } from 'naive-ui'
 import { Pause, Play } from '@vicons/ionicons5'
 import { storeToRefs } from 'pinia'
 import Ambience from './Ambience.vue'
+import WindowGallery from './WindowGallery.vue'
 import { useAmbience } from './ambience'
 import { useFocus } from '@/stores/focus'
 import StationLandscape from '@/components/common/StationLandscape.vue'
@@ -68,12 +70,39 @@ const TrainWindow = defineAsyncComponent(() => import('./TrainWindow.vue'))
 const route = useRoute()
 const router = useRouter()
 const station = ref(null)
-const immersive = ref(route.query.window === '1')
-watch(() => route.query.window, value => { immersive.value = value === '1' })
-function exitWindow() {
-  immersive.value = false
-  if (route.query.window) router.replace('/focus')
-  nextTick(() => station.value?.focusEntry())
+const gallery = ref(null)
+// Direct links follow browser history. In-page buttons open a local dialog.
+// A delayed route guard from closing a link must not dismiss a new local visit.
+const chosen = ref(null)
+const linked = ref(route.query.window === '1')
+const immersive = computed(() => linked.value || chosen.value !== null)
+const sky = computed(() => chosen.value ?? (typeof route.query.sky === 'string' ? route.query.sky : ''))
+let returnPosition = 0
+watch(() => route.query.window, value => { linked.value = value === '1' })
+
+function openWindow(scene = '') {
+  returnPosition = window.scrollY
+  chosen.value = scene
+}
+
+async function exitWindow() {
+  const scene = chosen.value
+  chosen.value = null
+  if (linked.value) {
+    linked.value = false
+    router.replace('/focus')
+  }
+  await nextTick()
+  if (scene) {
+    // WebKit finishes relayout one frame after the modal and its scroll lock
+    // disappear. Returning during that frame lets scroll anchoring move the row.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    if (!gallery.value || immersive.value) return
+    window.scrollTo({ top: returnPosition, behavior: 'instant' })
+    gallery.value.restore(scene)
+  } else {
+    station.value?.focusEntry()
+  }
 }
 const dialog = useDialog()
 const focus = useFocus()

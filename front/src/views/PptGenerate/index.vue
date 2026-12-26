@@ -17,26 +17,28 @@
               <button type="button" v-if="!prompt && !sourceFile" class="example" @click="prompt = samplePrompt">填入示例</button>
             </div>
             <PromptField id="presentation-topic" v-model="prompt" aria-label="PPT 生成提示词" :limit="8000"
-              placeholder="写下主题、听众和要点，也可以直接上传资料。比如，向高中生介绍潮汐的成因。" />
+              placeholder="写下主题、听众和要点，也可以直接选择资料。比如，向高中生介绍潮汐的成因。" />
             <div class="attachments">
               <div class="attachment">
                 <label class="file-box">
-                  <input type="file" accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain,.md,text/markdown,.csv,text/csv,.html,text/html,.htm,text/html" aria-label="上传资料文件" @change="handleSourceSelect" />
+                  <input type="file" accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain,.md,text/markdown,.csv,text/csv,.html,text/html,.htm,text/html" aria-label="上传资料文件" :disabled="isSubmitting || editingSource" @change="handleSourceSelect" />
                   <n-icon size="19"><DocumentTextOutline /></n-icon>
-                  <span>{{ sourceFile ? sourceFile.name : '上传资料' }}</span>
+                  <span>{{ sourceFile ? sourceFile.name : '选择资料' }}</span>
                 </label>
-                <button type="button" v-if="sourceFile" aria-label="移除资料" @click="sourceFile = null">×</button>
+                <button type="button" v-if="sourceFile" aria-label="移除资料" :disabled="isSubmitting" @click="sourceFile = null">×</button>
               </div>
               <div v-if="outputFormat === 'pptx'" class="attachment">
                 <label class="file-box">
-                  <input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="上传自定义 PPT 模板" @change="handleTemplateSelect" />
+                  <input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="上传自定义 PPT 模板" :disabled="isSubmitting" @change="handleTemplateSelect" />
                   <n-icon size="19"><EaselOutline /></n-icon>
                   <span>{{ templateFile ? templateFile.name : '上传 PPTX 参考' }}</span>
                 </label>
-                <button type="button" v-if="templateFile" aria-label="移除视觉参考" @click="templateFile = null">×</button>
+                <button type="button" v-if="templateFile" aria-label="移除视觉参考" :disabled="isSubmitting" @click="templateFile = null">×</button>
               </div>
             </div>
-            <p class="field-hint">资料支持 PDF、Word、PPT、Excel、TXT、Markdown、CSV 和网页，单个文件上限 30 MB。<template v-if="outputFormat === 'pptx'">PPTX 参考仅用于提供视觉风格。</template></p>
+            <SourceClips v-if="sourcePdf" :file="sourcePdf" :selection="clips" :using-clips="clips?.file === sourceFile"
+              :disabled="isSubmitting" @switch="switchSource" @apply="applyClips" @editing="editingSource = $event" />
+            <p class="field-hint">支持 PDF、Word、PPT、Excel、TXT、Markdown、CSV 和网页，单个文件上限 30 MB。<template v-if="!sourceFile">PDF 可先选段，点生成时才会上传。</template><template v-if="outputFormat === 'pptx'">PPTX 参考仅用于提供视觉风格。</template></p>
 
             <div class="output-setup">
               <div>
@@ -156,7 +158,7 @@
                 <strong>{{ auth.isRoot ? '管理员免费' : '预计 ' + pptEstimatedCredits + ' 积分' }}</strong>
                 <small v-if="pptImageCount && !auth.isRoot">含 {{ pptImageCount }} 张生图，共 {{ pptImageCredits }} 生图积分</small>
               </div>
-              <n-button type="primary" size="large" :loading="isSubmitting" :disabled="!selectedTemplate" @click="submitTask">
+              <n-button type="primary" size="large" :loading="isSubmitting" :disabled="!selectedTemplate || editingSource" @click="submitTask">
                 <template #icon><n-icon><SparklesOutline /></n-icon></template>
                 生成 {{ outputFormat === 'html' ? 'HTML' : 'PPTX' }}
               </n-button>
@@ -350,11 +352,13 @@
 import { useConfirmation } from '@/composables/useConfirmation'
 import { createPptMonitor } from './taskMonitor'
 import { submissionKey } from './submission'
+import { makeClips } from './sourceClips'
+import SourceClips from './SourceClips.vue'
 import { requestChannel } from '@/utils/requestChannel'
 import StyleLibrary from './StyleLibrary.vue'
 import PromptField from './PromptField.vue'
 import { useRoute } from 'vue-router'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { NAlert, NButton, NEmpty, NIcon, NInputNumber, NProgress, NTag } from 'naive-ui'
 import {
@@ -399,7 +403,13 @@ const requestedPageCount = ref(0)
 const requestedImageGenerationCount = ref(0)
 const fontFamily = ref('Microsoft YaHei')
 const templateFile = ref(null)
+// sourceFile is always the actual upload. Selecting clips replaces that File
+// with a plain text attachment. Only this editor retains the original PDF.
 const sourceFile = ref(null)
+const clips = shallowRef(null)
+const editingSource = ref(false)
+const sourcePdf = computed(() => clips.value?.original ||
+  (/\.pdf$/i.test(sourceFile.value?.name || '') ? sourceFile.value : null))
 const samplePrompt = '给高中生上一节关于潮汐的自然课。先从海边涨潮的生活场景切入，解释月球和太阳的影响，用一张图比较大潮和小潮，最后留两个课堂问题。'
 const catalogFailed = ref(false)
 const templates = ref([])
@@ -571,6 +581,37 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', handleEditorMessage)
 })
 
+watch([sourceFile, templateFile], () => {
+  if (clips.value && sourceFile.value !== clips.value.file && sourceFile.value !== clips.value.original) clips.value = null
+  uploadedFor = ''
+}, { flush: 'sync' })
+
+async function switchSource() {
+  const selection = clips.value
+  if (!selection || editingSource.value || isSubmitting.value) return
+  if (sourceFile.value === selection.file) {
+    editingSource.value = true
+    try {
+      const accepted = await confirmAction('改用整份 PDF？',
+        '点击生成时会上传完整原件，包括没有摘取的页面。摘录仍留在本页，可以随时切回。', '使用整份 PDF', '保留摘录')
+      if (!accepted || clips.value !== selection || isSubmitting.value || step.value !== 'form') return
+      sourceFile.value = selection.original
+    } finally {
+      editingSource.value = false
+    }
+  } else {
+    sourceFile.value = selection.file
+  }
+  errorMsg.value = ''
+}
+
+function applyClips(pieces) {
+  if (!sourcePdf.value || isSubmitting.value || !editingSource.value) return
+  clips.value = makeClips(sourcePdf.value, pieces, clips.value)
+  sourceFile.value = clips.value.file
+  errorMsg.value = ''
+}
+
 function handleTemplateSelect(event) {
   const file = event.target.files?.[0] || null
   event.target.value = ''
@@ -598,8 +639,15 @@ function handleSourceSelect(event) {
   sourceFile.value = file
 }
 
+const uncertainSubmission = '尚未确认任务是否已创建。请先刷新最近任务，或留在本页、保持内容不变再次提交。'
+
+function submissionProblem(error, fallback) {
+  if (error instanceof TypeError || error?.name === 'AbortError') return uncertainSubmission
+  return error?.message || fallback
+}
+
 async function submitTask() {
-  if (isSubmitting.value || !selectedTemplate.value) return
+  if (isSubmitting.value || editingSource.value || !selectedTemplate.value) return
   errorMsg.value = ''
   taskFailed.value = false
   if (!prompt.value.trim() && !sourceFile.value) {
@@ -645,12 +693,12 @@ async function submitTask() {
       ...payload, idempotencyKey: newTaskKey.for(payload), signal: lifetime.signal
     })
     if (lifetime.signal.aborted || auth.user?.id !== owner) return
-    if (!res.data?.taskId) throw new Error(res.message || '未收到任务编号，请先查看最近任务。')
+    if (!res.data?.taskId) throw new Error(res.message || uncertainSubmission)
     newTaskKey.clear()
     uploadedFor = res.data.taskId
     acceptTask(res.data)
   } catch (error) {
-    if (!lifetime.signal.aborted) errorMsg.value = error.message || 'PPT 生成任务提交失败'
+    if (!lifetime.signal.aborted) errorMsg.value = submissionProblem(error, 'PPT 生成任务提交失败')
   } finally {
     isSubmitting.value = false
   }
@@ -794,10 +842,10 @@ async function submitRevision() {
       prompt: promptText, idempotencyKey: revisionKey.for(payload), signal: lifetime.signal
     })
     if (lifetime.signal.aborted || owner !== auth.user?.id || taskId.value !== payload.taskId) return
-    if (!res.data?.taskId) throw new Error(res.message || '未收到任务编号，请先查看最近任务。')
+    if (!res.data?.taskId) throw new Error(res.message || uncertainSubmission)
     acceptTask(res.data)
   } catch (error) {
-    if (!lifetime.signal.aborted && taskId.value === payload.taskId) errorMsg.value = error.message || 'PPT 修改提交失败'
+    if (!lifetime.signal.aborted && taskId.value === payload.taskId) errorMsg.value = submissionProblem(error, 'PPT 修改提交失败')
   } finally {
     revisionSubmitting.value = false
   }
@@ -858,6 +906,9 @@ function setActiveTask(data) {
 function editFailed() {
   const data = activeTask.value
   if (!ownsActiveTask.value || !data) return
+  // This is a deliberate new attempt, even if a lost response meant the
+  // previous task was first discovered via the recent list.
+  newTaskKey.clear()
   backToForm()
   if (uploadedFor !== data.taskId) {
     templateFile.value = sourceFile.value = null

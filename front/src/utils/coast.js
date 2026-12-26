@@ -73,12 +73,77 @@ const dust = Array.from({ length: 41 }, () => ({
   x: random(), y: random(), phase: random() * Math.PI * 2, speed: .4 + random() * 1.1
 }))
 
-export function drawCoast(ctx, width, height, time, night) {
+// A small ink landscape while the larger artwork is in flight or unavailable.
+// Its horizon, bridge, headlamps and sun line up with the normal animation.
+function drawHills(ctx, night) {
+  const sky = night ? '#071d35' : '#ffedcf'
+  const bank = night ? '#0b2842' : '#32696a'
+  const ink = night ? '#05182e' : '#183c46'
+  const light = night ? '#ffd485' : '#ffdfae'
+  function silhouette(color, d) {
+    ctx.fillStyle = color
+    ctx.fill(new Path2D(d))
+  }
+  ctx.fillStyle = night ? '#ffedb0' : '#ffb15e'
+  ctx.beginPath()
+  ctx.arc(1275, 139, 45, 0, 2 * Math.PI)
+  ctx.fill()
+
+  silhouette(night ? '#213f61' : '#a1cbd0',
+    'M644 433L925 389 972 395 1150 331 1190 336 1448 224 1493 232 1766 129 2172 225V452H644Z')
+  silhouette(night ? '#173753' : '#579597',
+    'M855 432L1100 375 1151 377 1585 257 1639 272 2050 165 2172 194V450H855Z')
+  const sea = ctx.createLinearGradient(0, 428, 0, 724)
+  sea.addColorStop(0, night ? '#376580' : '#92d6ce')
+  sea.addColorStop(1, night ? '#0c294a' : '#24848b')
+  ctx.fillStyle = sea
+  ctx.fillRect(600, 428, 1572, 296)
+  silhouette(bank, 'M890 428L1090 412 1218 364 1315 350 1457 314 1674 289 2172 246V439Z')
+  for (const x of [922, 1052]) {
+    ctx.save()
+    ctx.translate(x, x === 922 ? 524 : 470)
+    ctx.scale(x === 922 ? 1 : .55, 1)
+    silhouette('#fff6d9', 'M-24 -5L2 -63V-5ZM7 -47L25 -5H7Z')
+    silhouette(ink, 'M-39 0H40L31 8H-27Z')
+    ctx.restore()
+  }
+  silhouette(ink, 'M1178 734Q1231 519 1364 463L2013 391 2172 311V734Z')
+  for (let i = 0; i < 5; i++) {
+    ctx.save()
+    ctx.translate(1360 + i * 137, 456 - i * 14)
+    silhouette(bank, 'M0 300V62A58 58 0 0 1 116 62V300Z')
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.translate(1360, 438)
+  ctx.transform(1, -.1, 0, 1, 0, 0)
+  ctx.fillStyle = ink
+  ctx.fillRect(-31, -2, 865, 13)
+  for (const offset of [0, 136, 360]) {
+    const width = offset ? 218 : 130
+    ctx.fillStyle = night ? '#8c4933' : '#c95837'
+    ctx.fillRect(offset, -114, width, 103)
+    ctx.fillStyle = light
+    ctx.fillRect(offset, -103, width, 58)
+    ctx.fillStyle = ink
+    for (let x = offset + 9; x + 28 < offset + width; x += 28) ctx.fillRect(x, -96, 20, 40)
+  }
+  ctx.restore()
+  silhouette(bank, 'M1465 724Q1620 638 1832 599T2172 452V724Z')
+  const paper = ctx.createLinearGradient(594, 0, 883, 0)
+  paper.addColorStop(0, sky)
+  paper.addColorStop(1, sky + '00')
+  ctx.fillStyle = paper
+  ctx.fillRect(588, 317, 305, 409)
+}
+
+export function drawCoast(ctx, width, height, time, night, fallback = false) {
   ctx.clearRect(0, 0, width, height)
   const scale = Math.max(width / 2172, height / 724)
   ctx.save()
   ctx.translate(width - 2172 * scale, (height - 724 * scale) * .52)
   ctx.scale(scale, scale)
+  if (fallback) drawHills(ctx, night)
   ctx.globalCompositeOperation = 'screen'
   for (const [i, point] of glints.entries()) {
     const { y, speed, phase, size } = point

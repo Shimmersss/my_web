@@ -14,8 +14,8 @@
 import { ref, onBeforeUnmount, watch } from 'vue'
 
 const props = defineProps({ night: Boolean, still: Boolean })
-const dayNotes = ['给你留了靠窗的位置。', '伸个懒腰，再写下一行。', '刚才有只海鸥学我叫。', '喵，陪我晒会儿太阳。']
-const nightNotes = ['看，刚才那颗流星！', '晚班车也有靠窗的座位。', '我来值夜班，你早点睡。', '嘘，海浪在数星星。']
+const dayNotes = ['给你留了靠窗的位置。', '伸个懒腰，再写下一行。', '点点太阳，就到晚上了。', '刚才有只海鸥学我叫。', '喵，陪我晒会儿太阳。']
+const nightNotes = ['看，刚才那颗流星！', '晚班车也有靠窗的座位。', '摸摸月亮，天就亮了。', '我来值夜班，你早点睡。', '嘘，海浪在数星星。']
 const note = ref('')
 let count = 0
 let timer

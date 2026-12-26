@@ -1,10 +1,12 @@
 <template>
   <div ref="station" class="station-landscape" :class="{ night: theme.isDark }">
-    <img :src="theme.isDark ? night : day" width="2172" height="724" fetchpriority="high" alt="" />
+    <img :key="theme.isDark" :src="theme.isDark ? night : day" :class="{ pending: !ready }"
+      @load="ready = true" width="2172" height="724" fetchpriority="high" alt="" />
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <div class="sky" aria-hidden="true"></div>
     <slot />
-    <StationCat v-if="home" :night="theme.isDark" :still="paused" />
+    <StationSkySwitch v-if="home" :night="theme.isDark" :still="paused" :fallback="!ready" />
+    <StationCat v-if="home && ready" :night="theme.isDark" :still="paused" />
     <div class="scene-controls">
       <router-link v-if="home && desk.byKey.has('Focus')" v-slot="{ href, navigate }" custom to="/focus?window=1">
         <a :href="href" title="从车窗看风景" @click="seeWindow($event, navigate)">
@@ -27,6 +29,7 @@ import { Play, Pause, ExpandOutline, TelescopeOutline } from '@vicons/ionicons5'
 import { boardTrain } from '@/utils/boardTrain'
 import { useScene } from '@/composables/useScene'
 import StationCat from './StationCat.vue'
+import StationSkySwitch from './StationSkySwitch.vue'
 import { drawCoast } from '@/utils/coast'
 import { useWorkbench } from '@/stores/workbench'
 import day from '@/assets/images/station/day.webp'
@@ -47,8 +50,10 @@ const desk = useWorkbench()
 const theme = useThemeStore()
 const canvas = ref(null)
 const paused = ref(false)
-const redraw = useScene(canvas, (ctx, w, h, t) => drawCoast(ctx, w, h, t, theme.isDark), paused)
-watch(() => theme.isDark, redraw, { flush: 'post' })
+const ready = ref(false)
+watch(() => theme.isDark, () => { ready.value = false })
+const redraw = useScene(canvas, (ctx, w, h, t) => drawCoast(ctx, w, h, t, theme.isDark, !ready.value), paused)
+watch([ready, () => theme.isDark], redraw, { flush: 'post' })
 </script>
 <style scoped>
 .station-landscape {
@@ -58,6 +63,7 @@ watch(() => theme.isDark, redraw, { flush: 'post' })
 }
 .station-landscape.night { --sky: #071d35; color: #fff4e2; }
 .station-landscape > img, canvas, .sky { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.station-landscape > img.pending { visibility: hidden; }
 .station-landscape > img { object-fit: cover; object-position: right 52%; }
 .sky { background: linear-gradient(90deg, color-mix(in srgb, var(--sky) 38%, transparent) 10%, transparent 49%); }
 @media (max-width: 1020px) {
@@ -65,7 +71,7 @@ watch(() => theme.isDark, redraw, { flush: 'post' })
 }
 @media (max-width: 710px) {
   .station-landscape { border-radius: 19px; --land-height: clamp(187px, 61vw, 330px); padding-bottom: clamp(169px, 54vw, 296px); }
-  .station-landscape > img, canvas, .cat-plane { top: auto; height: var(--land-height); object-position: right center; }
+  .station-landscape > img, canvas, .cat-plane, .sky-dial { top: auto; height: var(--land-height); object-position: right center; }
   .sky { background: linear-gradient(to top, transparent calc(var(--land-height) * .79), var(--sky) var(--land-height)); }
 }
 @media (max-width: 710px) and (max-height: 740px) {

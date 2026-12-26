@@ -3,9 +3,9 @@ import { routeAccessDecision } from './routeAccess.js'
 export const tools = [
   { key: 'Translate', path: '/translate', title: '论文翻译', description: '保留原文排版，生成双语 PDF', group: '研究', aliases: '翻译 图片 OCR 译文 translate' },
   { key: 'Publications', path: '/publications', title: '文献库', description: '浏览分组、阅读论文和导出引用', group: '研究', aliases: 'Zotero 文献检索 PDF BibTeX RIS 文献夹 引用 去重 题录' },
-  { key: 'Contact', path: '/contact', title: 'PPT 生成', description: '用资料制作演示文稿或幻灯片', group: '创作', aliases: 'PPTX HTML 演示文稿 答辩 slides' },
+  { key: 'Contact', path: '/contact', title: 'PPT 生成', description: '用资料制作演示文稿或幻灯片', group: '创作', aliases: 'PPTX HTML 演示文稿 答辩 slides PDF 选段 摘录' },
   { key: 'ImageGenerate', path: '/image-generate', title: 'GPT 生图', description: '从文字生成图片，或编辑参考图', group: '创作', aliases: 'AI 绘画 图像 image 文生图' },
-  { key: 'Excerpt', path: '/excerpt', title: '摘录整理', description: '本地提取 PDF 文字，整理段落', group: '研究', aliases: '复制 排版 文本清理 断行 断词 阅读 取文 连字符 text', local: true },
+  { key: 'Excerpt', path: '/excerpt', title: '摘录整理', description: '本地提取 PDF 文字，整理段落', group: '研究', aliases: '复制 排版 文本清理 断行 断词 阅读 取文 连字符 text 选段', local: true },
   { key: 'Focus', path: '/focus', title: '专注列车', description: '留一段不被打扰的时间', group: '休闲', aliases: '计时器 番茄钟 专注 自习室 海浪 雨声 车窗 明信片 focus pomodoro', local: true },
   { key: 'Matchmaking', path: '/tarot-reading', title: '月下占卜', description: '选一副牌阵，看看此刻的牌意', group: '月下', aliases: '塔罗 解读 运势 tarot' },
   { key: 'MoonlitCollection', path: '/moonlit-collection', title: '月下收藏库', description: '翻阅 22 张牌的 110 种主题', group: '月下', aliases: '图鉴 闪卡 塔罗 收藏' },
@@ -41,11 +41,11 @@ export function visibleTools(auth, androidWeb = false) {
 }
 
 const journeys = [
-  ['aurora', '极光海岸', '极光 星空 北极光 aurora', '看流动的光带和海面倒影'],
-  ['night', '星夜车窗', '星夜 星光 银河 夜景', '沿着夜空画一条星轨'],
-  ['sunset', '黄昏车窗', '黄昏 日落 夕阳 萤火', '在夕阳下唤起萤火'],
+  ['aurora', '极光海岸', '极光 星空 北极光 aurora 光绘 画星', '拍下极光，点「光绘」在夜空画星'],
+  ['night', '星夜车窗', '星夜 星光 银河 夜景 星轨 星夜航线', '沿着夜空画一条星轨'],
+  ['sunset', '黄昏车窗', '黄昏 日落 夕阳 萤火 黄昏流萤', '在夕阳下唤起萤火'],
   ['rain', '雨天车窗', '下雨 雨景 雨天 雨滴', '伸手擦开窗上的雾气'],
-  ['', '车窗漫游', '车窗 明信片 看风景 沉浸', '拍下眼前的景色，做一张明信片'],
+  ['', '车窗漫游', '车窗 明信片 看风景 沉浸 postcard', '拍下眼前的景色，做一张明信片'],
 ]
 
 export function findTools(items, query) {

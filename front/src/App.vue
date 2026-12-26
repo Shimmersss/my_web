@@ -9,7 +9,6 @@
           <router-view :key="viewKey" />
         </main>
         <AppFooter />
-        <ScrollToTop v-if="route.name !== 'Admin'" />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -28,7 +27,6 @@ import {
 } from 'naive-ui'
 import AppHeader from './components/common/AppHeader.vue'
 import AppFooter from './components/common/AppFooter.vue'
-import ScrollToTop from './components/common/ScrollToTop.vue'
 import ServicePauseNotice from './components/common/ServicePauseNotice.vue'
 import { useThemeStore } from './stores/theme'
 import { zhCN, dateZhCN } from 'naive-ui'

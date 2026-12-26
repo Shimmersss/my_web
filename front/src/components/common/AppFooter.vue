@@ -4,6 +4,7 @@
     <nav aria-label="页脚导航">
       <router-link v-for="item in footerTools" :key="item.key" :to="item.path">{{ item.title }}</router-link>
       <CustomerService />
+      <ScrollToTop v-if="route.name !== 'Admin'" />
     </nav>
     <small>© {{ year }} Shimmer Desk</small>
   </footer>
@@ -11,10 +12,13 @@
 
 <script setup>
 import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import ScrollToTop from './ScrollToTop.vue'
 import { useWorkbench } from '@/stores/workbench'
 import StationMark from './StationMark.vue'
 import CustomerService from '../business/CustomerService.vue'
 
+const route = useRoute()
 const desk = useWorkbench()
 const year = new Date().getFullYear()
 const footerTools = computed(() => ['Tasks', 'News', 'Guestbook', 'DownloadApp']

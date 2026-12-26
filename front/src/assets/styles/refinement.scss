@@ -72,8 +72,11 @@ html:has(dialog[open]) { overflow-y: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
+    /* Setting a tiny duration on every element enables transitions even on
+       inherited colors. Reduced motion must switch text and ground together. */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
@@ -109,5 +112,5 @@ html:has(dialog[open]) { overflow-y: hidden; }
 
 @keyframes reveal-theme {
   from { clip-path: circle(0 at var(--switch-x) var(--switch-y)); }
-  to { clip-path: circle(145vmax at var(--switch-x) var(--switch-y)); }
+  to { clip-path: circle(var(--switch-radius, 145vmax) at var(--switch-x) var(--switch-y)); }
 }

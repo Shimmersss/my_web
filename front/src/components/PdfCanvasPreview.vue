@@ -14,8 +14,11 @@
         </label>
         <n-button size="small" :disabled="pageNumber >= pageCount" @click="showPage(pageNumber + 1)">下一页</n-button>
       </div>
-      <div class="canvas-shell" :aria-busy="rendering">
-        <canvas ref="canvasRef" :aria-label="'PDF 第 ' + pageNumber + ' 页预览'"></canvas>
+      <div ref="paneRef" class="canvas-shell" :aria-busy="rendering">
+        <div class="paper-frame">
+          <canvas ref="canvasRef" :aria-label="'PDF 第 ' + pageNumber + ' 页预览'"></canvas>
+          <slot v-if="displayed" name="layer" v-bind="displayed" />
+        </div>
       </div>
       <slot :page="pageNumber" :count="pageCount" :rendering="rendering"/>
     </template>
@@ -23,7 +26,7 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useSlots, watch } from 'vue'
 import { getDocument, PDFWorker, version } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import PdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker'
 import { createPdfRenderCoordinator } from '@/utils/pdfRenderCoordinator'
@@ -32,6 +35,7 @@ const pdfAssets = new URL(import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : '/
 const emit = defineEmits(['page', 'unavailable'])
 const props = defineProps({
   source: Boolean,
+  zoom: { type: Number, default: 1 },
   file: {
     type: Blob,
     required: true
@@ -40,6 +44,9 @@ const props = defineProps({
 
 const shellRef = ref(null)
 const canvasRef = ref(null)
+const paneRef = ref(null)
+const slots = useSlots()
+const displayed = shallowRef(null)
 const loading = ref(true)
 const error = ref('')
 const rendering = ref(false)
@@ -65,8 +72,9 @@ async function destroyDocument() {
   }
 }
 
-async function renderPage() {
+async function renderPage(keepCenter = false) {
   if (!pdfDocument || !canvasRef.value || !shellRef.value) return
+  displayed.value = null
   const document = pdfDocument
   const documentGeneration = loadGeneration
   const requestedPage = pageNumber.value
@@ -85,22 +93,40 @@ async function renderPage() {
   ) return
 
   const baseViewport = page.getViewport({ scale: 1 })
-  const availableWidth = Math.max(120, Math.min(shellRef.value.clientWidth - 24, 1100))
+  const zoom = Math.min(3, Math.max(1, props.zoom || 1))
+  const availableWidth = Math.round(Math.max(120, Math.min(shellRef.value.clientWidth - 24, 1100)) * zoom)
   const cssScale = availableWidth / baseViewport.width
   const height = baseViewport.height * cssScale
   const outputScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6000000 / (availableWidth * height)), 8192 / height)
   const viewport = page.getViewport({ scale: cssScale * outputScale })
   const canvas = canvasRef.value
   const context = canvas.getContext('2d', { alpha: false })
+  const pane = paneRef.value
+  const center = keepCenter && pane && canvas.clientWidth && canvas.clientHeight ? {
+    x: (pane.scrollLeft + pane.clientWidth / 2 - canvas.parentElement.offsetLeft) / canvas.clientWidth,
+    y: (pane.scrollTop + pane.clientHeight / 2 - canvas.parentElement.offsetTop) / canvas.clientHeight,
+  } : null
 
+  canvas.parentElement.classList.toggle('magnified', zoom > 1)
   canvas.width = Math.ceil(viewport.width)
   canvas.height = Math.ceil(viewport.height)
   canvas.style.width = `${availableWidth}px`
   canvas.style.height = `${Math.ceil(height)}px`
 
+  if (center) {
+    pane.scrollLeft = center.x * canvas.clientWidth + canvas.parentElement.offsetLeft - pane.clientWidth / 2
+    pane.scrollTop = center.y * canvas.clientHeight + canvas.parentElement.offsetTop - pane.clientHeight / 2
+  }
+
   const task = page.render({ canvasContext: context, viewport })
   if (!renderCoordinator.attach(renderToken, task)) return
   await renderCoordinator.wait(renderToken, task)
+  // Only a current, finished page can own an optional reader selection layer.
+  // It uses CSS pixels, independent of the canvas backing resolution.
+  if (slots.layer && renderCoordinator.isCurrent(renderToken) && document === pdfDocument &&
+      requestedPage === pageNumber.value && canvas.clientWidth > 0) {
+    displayed.value = { number: requestedPage, viewport: page.getViewport({ scale: canvas.clientWidth / baseViewport.width }) }
+  }
 }
 
 function jump(event) {
@@ -110,7 +136,7 @@ function jump(event) {
 }
 
 async function showPage(nextPage) {
-  if (!pdfDocument) return
+  if (!pdfDocument || !Number.isInteger(nextPage)) return
   const requested = Math.min(Math.max(1, nextPage), pageCount.value)
   const generation = loadGeneration
   pageNumber.value = requested
@@ -120,7 +146,7 @@ async function showPage(nextPage) {
     text: async () => (await document.getPage(requested)).getTextContent()
   })
   rendering.value = true
-  if (canvasRef.value) canvasRef.value.parentElement.scrollTop = 0
+  if (paneRef.value) paneRef.value.scrollTop = paneRef.value.scrollLeft = 0
   try {
     await renderPage()
   } catch {
@@ -132,6 +158,7 @@ async function showPage(nextPage) {
 
 async function loadDocument(file) {
   const generation = ++loadGeneration
+  displayed.value = null
   loading.value = true
   error.value = ''
   pageNumber.value = 1
@@ -173,12 +200,22 @@ async function loadDocument(file) {
   }
 }
 
+defineExpose({ showPage })
+
 watch(() => props.file, file => loadDocument(file), { immediate: true })
+watch(() => props.zoom, () => {
+  window.clearTimeout(resizeTimer)
+  renderPage(true).catch(() => { error.value = '无法调整预览，请重新打开文档。' })
+}, { flush: 'post' })
 
 onMounted(() => {
   resizeObserver = new ResizeObserver(() => {
     window.clearTimeout(resizeTimer)
-    resizeTimer = window.setTimeout(() => renderPage().catch(() => {}), 120)
+    resizeTimer = window.setTimeout(() => {
+      const pane = paneRef.value
+      const keepCenter = slots.layer && pane && (pane.scrollTop > 0 || pane.scrollLeft > 0)
+      renderPage(keepCenter).catch(() => {})
+    }, 120)
   })
   if (shellRef.value) resizeObserver.observe(shellRef.value)
 })
@@ -233,7 +270,7 @@ onBeforeUnmount(() => {
 }
 
 .canvas-shell {
-  width: 100%;
+  position: relative; width: 100%;
   min-height: 360px;
   max-height: 72vh;
   padding: 12px;
@@ -242,6 +279,9 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+.paper-frame { position: relative; width: max-content; max-width: 100%; margin: 0 auto; }
+.paper-frame.magnified, .paper-frame.magnified canvas { max-width: none; }
 
 canvas {
   display: block;

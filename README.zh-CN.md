@@ -2,7 +2,7 @@
 
 # 闪闪小站 · Shimmer Desk
 
-**一个面向个人研究与创作的全栈工作台：文献、翻译、演示文稿、AI 生图，再加一点月光下的塔罗。**
+**在海边的小站里读文献、做演示、画图，也给自己留一趟看海的时间。**
 
 [English](README.md) · **简体中文**
 
@@ -11,12 +11,14 @@
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883?logo=vuedotjs&logoColor=white)
 ![Spring Boot 3](https://img.shields.io/badge/Spring%20Boot-3.2-6db33f?logo=springboot&logoColor=white)
 ![Java 17](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)
-![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=nodedotjs&logoColor=white)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-<img src="docs/images/screenshots/home.jpg" alt="闪闪小站首页" width="860">
+<img src="docs/images/screenshots/home-station.jpg" alt="闪闪小站首页" width="860">
 
 </div>
+
+> 这版工作台可在本机预览。新增功能和界面尚未发布到生产。见[本地隔离预览](#本地隔离预览)和[改版记录](docs/plans/2026-12-27-shimmer-workbench.md)。
 
 ## 目录
 
@@ -36,11 +38,17 @@
 
 ## 简介
 
-闪闪小站把日常研究会用到的工具放进同一个站点：从 Zotero 读文献，用 BabelDOC 保留版式翻译 PDF，把资料交给 Codex 生成可编辑的 PPTX 或 reveal.js 网页演示，用 GPT Image 2 生图；工作之余，还可以在夜空主题的「月下」里抽卡、收藏和占卜。
+打开首页，按 ⌘ K 或 Ctrl K 查找工具，点星标把常用入口固定到前面。读论文时可以先用本地文献夹整理 BibTeX 和 RIS 题录，在摘录页挑出 PDF 里的几段话，再决定是否提交翻译。登录后，「我的任务」可继续查看自己的翻译、演示和生图记录。
 
-它是一个可以自己部署的完整应用，而不只是前端演示：
+点「摘录整理」里的「试读手册」打开四页《海岸观察手册》。选「原页阅读」后可放大到 300%，用鼠标拖选或在手机上长按文字。摘取后，点列表中的页码可回到原页。浏览器支持标记且句子只有一处时，原文会高亮。纯图片页需要先做文字识别。
 
-- **前后端分离**：Vue 3 前端只访问本站 `/api/*`；外部 API、密钥、文件代理、队列与子进程全部由 Spring Boot 后端负责。
+演示只需要几段材料时，在「PPT 生成」里选好 PDF，点「从 PDF 选段」。逐页摘取后，点「已摘」核对顺序。确认「使用摘录」会把演示资料换成带原页码的文本文件。生成前可以修改选段，或点「改用原件」并确认。再点「改用摘录」就能切回已经挑好的段落。点击生成时才会提交。若保留「当前使用整份 PDF」，生成时会发送整份文档。
+
+登录后，在导航或首页签到榜点击签到。积分到账后，今日牌旁会出现一张盖章的纪念车票。浏览器可以保存带日期、牌名和主题的 PNG，车票不包含账号和积分。当天再次打开仍是同一张牌。
+
+点首页插画里的太阳或月亮，站台会随之入夜或天亮。点「看风景」直接上车，也可以从「专注列车」下方的四幅风景中挑一幅。黄昏时在玻璃上划出萤火，夜里画一条星轨，下雨时擦开雾气。按 ⌘ K 或 Ctrl K 搜「极光」可直达[极光海岸](http://127.0.0.1:4173/focus?window=1&sky=aurora)。轻点画面隐藏计时，重新轻点恢复控制。点「拍明信片」再选「光绘」，用星蓝、琥珀和蔷薇三色在画面上点星或画线。写好寄语就能在浏览器里存成 JPEG，整个过程都在本机完成。声音需要手动开启，系统设置减少动态效果时画面保持静止。
+
+- Vue 3 前端通过本站 `/api/*` 访问业务，Spring Boot 后端负责外部服务、密钥、文件代理、队列与子进程。
 - **账号与积分**：邀请码注册、HttpOnly Cookie + CSRF 会话、每日签到、按任务预扣积分，失败时有可重试的退款补偿。
 - **低配可用**：按 **2 核 / 4 GB** 服务器设计，长任务走有界队列、单 worker 与磁盘任务文件，并带内存与 Swap 保护。
 - **多端访问**：支持 PWA 与深色模式，另有基于 GeckoView 的 Android 客户端。
@@ -49,6 +57,10 @@
 
 | 模块 | 路由 | 说明 | 状态 |
 | --- | --- | --- | --- |
+| 个人任务 | `/tasks` | 只汇总当前账号有权查看的个人任务，可筛选、搜索和回到原工具 | 本地预览 |
+| 专注列车 | `/focus` | 计时、休息、跨标签同步，以及能画星轨、听雨声和拍明信片的[车窗漫游](http://127.0.0.1:4173/focus?window=1) | 本地预览 |
+| 摘录整理 | `/excerpt` | 在浏览器提取 PDF 文字层、选段、合并断行、撤销和复制，附四页试读手册 | 本地预览 |
+| 本地文献夹 | `/publications` | 打开 BibTeX / RIS，按 DOI 或完整书目信息去重，选中条目后导出。每个文件最多 1 MB，总共 500 条 | 本地预览 |
 | 📚 文献库 | `/publications` | 同步 Zotero 私有文献库，按分组、关键词、类型浏览；PDF / Markdown / 网页快照附件由后端按需代理，支持引用导出 | ✅ 已上线 |
 | 🌐 论文翻译 | `/translate` | PDF 由 BabelDOC 输出纯中文 / 双语版，尽量保留版式、图片和公式；无文字层的扫描页先做 Tesseract OCR；参考文献后的附录也会翻译；PNG/JPG 等图片走视觉模型 | ✅ 已上线 |
 | 📊 PPT 生成 | `/contact` | 输入提示词或上传资料（PDF/Word/PPT/Excel/Markdown/网页等）。PPTX：Codex 在约 30 套 PPTD 设计系统中排版，再导出为可编辑文件。HTML：13 套 reveal.js 主题，13 类语义布局，四档动效。可智能推荐或指定 3–30 页，可选联网研究与 GPT Image 2 配图，带真实渲染质检和版本化修改 | ✅ 已上线 |
@@ -58,10 +70,20 @@
 | 🔮 月下占卜 | `/tarot-reading` | 提问 → 选牌阵（单张 / 圣三角 / 二择一）→ 洗牌切牌 → 牌扇选牌 → 3D 翻牌 → 即时牌义 → 可选 AI 深度解读；牌序、正逆位与主题由服务器决定，AI 解读按积分计费 | ✅ 已上线 |
 | 🐙 GitHub 项目 | `/news` | 展示指定仓库，并按周、按月统计全 GitHub 新项目 Star 榜，附 AI 摘要；README 由后端代理获取 | ✅ 已上线 |
 | 💬 留言板 | `/guestbook` | 公开留言，支持单层回复和点赞，并有站内通知；作者可删除自己的内容，root 可统一管理 | ✅ 已上线 |
-| 🛠️ 管理后台 | `/admin` | 今日概览、各栏目可见范围、API 与模型配置、任务文件保留期、积分定价与签到、邀请码、用户与额度流水 | ✅ 已上线 |
+| 🛠️ 管理后台 | `/admin` | 累计入账和扣费、分区检索、权限与模型设置、任务保留、计费与签到、邀请码、用户和积分流水 | 原功能已上线，分区改版本地预览 |
 | 📱 Android | `/download-app` | GeckoView 原生壳，支持文件上传下载、App Link，前台恢复时自动刷新 | ✅ 内测 `0.3.7-internal` |
 
 ## 界面预览
+
+### 海边的工作台
+
+<img src="docs/images/screenshots/night-train.jpg" alt="星夜海面上用鼠标画出的心形星轨" width="860">
+
+<img src="docs/images/screenshots/aurora-postcard.jpg" alt="用光绘画出心形和五颗星后，从网页直接保存的极光明信片" width="650">
+
+<img src="docs/images/screenshots/daily-ticket.png" alt="今日牌和带日期、主题、印章的纪念车票" width="600">
+
+以上图片取自本地预览。下方保留早期版本的各工具实测截图，供对照已有业务。
 
 ### 📚 Zotero 文献库
 
@@ -77,7 +99,7 @@
 
 ### 📊 资料转 PPT
 
-可以只给提示词、只给资料，也可以两者都给。模板区一直展开，每套都能看 5 页真实样稿；页数、联网研究、配图策略和 AI 生图都可以按任务调整。
+可以只给提示词、只给资料，也可以两者都给。本地新版点「选择风格」打开风格库。30 款 PPTX 风格提供配色和版式示意，13 款 HTML 主题各有 5 页实际渲染的样张。提交后按任务的真实成品预览。
 
 <img src="docs/images/screenshots/ppt-generate.jpg" alt="PPT 生成" width="700">
 
@@ -151,7 +173,7 @@ flowchart LR
 
 | 层 | 技术 |
 | --- | --- |
-| 前端 | Vue 3、Vite 5、Naive UI、Pinia、Vue Router、vue-i18n、PDF.js、marked + DOMPurify、Sass |
+| 前端 | Vue 3、Vite 5、Naive UI、Pinia、Vue Router、vue-i18n、PDF.js、Citation.js、marked + DOMPurify、Sass |
 | 后端 | Spring Boot 3.2、Java 17、MyBatis-Plus、Spring JDBC、PDFBox、BCrypt |
 | 数据 | MySQL（生产）/ H2（本地），磁盘任务文件 |
 | 文档与演示 | BabelDOC、Tesseract、PyMuPDF、Docling / MarkItDown、Codex CLI、open-kimi-ppt-skill（PPTD）、reveal.js、Playwright + Chromium、LibreOffice、Poppler |
@@ -166,8 +188,27 @@ flowchart LR
 | 必需 | 可选（对应功能才需要） |
 | --- | --- |
 | Java 17、Maven 3.9+ | [uv](https://github.com/astral-sh/uv) + BabelDOC 0.6.2、Tesseract（`eng`）：PDF 翻译 |
-| Node.js 20+ 与 npm | LibreOffice、Poppler、Google Chrome / Chromium、Noto CJK 字体：PPT 渲染与质检 |
+| Node.js 20.19+ 与 npm | LibreOffice、Poppler、Google Chrome / Chromium、Noto CJK 字体：PPT 渲染与质检 |
 | macOS 或 Linux（bash） | MySQL 8：接近生产环境的本地数据库 |
+
+### 本地隔离预览
+
+在仓库根目录执行以下命令。首次安装会下载锁定的依赖。前端包含完整的月下素材，请预留数 GB 空间。
+
+```bash
+npm --prefix backen ci
+npm --prefix front ci
+mvn -B -ntp -f backen/pom.xml package
+VITE_API_BASE_URL=/api npm --prefix front run build
+npm --prefix front run preview:local
+```
+
+打开 <http://127.0.0.1:4173/>。终端会显示本次普通账号文件的位置。账号与演示数据在内存 H2 中，重启后换新。运行日志、测试账号文件和生成的任务文件保存在独立的 `.run/workbench-*/` 目录，切勿提交或转发。按 Ctrl+C 结束。
+
+- 如需查验后台，请在启动时改用 `npm --prefix front run preview:local -- --with-admin`。本次预览的管理员账号单独保存为 `preview-admin.local`，只有当前系统用户可读。请勿在预览后台填写真实服务密钥。
+- macOS 完成构建后，可双击 [preview.command](preview.command) 重新打开。它会复用正在运行的预览，或启动一份新的隔离实例。
+- 可用 `SHIMMER_PREVIEW_PORT=4174` 更换端口。开启预览后，另一终端运行 `npm --prefix front run test:preview`，使用同一端口和已安装的 Chrome 验收。可用 `CHROME_PATH` 指向本机 Chromium。
+- 预览只监听本机回环地址，使用独立的用户目录，未配置付费模型、个人 CLI 登录和私有 Zotero 库。依赖这些服务的任务会报告实际错误。摘录、文献夹和车窗可直接体验。试读手册的重建命令为 `uv run front/scripts/build-reading-sample.py`。
 
 ### 启动
 

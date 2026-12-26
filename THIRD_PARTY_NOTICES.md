@@ -35,11 +35,19 @@ This project is built on many open-source projects, public datasets and online s
 | [Naive UI](https://www.naiveui.com/) | 2.44.1 | MIT |
 | [@vicons/ionicons5](https://github.com/07akioni/xicons)（[Ionicons](https://ionic.io/ionicons)） | 0.12.0 | MIT |
 | [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 4.10.38 | Apache-2.0 |
+| [Citation.js](https://citation.js.org/) core, plugin-bibtex, plugin-ris / name / date | 0.8.2 / 0.4.2 / 0.5.1 | MIT |
+| [moo](https://github.com/no-context/moo) | 0.5.3 | BSD-3-Clause |
 | [marked](https://marked.js.org/) | 18.0.4 | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 3.4.7 | MPL-2.0 OR Apache-2.0 |
 | [Vite](https://vitejs.dev/) · `@vitejs/plugin-vue` | 5.4.21 · 5.2.4 | MIT |
 | [Sass](https://sass-lang.com/) | 1.98.0 | MIT |
 | [unplugin-auto-import](https://github.com/unplugin/unplugin-auto-import) · [unplugin-vue-components](https://github.com/unplugin/unplugin-vue-components) | 0.17.8 · 0.26.0 | MIT |
+
+The browser build includes Citation.js and moo notices under `licenses/bibliography.txt` and the Noto Serif SC license under `licenses/NotoSerifSC-LICENSE.txt`. The heading and reading sample subsets use the bundled Noto Serif SC font. The PDF.js character maps and standard fonts ship alongside their respective notices in `assets/pdfjs-*/`.
+
+本地文献夹的第三方组件许可随构建写入 `licenses/bibliography.txt`。标题与试读手册使用仓库自带的 Noto Serif SC，字体许可见 `licenses/NotoSerifSC-LICENSE.txt`。PDF.js 字符映射及标准字体与各自许可一同放在 `assets/pdfjs-*/`。
+
+The optional `front/scripts/build-reading-sample.py` script uses ReportLab 4.4.9 (BSD) and fontTools 4.69.1 (MIT) to rebuild the bundled PDF. 这些工具只用于重新生成试读手册。
 
 ## 3. 后端依赖 / Backend dependencies (`backen/`)
 

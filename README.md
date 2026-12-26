@@ -2,7 +2,7 @@
 
 # Shimmer Desk · 闪闪小站
 
-**A full-stack workbench for personal research and creative work: papers, translation, slide decks, AI images, and a little moonlit tarot.**
+**A coastal workspace for reading papers, making slides, drawing and taking a break.**
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -11,14 +11,14 @@
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883?logo=vuedotjs&logoColor=white)
 ![Spring Boot 3](https://img.shields.io/badge/Spring%20Boot-3.2-6db33f?logo=springboot&logoColor=white)
 ![Java 17](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)
-![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=nodedotjs&logoColor=white)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-<img src="docs/images/screenshots/home.jpg" alt="Shimmer Desk home page" width="860">
+<img src="docs/images/screenshots/home-station.jpg" alt="Shimmer Desk home page" width="860">
 
 </div>
 
-> The interface is in Chinese. Screenshots below come from a local instance with demo data.
+> The interface is in Chinese. The new workbench is available as a [local preview](#isolated-local-preview). The new features and design have not been deployed to production.
 
 ## Contents
 
@@ -38,11 +38,17 @@
 
 ## Overview
 
-Shimmer Desk puts everyday research tools on one site: read your Zotero library, translate PDFs with BabelDOC while keeping their layout, turn source material into an editable PPTX or a reveal.js web deck with Codex, and generate images with GPT Image 2. Between tasks, you can draw, collect and read tarot cards in the night-sky "Moonlit" corner.
+Use ⌘ K or Ctrl K to find a tool, then star it to keep it at the front of your desk. Import a BibTeX or RIS reading list and pick passages from a PDF in your browser. Sign in to follow your translation, presentation and image jobs from one place.
 
-It is a complete, self-hostable application rather than a UI demo:
+In 摘录整理, open 试读手册 to try the four-page coastal field guide. Choose 原页阅读 to zoom up to 300% and drag or long-press to select text on the page. Tap a page number in the excerpt list to revisit it. Supported browsers highlight unique matches. Scanned images need OCR first.
 
-- **Clean separation** — the Vue 3 frontend only calls the site's own `/api/*`. External APIs, secrets, file proxies, queues and subprocesses all live in the Spring Boot backend.
+To make slides from just a few passages, select a PDF in PPT 生成, choose 从 PDF 选段, then review and reorder the excerpts. Confirming 使用摘录 attaches a text file containing the chosen passages and page numbers. To switch back to the full PDF, choose 改用原件 and confirm. The selection stays in the form, so you can return to it with 改用摘录. Nothing is uploaded until you request generation. Leaving the original PDF attached sends the entire document when you submit.
+
+After signing in, check in from the navigation bar or the home leaderboard. The daily card comes with a stamped ticket. Save it as a PNG with the date, card and theme. The image omits the account name and credit balance. Opening the card again returns the same daily draw.
+
+Tap the sun or moon on the home page to switch between day and night. Open the train window with 看风景 or choose one of four scenes below the timer. Draw fireflies at sunset or connect the stars at night. When it rains, wipe the mist from the glass. Press ⌘ K or Ctrl K and search for “aurora” to jump to the [northern lights](http://127.0.0.1:4173/focus?window=1&sky=aurora). Tap to hide or show the controls. Choose 拍明信片 and open 光绘 to draw in three colors of light. Add a short note and save the scene as a JPEG postcard in your browser. Sound starts only when you choose it. The view stays still when your device prefers reduced motion.
+
+- The Vue 3 frontend calls the site's own `/api/*`. Spring Boot handles external requests, secrets, file proxies, queues and subprocesses.
 - **Accounts and credits** — invite-code sign-up, HttpOnly cookie + CSRF sessions, daily check-in, credits reserved per task, and retryable refunds when a task fails.
 - **Runs on small servers** — designed for **2 vCPU / 4 GB RAM**. Long jobs use bounded queues, single workers and disk-backed task files, with memory and swap guards.
 - **Everywhere** — PWA support, dark mode, and an Android client built on GeckoView.
@@ -51,6 +57,10 @@ It is a complete, self-hostable application rather than a UI demo:
 
 | Module | Route | What it does | Status |
 | --- | --- | --- | --- |
+| My tasks | `/tasks` | Search and filter your own recent work, then return to the original tool | Local preview |
+| Focus train | `/focus` | Focus sessions, breaks, cross-tab timer and [interactive train window](http://127.0.0.1:4173/focus?window=1) | Local preview |
+| Excerpts | `/excerpt` | Read a PDF text layer, pick passages, repair line breaks and undo changes. Includes a four-page illustrated sample. | Local preview |
+| Local references | `/publications` | Import, deduplicate and export BibTeX and RIS in the browser. Up to 1 MB per file and 500 entries total. | Local preview |
 | 📚 Library | `/publications` | Syncs a private Zotero library; browse by collection, keyword and type. The backend proxies PDF / Markdown / snapshot attachments on demand. Citation export included. | ✅ Live |
 | 🌐 Translation | `/translate` | BabelDOC produces Chinese-only and bilingual PDFs that keep layout, figures and formulas. Scanned pages without a text layer go through Tesseract OCR first, and appendices after the references are translated too. PNG/JPG images go through a vision model. | ✅ Live |
 | 📊 Slides | `/contact` | Start from a prompt and/or uploaded material (PDF, Word, PPT, Excel, Markdown, web pages…). **PPTX**: Codex lays out the deck in one of ~30 PPTD design systems, which is then exported as an editable file. **HTML**: 13 reveal.js themes, 13 semantic layouts and four motion levels. Pick 3–30 slides or let it decide, with optional web research and GPT Image 2 visuals. Real renders are quality-checked, and revisions are versioned. | ✅ Live |
@@ -60,10 +70,20 @@ It is a complete, self-hostable application rather than a UI demo:
 | 🔮 Moonlit reading | `/tarot-reading` | Ask → choose a spread (single / three-card / either-or) → shuffle and cut → pick from the fan → 3D flip → instant meanings → optional AI deep reading. The server decides card order, orientation and theme; AI readings cost credits. | ✅ Live |
 | 🐙 GitHub radar | `/news` | Featured repositories plus weekly and monthly star rankings of new GitHub projects, with AI summaries. READMEs are fetched through the backend. | ✅ Live |
 | 💬 Guestbook | `/guestbook` | Public messages with single-level replies, likes and in-site notifications. Authors can delete their own posts; root moderates everything. | ✅ Live |
-| 🛠️ Admin | `/admin` | Daily overview, per-section visibility, API and model settings, task file retention, credit pricing and check-in, invite codes, users and the credit ledger | ✅ Live |
+| 🛠️ Admin | `/admin` | Cumulative credits and charges, settings search, visibility, models, retention, pricing, check-in, invites, users and ledger | Existing tools live, redesigned console in local preview |
 | 📱 Android | `/download-app` | GeckoView shell with file upload/download and App Links; it refreshes automatically when brought back to the foreground. | ✅ Beta `0.3.7-internal` |
 
 ## Screenshots
+
+### The view from the train
+
+<img src="docs/images/screenshots/night-train.jpg" alt="A heart traced in starlight over a moonlit sea" width="860">
+
+<img src="docs/images/screenshots/aurora-postcard.jpg" alt="A postcard saved from the browser after drawing a heart and five stars" width="650">
+
+<img src="docs/images/screenshots/daily-ticket.png" alt="Daily card and a dated, stamped souvenir ticket" width="600">
+
+The images above show the local preview. The remaining screenshots show the tools in earlier builds.
 
 ### 📚 Zotero library
 
@@ -79,7 +99,7 @@ Four steps: upload, configure, translate, preview. Choose the page range, target
 
 ### 📊 Material to slides
 
-Give it a prompt, some material, or both. Every template shows five real sample slides, and slide count, research, image strategy and AI images can be adjusted for each task.
+Give it a prompt, some material, or both. In the local preview, 选择风格 opens the style library. The 30 PPTX styles use illustrative layouts and palettes. Each of the 13 HTML themes includes five rendered samples. Once a job completes, the preview comes from its output.
 
 <img src="docs/images/screenshots/ppt-generate.jpg" alt="Slide generation" width="700">
 
@@ -153,7 +173,7 @@ flowchart LR
 
 | Layer | Stack |
 | --- | --- |
-| Frontend | Vue 3, Vite 5, Naive UI, Pinia, Vue Router, vue-i18n, PDF.js, marked + DOMPurify, Sass |
+| Frontend | Vue 3, Vite 5, Naive UI, Pinia, Vue Router, vue-i18n, PDF.js, Citation.js, marked + DOMPurify, Sass |
 | Backend | Spring Boot 3.2, Java 17, MyBatis-Plus, Spring JDBC, PDFBox, BCrypt |
 | Data | MySQL (production) / H2 (local), disk-backed task files |
 | Documents and slides | BabelDOC, Tesseract, PyMuPDF, Docling / MarkItDown, Codex CLI, open-kimi-ppt-skill (PPTD), reveal.js, Playwright + Chromium, LibreOffice, Poppler |
@@ -168,8 +188,27 @@ flowchart LR
 | Required | Optional (only for that feature) |
 | --- | --- |
 | Java 17, Maven 3.9+ | [uv](https://github.com/astral-sh/uv) + BabelDOC 0.6.2, Tesseract (`eng`) — PDF translation |
-| Node.js 20+ and npm | LibreOffice, Poppler, Google Chrome / Chromium, Noto CJK fonts — slide rendering and QA |
+| Node.js 20.19+ and npm | LibreOffice, Poppler, Google Chrome / Chromium, Noto CJK fonts — slide rendering and QA |
 | macOS or Linux (bash) | MySQL 8 — a production-like local database |
+
+### Isolated local preview
+
+Run the following commands from the repository root. Allow several GB of free space for dependencies and the bundled Moonlit artwork.
+
+```bash
+npm --prefix backen ci
+npm --prefix front ci
+mvn -B -ntp -f backen/pom.xml package
+VITE_API_BASE_URL=/api npm --prefix front run build
+npm --prefix front run preview:local
+```
+
+Open <http://127.0.0.1:4173/>. The terminal prints the path to a private file with a regular test account. Each launch starts a fresh in-memory H2 database. Logs, test credentials and any task files remain in a separate `.run/workbench-*/` directory. Keep that directory private. Press Ctrl+C to stop the preview.
+
+- To explore the admin console, launch with `npm --prefix front run preview:local -- --with-admin`. The extra test account is saved in a separate owner-only file named `preview-admin.local`. Keep real credentials out of this sandbox.
+- On macOS, double-click [preview.command](preview.command) after building to reopen the running preview or start a new instance.
+- Set `SHIMMER_PREVIEW_PORT=4174` to use another port. With the server running, run `npm --prefix front run test:preview` from another terminal with the same port setting and an installed Chrome browser. Use `CHROME_PATH` for a custom Chromium executable.
+- The service binds to loopback and uses its own home directory. Jobs requiring paid model credentials, a signed-in CLI or a private Zotero account will report their actual configuration errors. Try the excerpts, local references and train window without credentials. Rebuild the sample with `uv run front/scripts/build-reading-sample.py`.
 
 ### Run
 

@@ -1,5 +1,9 @@
 /** One request at a time; stopping also invalidates responses from uncooperative transports. */
-export function createTaskPoller({ fetchTask, onTask, onError, schedule = setTimeout, cancel = clearTimeout }) {
+export function createTaskPoller({
+  fetchTask, onTask, onError, schedule = setTimeout, cancel = clearTimeout,
+  isTerminal = task => ['done', 'error'].includes(task.status) && !task.compensationPending,
+  accessError = '访问已失效，请重新登录或兑换内测码。'
+}) {
   let generation = 0
   let timer = null
   let controller = null
@@ -25,11 +29,11 @@ export function createTaskPoller({ fetchTask, onTask, onError, schedule = setTim
         failures = 0
         onError('')
         await onTask(response.data)
-        if (generation !== current || ['done', 'error'].includes(response.data.status) && !response.data.compensationPending) return
+        if (generation !== current || isTerminal(response.data)) return
       } catch (error) {
         if (generation !== current) return
         if ([401, 403, 404].includes(error.status)) {
-          onError(error.status === 404 ? '任务已删除或过期。' : '访问已失效，请重新登录或兑换内测码。')
+          onError(error.status === 404 ? '任务已删除或过期。' : accessError)
           return
         }
         failures += 1

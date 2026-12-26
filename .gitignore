@@ -14,6 +14,8 @@ android/keystore.properties
 android/internal-signing.env
 server-upload/
 outputs/
+# Local review copy of the PDF bundled under front/src/assets/documents/.
+/output/pdf/coast-notes.pdf
 deploy/*
 !deploy/
 !deploy/deploy-server-improved.sh
@@ -37,6 +39,7 @@ front/public/pptd-editor/
 .env.local
 .env.*.local
 .deploy.local
+/Api-key.md
 !.deploy.local.example
 # os
 .DS_Store

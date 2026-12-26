@@ -87,6 +87,15 @@ function checkBuiltWorker(distDir) {
   assert.equal(workers.length, 1, 'production build must contain exactly one PDF worker with a .js suffix')
   assert.equal(fs.readdirSync(assetsDir).some(name => name.startsWith('pdf.worker') && name.endsWith('.mjs')), false)
 
+  const pdfjs = path.join(frontDir, 'node_modules/pdfjs-dist')
+  const { version } = JSON.parse(fs.readFileSync(path.join(pdfjs, 'package.json'), 'utf8'))
+  for (const folder of ['cmaps', 'standard_fonts']) {
+    for (const file of fs.readdirSync(path.join(pdfjs, folder))) {
+      if (file.startsWith('.')) continue
+      const asset = path.join(assetsDir, 'pdfjs-' + version, folder, file)
+      assert.ok(fs.readFileSync(asset).equals(fs.readFileSync(path.join(pdfjs, folder, file))), 'missing PDF resource ' + file)
+    }
+  }
   const workerSource = fs.readFileSync(path.join(assetsDir, workers[0]), 'utf8')
   assert.match(workerSource, /withResolvers/, 'legacy worker should contain its Promise.withResolvers compatibility path')
   assert.match(workerSource, /core-js|defineBuiltIn|createNonEnumerableProperty/, 'legacy worker must contain compatibility helpers')

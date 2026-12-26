@@ -9,6 +9,24 @@ export function apiUrl(path = '') {
   return `${BASE_URL}${suffix.startsWith('/') ? suffix : `/${suffix}`}`
 }
 
+// The embedded PPTD editor reads the same CSRF value. With storage blocked,
+// keep a fallback in this tab while the HttpOnly cookie remains server-managed.
+let tabCsrf = ''
+let storageFailed = false
+export function setCsrfToken(value) {
+  tabCsrf = value || ''
+  try {
+    if (tabCsrf) localStorage.setItem('csrfToken', tabCsrf)
+    else localStorage.removeItem('csrfToken')
+    storageFailed = false
+  } catch { storageFailed = true }
+}
+
+export function getCsrfToken() {
+  if (storageFailed) return tabCsrf
+  try { return localStorage.getItem('csrfToken') || '' } catch { return tabCsrf }
+}
+
 /**
  * 通用请求方法
  * @param {string} url - 请求地址
@@ -20,10 +38,10 @@ async function request(url, options = {}) {
     'Content-Type': 'application/json',
     ...options.headers
   }
-  const csrfToken = localStorage.getItem('csrfToken')
   const method = (options.method || 'GET').toUpperCase()
-  if (csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    headers['X-CSRF-Token'] = csrfToken
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrfToken = getCsrfToken()
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken
   }
   const controller = new AbortController()
   const abort = () => controller.abort()

@@ -1,5 +1,6 @@
 @use './variables' as *;
 @use './mixins' as *;
+@use 'sass:color';
 
 // 通用容器 - 研究工具台
 .container {
@@ -138,7 +139,7 @@
     color: #fff;
 
     &:hover {
-      background: darken($primary-color, 10%);
+      background: color.adjust($primary-color, $lightness: -10%);
       box-shadow: $shadow-md;
     }
   }
@@ -148,7 +149,7 @@
     color: var(--desk-text);
 
     &:hover {
-      background: darken($bg-color-secondary, 5%);
+      background: color.adjust($bg-color-secondary, $lightness: -5%);
     }
   }
 

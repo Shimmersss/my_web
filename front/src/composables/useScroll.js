@@ -16,7 +16,7 @@ export function useScrollToTop(options = {}) {
   const scrollToTop = () => {
     window.scrollTo({
       top: 0,
-      behavior
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : behavior
     })
   }
 

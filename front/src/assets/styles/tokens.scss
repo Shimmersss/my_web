@@ -1,36 +1,82 @@
-// Shared appearance tokens. The moonlit experience keeps its own palette.
+// Shared reading and workspace surfaces. Moonlit pages retain their own palette.
 :root {
   color-scheme: light;
-  --desk-bg: #f7f7f4;
+  --desk-bg: #faf9f5;
   --desk-surface: #fffefa;
-  --desk-soft: #f0f0eb;
-  --desk-border: #e3e3db;
-  --desk-text: #272a27;
-  --desk-muted: #646b63;
-  --desk-subtle: #737a71;
-  --desk-accent: #a83b32;
-  --desk-accent-hover: #8d3029;
-  --desk-tint: #f7ece8;
-  --desk-glass: rgba(255, 254, 250, .9);
-  --desk-shadow: 0 4px 24px rgba(32, 42, 32, .035);
-  --desk-shadow-raised: 0 14px 40px rgba(32, 42, 32, .075);
+  --desk-soft: #f1efe8;
+  --desk-border: #e5e1d8;
+  --desk-text: #232e33;
+  --desk-muted: #626967;
+  --desk-subtle: #69706e;
+  --desk-accent: #ae3b29;
+  --desk-accent-hover: #8d3024;
+  --desk-tint: #faeae2;
+  --desk-glass: rgba(255, 254, 250, .93);
+  --desk-shadow: 0 3px 14px rgba(55, 44, 20, .026);
+  --desk-shadow-raised: 0 12px 34px rgba(50, 44, 34, .08);
   --desk-radius: 16px;
   --desk-ease: cubic-bezier(.22, 1, .36, 1);
+  --station-on-accent: #fff;
+  --station-teal: #21695f;
+  --station-teal-soft: #dfefe8;
+  --station-serif: 'Station Serif', 'Noto Serif SC', 'Songti SC', Georgia, serif;
 }
 
 :root.dark {
   color-scheme: dark;
-  --desk-bg: #191c1b;
-  --desk-surface: #232725;
-  --desk-soft: #2c312e;
-  --desk-border: #3d443f;
-  --desk-text: #eeefe8;
-  --desk-muted: #b6beb3;
-  --desk-subtle: #a4afa2;
-  --desk-accent: #efa396;
-  --desk-accent-hover: #ffc1b7;
-  --desk-tint: #3d302d;
-  --desk-glass: rgba(35, 39, 37, .94);
+  --desk-bg: #101924;
+  --desk-surface: #192534;
+  --desk-soft: #243346;
+  --desk-border: #334254;
+  --desk-text: #f5f2e9;
+  --desk-muted: #bdc7d0;
+  --desk-subtle: #aab6c7;
+  --desk-accent: #ffab92;
+  --desk-accent-hover: #ffc1ac;
+  --desk-tint: #412e2e;
+  --desk-glass: rgba(25, 37, 52, .95);
   --desk-shadow: 0 4px 24px rgba(0, 0, 0, .1);
   --desk-shadow-raised: 0 14px 40px rgba(0, 0, 0, .22);
+  --station-on-accent: #282026;
+  --station-teal: #8ed8ce;
+  --station-teal-soft: #1b383c;
+}
+
+.station-width {
+  width: min(1280px, 91%);
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.station-title {
+  font: 600 clamp(25px, 2.8vw, 36px)/1.36 var(--station-serif);
+  color: var(--desk-text);
+}
+
+.station-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid var(--desk-border);
+  border-radius: 12px;
+  padding: 9px 18px;
+  text-decoration: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--desk-text);
+  background: var(--desk-surface);
+
+  &:hover { background: var(--desk-soft); }
+  &.primary { border-color: transparent; background: var(--desk-accent); color: var(--station-on-accent); }
+  &.primary:hover { background: var(--desk-accent-hover); }
+  &:disabled { cursor: default; opacity: .5; }
+}
+
+@media (max-width: 600px) {
+  .station-width { width: calc(100% - 32px); }
+}
+@media (max-width: 360px) {
+  .station-width { width: calc(100% - 24px); }
 }

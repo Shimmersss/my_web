@@ -1,11 +1,17 @@
 <template>
   <div class="translate-page tool-page">
     <div class="container">
-      <div class="tool-page__header">
-        <h1>论文翻译</h1>
-        <p>上传 PDF 或 PNG、JPG 等常见图片，翻译后生成中文或双语结果。</p>
-        <p class="quota-line">余额：{{ auth.isLoggedIn ? `${auth.credits} credits` : '未登录' }} · 预计 {{ estimatedCredits }} credits</p>
-      </div>
+      <header class="tool-page__header">
+        <div>
+          <h1>论文翻译</h1>
+          <p>保留 PDF 版式，生成中文或双语对照。图片也可以直接翻译。</p>
+          <p class="quota-line" aria-live="polite">
+            {{ auth.isRoot ? '管理员免费' : auth.isLoggedIn ? '余额 ' + auth.credits + ' 积分' : '请登录后上传' }}
+            <template v-if="auth.isLoggedIn && !auth.isRoot && step === 'upload'"> · 每页 {{ translationCreditPerPage }} 积分</template>
+          </p>
+        </div>
+        <router-link v-if="auth.isLoggedIn" class="station-action" to="/tasks">我的任务</router-link>
+      </header>
 
       <!-- 上传态 -->
       <div v-if="step === 'upload'" class="upload-section">
@@ -19,30 +25,37 @@
           @drop.prevent="handleDrop"
           @click="triggerFileInput"
         >
-          <div class="drop-icon">
-            <n-icon size="64" color="#b83126">
-              <CloudUploadOutline />
-            </n-icon>
-          </div>
-          <p class="drop-text">拖拽 PDF 或图片到此处，或点击选择文件</p>
-          <p id="translate-upload-hint" class="drop-hint">支持 .pdf、.png、.jpg、.jpeg、.gif、.bmp，最大 50MB</p>
+          <PaperFlight />
+          <span class="drop-text">{{ isDragging ? '松开以读取这份文件' : '拖入论文或图片' }}</span>
+          <span id="translate-upload-hint" class="drop-hint">支持 PDF、PNG、JPG、GIF 和 BMP，最大 50 MB</span>
+          <span class="choose-file"><n-icon size="19"><CloudUploadOutline /></n-icon>选择文件</span>
         </button>
-        <input ref="fileInput" class="visually-hidden" type="file" accept=".pdf,application/pdf,.png,image/png,.jpg,image/jpeg,.jpeg,image/jpeg,.gif,image/gif,.bmp,image/bmp" aria-label="选择需要翻译的 PDF 或图片文件" @change="handleFileSelect" />
-
+        <input ref="fileInput" class="visually-hidden" tabindex="-1" type="file" accept=".pdf,application/pdf,.png,image/png,.jpg,image/jpeg,.jpeg,image/jpeg,.gif,image/gif,.bmp,image/bmp" aria-label="选择需要翻译的 PDF 或图片文件" @change="handleFileSelect" />
         <n-alert v-if="errorMsg" type="error" :title="errorMsg" closable @close="errorMsg = ''" style="margin-top: 16px" />
+        <div class="postscript">只想整理从 PDF 复制的文字？<router-link to="/excerpt">试试摘录整理 ↗</router-link></div>
       </div>
 
       <!-- 配置态：选择页面范围 -->
-      <div v-else-if="step === 'config'" class="config-section">
+      <div v-else-if="step === 'config'" class="config-section" :class="{ 'with-source': localFile }">
+        <section v-if="localFile" class="source" aria-label="原文预览">
+          <h2>原文预览</h2>
+          <img v-if="isImageInput" :src="originalImage" alt="待翻译的原图" />
+          <PdfCanvasPreview v-else :file="localFile" source v-slot="{ page, count, rendering }">
+            <div v-if="count > 1" class="page-marks">
+              <button type="button" :disabled="rendering || !taskId || page > totalPages || isStarting" @click="markPage(page, 'start')">从此页开始</button>
+              <button type="button" :disabled="rendering || !taskId || page > totalPages || isStarting" @click="markPage(page, 'end')">到此页结束</button>
+            </div>
+          </PdfCanvasPreview>
+        </section>
         <div class="config-card">
           <div class="config-header">
-            <n-icon size="32" color="#b83126">
+            <n-icon size="32" color="var(--desk-accent)">
               <DocumentTextOutline />
             </n-icon>
             <div>
               <h2>{{ fileName }}</h2>
               <p v-if="isUploading">正在上传并读取{{ isImageInput ? '图片' : 'PDF 页数' }}...</p>
-              <p v-else>共 {{ totalPages }} 页</p>
+              <p v-else-if="taskId">共 {{ totalPages }} 页</p>
             </div>
           </div>
 
@@ -60,16 +73,16 @@
               {{ textQualityWarning }}
             </n-alert>
 
-            <div v-if="!isImageInput" class="range-label">翻译页面范围</div>
+            <div v-if="!isImageInput" class="range-label">翻译页码</div>
             <div v-if="!isImageInput" class="range-row">
               <n-input-number
                 v-model:value="startPage"
                 aria-label="翻译起始页"
                 :min="1"
                 :max="endPage"
-                :disabled="isUploading || !taskId"
+                :precision="0" :show-button="false" :disabled="isUploading || isStarting || !taskId"
                 placeholder="起始页"
-                style="width: 120px"
+                style="width: 100%"
               />
               <span class="range-sep">至</span>
               <n-input-number
@@ -77,16 +90,16 @@
                 aria-label="翻译结束页"
                 :min="startPage"
                 :max="totalPages"
-                :disabled="isUploading || !taskId"
+                :precision="0" :show-button="false" :disabled="isUploading || isStarting || !taskId"
                 placeholder="结束页"
-                style="width: 120px"
+                style="width: 100%"
               />
-              <n-button text type="primary" :disabled="isUploading || !taskId" @click="selectAll" style="margin-left: 8px">
+              <n-button text type="primary" :disabled="isUploading || !taskId || isStarting" @click="selectAll">
                 全选
               </n-button>
             </div>
             <p v-if="!isImageInput && isUploading" class="range-hint">页数读取完成后可选择翻译范围</p>
-            <p v-else-if="!isImageInput" class="range-hint">将翻译第 {{ startPage }} 到 {{ endPage }} 页的内容</p>
+            <p v-else-if="!isImageInput" class="range-hint" role="status">{{ pageCount ? '已选 ' + pageCount + ' 页' : '请选择有效的起止页码' }}</p>
             <p v-else class="range-hint">将识别图片中的文字并生成一张中文译文图。</p>
 
             <div v-if="!isImageInput" class="range-label option-label">译文字体风格</div>
@@ -95,36 +108,36 @@
               v-model:value="fontFamily"
               aria-label="译文字体风格"
               :options="fontFamilyOptions"
-              :disabled="isUploading || !taskId"
+              :disabled="isUploading || isStarting || !taskId"
               style="width: 100%"
             />
-            <p v-if="!isImageInput" class="range-hint">字号由 BabelDOC 根据原始文本框自动适配，以尽量保持版式。</p>
+            <p v-if="!isImageInput" class="range-hint">字号会自动适应原文的文本框。</p>
 
             <div v-if="!isImageInput" class="range-label option-label">翻译速度</div>
-            <n-radio-group v-if="!isImageInput" v-model:value="translationQps" size="small" :disabled="isUploading || !taskId">
+            <n-radio-group v-if="!isImageInput" v-model:value="translationQps" size="small" :disabled="isUploading || isStarting || !taskId">
               <n-radio-button :value="2">稳定模式</n-radio-button>
               <n-radio-button :value="4">加速模式</n-radio-button>
             </n-radio-group>
-            <p v-if="!isImageInput" class="range-hint">每份新任务默认优先加速模式；某一分片触发内存保护时仅回退该分片，下一分片仍优先尝试加速。</p>
+            <p v-if="!isImageInput" class="range-hint">默认使用加速模式。遇到内存压力时会自动降速。</p>
 
+            <p v-if="!auth.isRoot && pageCount && taskId" class="cost-preview" role="status"><span>{{ pageCount }} 页 × {{ translationCreditPerPage }} 积分</span><strong>预计 {{ estimatedCredits }} 积分</strong></p>
             <n-button
               type="primary"
               size="large"
               :loading="isUploading || isStarting"
-              :disabled="isUploading || !taskId"
+              :disabled="isUploading || isStarting || !taskId || !pageCount"
               @click="handleStartTranslate"
-              style="margin-top: 24px; width: 100%"
+              style="margin-top: 14px; width: 100%"
             >
               {{ isUploading ? `正在读取${isImageInput ? '图片' : 'PDF'}...` : '开始翻译' }}
             </n-button>
 
-            <n-button text :disabled="isUploading" @click="resetToUpload" style="margin-top: 12px; width: 100%">
-              重新选择文件
+            <n-button text :disabled="isStarting" @click="resetToUpload" style="margin-top: 12px; width: 100%">
+              {{ isUploading ? '停止上传' : '重新选择文件' }}
             </n-button>
+            <n-alert v-if="errorMsg" type="error" :title="errorMsg" closable @close="errorMsg = ''" style="margin-top: 16px" />
           </div>
         </div>
-
-        <n-alert v-if="errorMsg" type="error" :title="errorMsg" closable @close="errorMsg = ''" style="margin-top: 16px" />
       </div>
 
       <!-- 翻译失败态：单独突出恢复入口，避免失败原因被进度条和普通提示淹没 -->
@@ -134,25 +147,26 @@
             <n-icon size="46"><AlertCircleOutline /></n-icon>
           </div>
           <div>
-            <span class="failure-eyebrow">TRANSLATION FAILED · 翻译失败</span>
-            <h2>这次翻译没有完成</h2>
+            <span class="failure-eyebrow">{{ cancelled ? '任务已取消' : '翻译失败' }}</span>
+            <h2>{{ cancelled ? '本次翻译已停止' : '这次翻译没有完成' }}</h2>
             <p>{{ fileName || (isImageInput ? '当前图片' : '当前 PDF') }}<span v-if="!isImageInput && totalPages"> · 第 {{ translateStartPage }}-{{ translateEndPage }} 页</span></p>
           </div>
         </div>
 
         <div class="failure-reason">
-          <strong>失败原因</strong>
+          <strong>{{ cancelled ? '已停止处理' : '失败原因' }}</strong>
           <p>{{ errorMsg }}</p>
+          <p v-if="refundPending">积分返还仍待处理，请稍后查看账户余额。</p>
         </div>
 
         <div class="failure-actions">
-          <n-button type="primary" size="large" @click="retryTranslation">
+          <n-button v-if="!cancelled && canOperate" type="primary" size="large" @click="retryTranslation">
             <template #icon><n-icon><RefreshOutline /></n-icon></template>
             重新翻译
           </n-button>
           <n-button size="large" @click="resetToUpload">重新上传文件</n-button>
         </div>
-        <p class="failure-hint">原文件和页面设置仍已保留，可以直接调整参数后再次提交。</p>
+        <p v-if="!cancelled && canOperate" class="failure-hint">可以调整页码和参数后重新提交，无需再次上传。</p>
       </section>
 
       <!-- 翻译中态 -->
@@ -189,8 +203,13 @@
           服务器内存压力较高，已停止加速翻译并使用稳定模式重新处理当前任务。
         </n-alert>
 
+        <n-alert v-if="connectionIssue" type="warning" title="暂时无法同步进度" style="margin-top: 16px">
+          {{ connectionIssue }}
+          <n-button text type="primary" @click="reconnectSSE">重新连接</n-button>
+        </n-alert>
+
         <div class="next-submission">
-          <n-button type="error" secondary @click="cancelCurrentTranslation">取消本次任务</n-button>
+          <n-button v-if="canOperate" :loading="cancelling" type="error" secondary @click="cancelCurrentTranslation">取消本次任务</n-button>
           <n-button @click="continueWithNewTranslation">
             <template #icon><n-icon><CloudUploadOutline /></n-icon></template>
             继续提交新任务
@@ -280,7 +299,7 @@
           <div>
             <h2>最近翻译</h2>
             <p>
-              {{ auth.isRoot ? 'root 可查看服务器保留的全部最近任务和结果文件' : '显示当前账号保留的最近任务和结果文件' }}<span v-if="recentTasks.length">，当前 {{ recentTasks.length }} 条</span>；后端重启后未完成任务会重新排队。
+              {{ auth.isRoot ? '管理员可查看全站近期记录' : '可随时回到这里查看进度和下载结果' }}<span v-if="recentTasks.length"> · {{ recentTasks.length }} 条</span>
             </p>
           </div>
           <n-button size="small" :loading="isLoadingRecent" @click="loadRecentTranslations">刷新</n-button>
@@ -306,7 +325,7 @@
             <div class="recent-copy">
               <strong>{{ item.fileName }}</strong>
               <span>
-                <template v-if="auth.isRoot">{{ ownerLabel(item) }} · </template>第 {{ item.startPage }}-{{ item.endPage }} 页 · {{ speedLabel(item) }} · {{ formatTaskTime(item.createdAt) }}
+                <template v-if="auth.isRoot">{{ ownerLabel(item) }} · </template><template v-if="item.inputKind === 'image'">图片</template><template v-else>第 {{ item.startPage }}–{{ item.endPage }} 页 · {{ speedLabel(item) }}</template> · {{ formatTaskTime(item.createdAt) }}
               </span>
             </div>
             <div class="recent-status">
@@ -324,8 +343,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { computed } from 'vue'
+import { useConfirmation } from '@/composables/useConfirmation'
+import { computed, defineAsyncComponent, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import {
@@ -350,9 +369,13 @@ import {
   downloadTranslatedImage
 } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import PdfCanvasPreview from '@/components/PdfCanvasPreview.vue'
+import PaperFlight from './PaperFlight.vue'
+import { requestChannel } from '@/utils/requestChannel'
+
+const PdfCanvasPreview = defineAsyncComponent(() => import('@/components/PdfCanvasPreview.vue'))
 
 const message = useMessage()
+const confirmAction = useConfirmation()
 const auth = useAuthStore()
 const route = useRoute()
 const DEFAULT_FAST_QPS = 4
@@ -362,6 +385,14 @@ const step = ref('upload') // 'upload' | 'config' | 'translating' | 'result'
 const isDragging = ref(false)
 const errorMsg = ref('')
 const fileInput = ref(null)
+const localFile = shallowRef(null)
+const originalImage = ref('')
+const ownerId = ref(null)
+const canOperate = computed(() => ownerId.value != null && Number(ownerId.value) === auth.user?.id)
+const cancelled = ref(false)
+const cancelling = ref(false)
+const refundPending = ref(false)
+const connectionIssue = ref('')
 const fileName = ref('')
 const taskId = ref('')
 const inputKind = ref('pdf')
@@ -399,8 +430,61 @@ const pdfPreviewBlob = ref(null)
 const pdfPreviewError = ref('')
 let eventSource = null
 let recentRefreshTimer = null
+let reconnectTimer
+let activeRequest = new AbortController()
+let previewRequest
+const lifetime = new AbortController()
+const restoring = requestChannel(lifetime.signal)
+const statusRequest = requestChannel(lifetime.signal)
+const recentRequest = requestChannel(lifetime.signal)
+
+function setSource(file = null) {
+  if (originalImage.value) URL.revokeObjectURL(originalImage.value)
+  originalImage.value = file && isImageInput.value ? URL.createObjectURL(file) : ''
+  localFile.value = file
+}
+
+function rememberTask(id) {
+  try {
+    if (id) sessionStorage.setItem('translateTaskId', id)
+    else sessionStorage.removeItem('translateTaskId')
+  } catch { /* The server history is still available if storage is disabled. */ }
+}
+
+function lastTask() {
+  try { return sessionStorage.getItem('translateTaskId') } catch { return '' }
+}
+
+function stopReadingTask() {
+  window.clearTimeout(reconnectTimer)
+  restoring.cancel()
+  statusRequest.cancel()
+  connectionIssue.value = ''
+  isUploading.value = false
+  isStarting.value = false
+  activeRequest.abort()
+  activeRequest = new AbortController()
+  previewRequest?.abort()
+  eventSource?.close()
+  eventSource = null
+  isLoadingPdfPreview.value = false
+}
+
+function scheduleReconnect() {
+  window.clearTimeout(reconnectTimer)
+  const id = taskId.value
+  reconnectTimer = window.setTimeout(() => {
+    if (!lifetime.signal.aborted && step.value === 'translating' && taskId.value === id) reconnectSSE()
+  }, 2200)
+}
 const translationCreditPerPage = ref(1)
-const estimatedCredits = computed(() => Math.max(1, Number(endPage.value || 1) - Number(startPage.value || 1) + 1) * translationCreditPerPage.value)
+const pageCount = computed(() => {
+  const start = startPage.value
+  const end = endPage.value
+  return Number.isInteger(start) && Number.isInteger(end) && start > 0 && end >= start && end <= totalPages.value
+    ? end - start + 1 : 0
+})
+const estimatedCredits = computed(() => pageCount.value * translationCreditPerPage.value)
 const isImageInput = computed(() => inputKind.value === 'image')
 
 // 触发文件选择
@@ -445,8 +529,13 @@ async function processFile(file) {
     return
   }
 
+  stopReadingTask()
+  const signal = activeRequest.signal
   fileName.value = file.name
   inputKind.value = extension === 'pdf' ? 'pdf' : 'image'
+  ownerId.value = auth.user.id
+  setSource(file)
+  rememberTask(null)
   taskId.value = ''
   textQualitySuspicious.value = false
   textQualityWarning.value = ''
@@ -457,7 +546,8 @@ async function processFile(file) {
   step.value = 'config'
 
   try {
-    const res = await uploadTranslationFile(file)
+    const res = await uploadTranslationFile(file, signal)
+    if (signal.aborted) return
     if (res.code !== 200) {
       throw new Error(res.message || '上传失败')
     }
@@ -471,15 +561,26 @@ async function processFile(file) {
     endPage.value = res.data.totalPages
 
     // 保存 taskId 用于断线重连
-    sessionStorage.setItem('translateTaskId', taskId.value)
+    rememberTask(taskId.value)
 
     loadRecentTranslations()
   } catch (e) {
+    if (signal.aborted) return
     errorMsg.value = e.message || '上传失败，请重试'
     textQualitySuspicious.value = false
     textQualityWarning.value = ''
   } finally {
-    isUploading.value = false
+    if (!signal.aborted) isUploading.value = false
+  }
+}
+
+function markPage(page, edge) {
+  if (edge === 'start') {
+    startPage.value = page
+    endPage.value = Math.max(page, endPage.value || totalPages.value)
+  } else {
+    endPage.value = page
+    startPage.value = Math.min(page, startPage.value || 1)
   }
 }
 
@@ -491,6 +592,9 @@ function selectAll() {
 
 // 开始翻译
 async function handleStartTranslate() {
+  if (isUploading.value || isStarting.value || !taskId.value || !pageCount.value) return
+  restoring.cancel()
+  const signal = activeRequest.signal
   isStarting.value = true
   errorMsg.value = ''
   keptSourceWarning.value = ''
@@ -500,13 +604,14 @@ async function handleStartTranslate() {
     return
   }
   if (!auth.isRoot && auth.credits < estimatedCredits.value) {
-    errorMsg.value = `额度不足，预计需要 ${estimatedCredits.value} credits`
+    errorMsg.value = `额度不足，预计需要 ${estimatedCredits.value} 积分`
     isStarting.value = false
     return
   }
 
   try {
-    const res = await startTranslation(taskId.value, startPage.value, endPage.value, fontFamily.value, translationQps.value)
+    const res = await startTranslation(taskId.value, startPage.value, endPage.value, fontFamily.value, translationQps.value, signal)
+    if (signal.aborted) return
     if (res.code !== 200) {
       throw new Error(res.message || '启动翻译失败')
     }
@@ -521,153 +626,120 @@ async function handleStartTranslate() {
     queuePosition.value = res.data.queuePosition || 0
     if (typeof res.data.credits !== 'undefined') auth.updateCredits(res.data.credits)
 
-    // 进入翻译态并开始 SSE
+    setSource()
     step.value = 'translating'
-    startSSE()
+    if (['error', 'cancelled', 'completed'].includes(res.data.status)) reconnectSSE()
+    else startSSE()
     loadRecentTranslations()
   } catch (e) {
-    errorMsg.value = e.message || '启动翻译失败，请重试'
+    if (!signal.aborted) errorMsg.value = e.message || '启动翻译失败，请重试'
   } finally {
-    isStarting.value = false
+    if (!signal.aborted) isStarting.value = false
   }
 }
 
-// 开始 SSE 连接
+// Treat the server status as authoritative on terminal events. A dropped stream is not a failed job.
 function startSSE() {
-  if (eventSource) {
-    eventSource.close()
-  }
-
-  eventSource = new EventSource(`/api/translate/stream/${taskId.value}`)
-
-  eventSource.addEventListener('done', () => {
-    isGeneratingPdf.value = false
-    translationProgress.value = 100
-    progressStageLabel.value = '翻译完成'
-    step.value = 'result'
-    eventSource?.close()
-    eventSource = null
-    message.success('翻译完成！')
-    loadKeptSourceWarning()
-    loadPdfPreview()
-    loadRecentTranslations()
+  if (lifetime.signal.aborted) return
+  eventSource?.close()
+  const source = new EventSource(`/api/translate/stream/${encodeURIComponent(taskId.value)}`)
+  eventSource = source
+  const on = (type, handler) => source.addEventListener(type, e => {
+    if (eventSource === source) handler(e)
   })
-
-  eventSource.addEventListener('layout', () => {
+  const finish = () => {
+    source.close()
+    eventSource = null
+    reconnectSSE()
+  }
+  on('done', finish)
+  on('cancelled', finish)
+  on('task-error', finish)
+  on('open', () => { connectionIssue.value = '' })
+  on('layout', () => {
     isGeneratingPdf.value = true
     queuePosition.value = 0
-    progressStageLabel.value = isImageInput.value
-      ? '正在使用视觉模型识别图片文字并生成译文图像...'
-      : '正在使用 BabelDOC 分析版面、翻译并重建 PDF...'
+    progressStageLabel.value = isImageInput.value ? '正在识别图片文字并翻译…' : '正在分析版面、翻译并重建 PDF…'
   })
-
-  eventSource.addEventListener('queued', (e) => {
-    try {
-      const data = JSON.parse(e.data)
-      queuePosition.value = data.queuePosition || 1
-      progressStageLabel.value = `等待后台翻译，当前队列第 ${queuePosition.value} 位`
-    } catch {
-      progressStageLabel.value = '等待后台翻译'
-    }
+  on('queued', event => {
+    let position
+    try { position = JSON.parse(event.data).queuePosition } catch { /* missing queue position */ }
+    queuePosition.value = position || 1
+    progressStageLabel.value = '等待后台翻译'
   })
-
-  eventSource.addEventListener('progress', (e) => {
+  on('progress', event => {
     try {
-      const data = JSON.parse(e.data)
+      const data = JSON.parse(event.data)
       translationProgress.value = Math.round(data.progress || 0)
-      progressStageLabel.value = data.stageLabel || '处理中...'
+      queuePosition.value = 0
+      progressStageLabel.value = data.stageLabel || '处理中…'
       translationQps.value = data.qps || translationQps.value
       resourceDowngraded.value = Boolean(data.resourceDowngraded)
-    } catch (err) {
-      console.error('解析翻译进度失败:', err)
-    }
+    } catch { finish() }
   })
-
-  eventSource.addEventListener('task-error', (e) => {
-    try {
-      const data = JSON.parse(e.data)
-      errorMsg.value = data.message || '翻译过程中发生错误'
-    } catch {
-      if (step.value === 'translating') {
-        errorMsg.value = '翻译连接中断，请重试'
-      }
-    }
-    eventSource?.close()
+  source.onerror = () => {
+    if (eventSource !== source) return
+    source.close()
     eventSource = null
-  })
-
-  eventSource.onerror = () => {
-    if (step.value === 'translating') {
-      message.warning('连接中断，尝试重连...')
-      setTimeout(() => {
-        if (step.value === 'translating') {
-          reconnectSSE()
-        }
-      }, 2000)
-    }
-    eventSource?.close()
-    eventSource = null
+    connectionIssue.value = '连接已中断，将自动重试。'
+    scheduleReconnect()
   }
 }
 
-// The completion event carries no details; the task status has the kept-source note.
-async function loadKeptSourceWarning() {
-  const currentTaskId = taskId.value
-  try {
-    const res = await getTranslationStatus(currentTaskId)
-    if (res.code === 200 && taskId.value === currentTaskId) {
-      keptSourceWarning.value = res.data.keptSourceWarning || ''
-    }
-  } catch {
-    // The result stays usable; only the note is missing.
+function applyOutcome(data) {
+  cancelled.value = data.status === 'cancelled'
+  refundPending.value = Boolean(data.refundPending)
+  isGeneratingPdf.value = false
+  if (typeof data.credits === 'number') auth.updateCredits(data.credits)
+  if (data.status === 'completed') {
+    translationProgress.value = 100
+    progressStageLabel.value = '翻译完成'
+    keptSourceWarning.value = data.keptSourceWarning || ''
+    step.value = 'result'
+    loadPdfPreview()
+  } else {
+    errorMsg.value = data.errorMessage || (cancelled.value ? '翻译已取消' : '翻译失败')
+    step.value = 'translating'
   }
 }
 
-// 断线重连
 async function reconnectSSE() {
+  if (lifetime.signal.aborted || !taskId.value) return
+  window.clearTimeout(reconnectTimer)
+  const signal = statusRequest.begin()
   try {
-    const res = await getTranslationStatus(taskId.value)
-    if (res.code === 200) {
-      const data = res.data
-      if (data.status === 'completed') {
-        translationProgress.value = 100
-        progressStageLabel.value = '翻译完成'
-        keptSourceWarning.value = data.keptSourceWarning || ''
-        step.value = 'result'
-        message.success('翻译已完成')
-        loadPdfPreview()
-        return
-      }
-
-      if (data.status === 'error') {
-        errorMsg.value = data.errorMessage || '翻译失败'
-        loadRecentTranslations()
-        return
-      }
-
-      queuePosition.value = data.queuePosition || 0
-      translationProgress.value = Math.round(data.progress || 0)
-      translationQps.value = data.qps || translationQps.value
-      requestedQps.value = data.requestedQps || requestedQps.value
-      resourceDowngraded.value = Boolean(data.resourceDowngraded)
-      progressStageLabel.value = data.status === 'queued'
-        ? `等待后台翻译，当前队列第 ${queuePosition.value || 1} 位`
-        : data.progressStageLabel || '正在使用 BabelDOC 处理...'
-      setTimeout(() => {
-        if (step.value === 'translating') {
-          reconnectSSE()
-        }
-      }, 2000)
+    const res = await getTranslationStatus(taskId.value, signal)
+    if (signal.aborted) return
+    if (res.code !== 200 || !res.data) throw new Error('任务状态暂不可用')
+    connectionIssue.value = ''
+    const data = res.data
+    if (['completed', 'error', 'cancelled'].includes(data.status)) {
+      applyOutcome(data)
+      if (data.status === 'completed') message.success('翻译已完成')
+      loadRecentTranslations()
+      return
     }
-  } catch {
-    errorMsg.value = '重连失败，请刷新页面重试'
+    queuePosition.value = data.queuePosition || 0
+    translationProgress.value = Math.round(data.progress || 0)
+    translationQps.value = data.qps || translationQps.value
+    requestedQps.value = data.requestedQps || translationQps.value
+    resourceDowngraded.value = Boolean(data.resourceDowngraded)
+    progressStageLabel.value = data.progressStageLabel || '正在处理…'
+    scheduleReconnect()
+  } catch (error) {
+    if (signal.aborted) return
+    if ([401, 403, 404].includes(error.status)) {
+      connectionIssue.value = '无法读取这条任务，请检查登录状态或任务是否已过期。'
+      return
+    }
+    connectionIssue.value = '任务可能仍在处理，将自动重试。'
+    scheduleReconnect()
   }
 }
 
 // 复用已经上传的 PDF 和任务目录，只重新打开配置界面；后端允许 error 任务重新入队，避免用户再次上传大文件。
 function retryTranslation() {
-  eventSource?.close()
-  eventSource = null
+  stopReadingTask()
   errorMsg.value = ''
   isGeneratingPdf.value = false
   translationProgress.value = 0
@@ -677,15 +749,26 @@ function retryTranslation() {
 }
 
 async function cancelCurrentTranslation() {
-  if (!taskId.value || !window.confirm('取消本次翻译？后台处理会停止，未完成任务的额度将退回。')) return
+  const id = taskId.value
+  const { signal } = activeRequest
+  if (!id || cancelling.value || !canOperate.value) return
+  if (!await confirmAction('停止这次翻译？', '本次任务将停止，积分返还进度请以账户记录为准。', '停止翻译', '继续翻译')) return
+  if (signal.aborted || taskId.value !== id || !canOperate.value || step.value !== 'translating' || errorMsg.value) return
+  cancelling.value = true
   try {
-    const res = await cancelTranslation(taskId.value)
-    if (res.code !== 200) throw new Error(res.message || '取消失败')
-    eventSource?.close(); eventSource = null
-    if (typeof res.data?.credits !== 'undefined') auth.updateCredits(res.data.credits)
+    const res = await cancelTranslation(id, signal)
+    if (signal.aborted || id !== taskId.value) return
+    if (res.code !== 200 || !res.data?.cancelled) throw new Error(res.message || '取消失败')
+    if (res.data.credits != null) auth.updateCredits(res.data.credits)
     message.success('翻译任务已取消')
-    resetToUpload(); loadRecentTranslations()
-  } catch (e) { message.error(e.message || '取消失败') }
+    resetToUpload()
+    loadRecentTranslations()
+  } catch (e) {
+    if (!signal.aborted && id === taskId.value) {
+      message.error(e.message || '未能确认取消结果，请查看最新进度。')
+      if (step.value === 'translating' && !errorMsg.value) reconnectSSE()
+    }
+  } finally { cancelling.value = false }
 }
 
 // 下载结果
@@ -703,14 +786,18 @@ function downloadPdf() {
 }
 
 async function loadPdfPreview() {
-  if (!taskId.value) return
+  if (!taskId.value || lifetime.signal.aborted) return
+  previewRequest?.abort()
+  previewRequest = new AbortController()
+  const signal = previewRequest.signal
   isLoadingPdfPreview.value = true
   pdfPreviewError.value = ''
 
   try {
     const blob = isImageInput.value
-      ? await getTranslatedImageBlob(taskId.value, pdfPreviewMode.value)
-      : await getTranslatedPdfBlob(taskId.value, pdfPreviewMode.value)
+      ? await getTranslatedImageBlob(taskId.value, pdfPreviewMode.value, signal)
+      : await getTranslatedPdfBlob(taskId.value, pdfPreviewMode.value, signal)
+    if (signal.aborted) return
     if (pdfPreviewUrl.value) {
       URL.revokeObjectURL(pdfPreviewUrl.value)
     }
@@ -722,16 +809,16 @@ async function loadPdfPreview() {
       pdfPreviewBlob.value = blob
     }
   } catch (e) {
+    if (signal.aborted) return
     pdfPreviewError.value = e.message || (isImageInput.value ? '生成图片预览失败' : '生成 PDF 预览失败')
   } finally {
-    isLoadingPdfPreview.value = false
+    if (!signal.aborted) isLoadingPdfPreview.value = false
   }
 }
 
 // 重置到上传态
 function resetToUpload() {
-  eventSource?.close()
-  eventSource = null
+  stopReadingTask()
   if (pdfPreviewUrl.value) {
     URL.revokeObjectURL(pdfPreviewUrl.value)
   }
@@ -757,7 +844,11 @@ function resetToUpload() {
   textQualitySuspicious.value = false
   textQualityWarning.value = ''
   fileName.value = ''
-  sessionStorage.removeItem('translateTaskId')
+  rememberTask(null)
+  ownerId.value = null
+  cancelled.value = false
+  refundPending.value = false
+  setSource()
 }
 
 function continueWithNewTranslation() {
@@ -766,22 +857,27 @@ function continueWithNewTranslation() {
 }
 
 async function loadRecentTranslations() {
+  const signal = recentRequest.begin()
   isLoadingRecent.value = true
   try {
-    const res = await getRecentTranslations()
+    const res = await getRecentTranslations(signal)
+    if (signal.aborted) return
     if (res.code !== 200 || !Array.isArray(res.data)) {
       throw new Error(res.message || '服务器返回的翻译记录格式不正确')
     }
     recentTasks.value = res.data
     recentLoadError.value = ''
   } catch (e) {
-    recentLoadError.value = e.message || '无法连接服务器，请稍后重试'
+    if (!signal.aborted) recentLoadError.value = e.message || '无法连接服务器，请稍后重试'
   } finally {
-    isLoadingRecent.value = false
+    if (!signal.aborted) isLoadingRecent.value = false
   }
 }
 
 function taskStatusLabel(item) {
+  if (item.refundPending) return '返还待处理'
+  if (item.status === 'cancelled') return '已取消'
+  if (item.inputKind === 'image' && item.status === 'translating') return '图片翻译中'
   if (item.status === 'queued') return `排队中 · 第 ${item.queuePosition || 1} 位`
   if (item.status === 'translating') return item.progressStageLabel || '翻译中'
   if (item.status === 'completed') return '已完成'
@@ -812,14 +908,23 @@ function formatTaskTime(timestamp) {
 }
 
 async function openRecentTask(item) {
-  sessionStorage.setItem('translateTaskId', item.taskId)
-  await restoreTask(item.taskId, true)
+  try {
+    if (await restoreTask(item.taskId, true)) rememberTask(item.taskId)
+  } catch (error) {
+    if (error.name !== 'AbortError') message.warning('任务已过期或暂时无法读取')
+  }
 }
 
 async function restoreTask(savedTaskId, notify = false) {
-  const res = await getTranslationStatus(savedTaskId)
-  if (res.code !== 200) return
+  const signal = restoring.begin()
+  const res = await getTranslationStatus(savedTaskId, signal)
+  if (signal.aborted || res.code !== 200) return false
+  stopReadingTask()
+  setSource()
+  errorMsg.value = ''
   const data = res.data
+  ownerId.value = Number(data.userId)
+  if (typeof data.credits === 'number') auth.updateCredits(data.credits)
   if (taskId.value !== savedTaskId && pdfPreviewUrl.value) {
     URL.revokeObjectURL(pdfPreviewUrl.value)
     pdfPreviewUrl.value = ''
@@ -846,45 +951,57 @@ async function restoreTask(savedTaskId, notify = false) {
     ? `等待后台翻译，当前队列第 ${queuePosition.value || 1} 位`
     : data.progressStageLabel || '正在使用 BabelDOC 处理...'
 
-  if (data.status === 'completed') {
-    progressStageLabel.value = '翻译完成'
-    step.value = 'result'
-    if (notify) message.info('已打开翻译结果')
-    loadPdfPreview()
-  } else if (data.status === 'queued' || data.status === 'translating') {
+  if (['completed', 'cancelled', 'error'].includes(data.status)) {
+    applyOutcome(data)
+    if (notify && data.status === 'completed') message.info('已打开翻译结果')
+  } else if (['queued', 'creating', 'translating'].includes(data.status)) {
     step.value = 'translating'
     isGeneratingPdf.value = data.status === 'translating'
     if (notify) message.info(data.status === 'queued' ? '已恢复排队任务' : '已恢复翻译进度')
-    reconnectSSE()
+    startSSE()
   } else if (data.status === 'preview') {
     step.value = 'config'
   } else {
     errorMsg.value = data.errorMessage || '翻译失败'
     step.value = 'translating'
   }
+  return true
 }
 
-// 页面加载时检查是否有进行中的任务
+// Only poll history while this view is visible. A single active task has its own SSE or reconnect loop.
+function scheduleHistory() {
+  window.clearTimeout(recentRefreshTimer)
+  if (document.hidden || lifetime.signal.aborted) return
+  const delay = recentTasks.value.some(item => ['creating', 'translating', 'queued'].includes(item.status)) ? 6000 : 30000
+  recentRefreshTimer = window.setTimeout(async () => {
+    if (!isLoadingRecent.value) await loadRecentTranslations()
+    scheduleHistory()
+  }, delay)
+}
+
 onMounted(async () => {
   await auth.refresh().catch(() => {})
-  await loadQuotaSettings()
-  await loadRecentTranslations()
-  recentRefreshTimer = window.setInterval(loadRecentTranslations, 5000)
+  if (lifetime.signal.aborted) return
+  await Promise.all([loadQuotaSettings(), loadRecentTranslations()])
+  if (lifetime.signal.aborted) return
+  document.addEventListener('visibilitychange', scheduleHistory)
+  scheduleHistory()
+  if (step.value !== 'upload') return
   const requestedTaskId = String(route.query.taskId || '')
-  const savedTaskId = requestedTaskId || sessionStorage.getItem('translateTaskId')
-  if (savedTaskId) {
-    try {
-      await restoreTask(savedTaskId)
-      sessionStorage.setItem('translateTaskId', savedTaskId)
-    } catch {
-      sessionStorage.removeItem('translateTaskId')
-    }
+  const savedTaskId = requestedTaskId || lastTask()
+  if (!savedTaskId || !/^[a-zA-Z0-9_-]+$/.test(savedTaskId)) return
+  try {
+    if (await restoreTask(savedTaskId)) rememberTask(savedTaskId)
+  } catch (error) {
+    if (error.name === 'AbortError') return
+    if ([401, 403, 404].includes(error.status)) rememberTask(null)
+    if (requestedTaskId) message.warning('任务已过期或暂时无法读取')
   }
 })
 
 async function loadQuotaSettings() {
   try {
-    const res = await getQuotaSettings()
+    const res = await getQuotaSettings(lifetime.signal)
     translationCreditPerPage.value = Number(res.data?.translationCreditPerPage || 1)
   } catch {
     translationCreditPerPage.value = 1
@@ -892,11 +1009,11 @@ async function loadQuotaSettings() {
 }
 
 onBeforeUnmount(() => {
-  eventSource?.close()
-  if (recentRefreshTimer) {
-    window.clearInterval(recentRefreshTimer)
-    recentRefreshTimer = null
-  }
+  lifetime.abort()
+  stopReadingTask()
+  setSource()
+  document.removeEventListener('visibilitychange', scheduleHistory)
+  window.clearTimeout(recentRefreshTimer)
   if (pdfPreviewUrl.value) {
     URL.revokeObjectURL(pdfPreviewUrl.value)
   }
@@ -912,16 +1029,28 @@ onBeforeUnmount(() => {
 }
 
 .container {
-  max-width: 960px;
+  max-width: 1110px;
   margin: 0 auto;
   padding: 0 $spacing-lg;
   min-width: 0;
 }
 
-.quota-line {
-  margin-top: 6px;
-  color: var(--desk-accent);
-  font-size: 14px;
+.tool-page__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  .station-action { white-space: nowrap; font-size: 14px; }
+  .quota-line { color: var(--desk-accent); font-size: 14px; margin-top: 6px; }
+}
+
+@media (max-width: 620px) {
+  .tool-page__header {
+    div { display: contents; }
+    h1 { grid-area: 1 / 1; }
+    p { grid-column: 1 / -1; }
+    .station-action { grid-area: 1 / 2; margin-bottom: 8px; padding: 7px 12px; min-height: 38px; }
+  }
 }
 
 .recent-section {
@@ -943,7 +1072,7 @@ onBeforeUnmount(() => {
   h2 {
     margin: 0;
     font-size: 18px;
-    color: $text-color;
+    color: var(--desk-text);
   }
 
   p {
@@ -969,7 +1098,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
-  border: 1px solid #edf0f3;
+  border: 1px solid var(--desk-border);
   border-radius: 10px;
   background: var(--desk-surface);
   overflow: hidden;
@@ -977,8 +1106,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 
   &:hover {
-    border-color: #91caff;
-    background: #f7fbff;
+    border-color: var(--station-teal);
+    background: var(--station-teal-soft);
   }
 }
 
@@ -995,7 +1124,7 @@ onBeforeUnmount(() => {
 
   strong {
     overflow: hidden;
-    color: $text-color;
+    color: var(--desk-text);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1026,20 +1155,25 @@ onBeforeUnmount(() => {
   color: inherit;
   font: inherit;
   width: 100%;
-  max-width: 600px;
-  padding: 60px 40px;
-  border: 2px dashed #d0d7de;
-  border-radius: 2px;
-  background: var(--desk-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(26px, 3.5vw, 46px) clamp(14px, 3vw, 36px);
+  border: 2px dashed color-mix(in srgb, var(--desk-border) 70%, var(--desk-muted));
+  border-radius: 20px;
+  background-color: var(--desk-surface);
+  background-image: radial-gradient(color-mix(in srgb, var(--station-teal) 13%, transparent) .95px, transparent .95px);
+  background-size: 20px 20px;
   text-align: center;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: border-color .28s, background-color .28s, box-shadow .28s;
+
+  > * { pointer-events: none; }
 
   &:hover,
   &.dragging {
-    border-color: $primary-color;
-    background: var(--desk-tint);
-    transform: translateY(-2px);
+    border-color: var(--station-teal);
+    background-color: color-mix(in srgb, var(--station-teal-soft) 48%, var(--desk-surface));
     box-shadow: var(--desk-shadow);
   }
 
@@ -1048,22 +1182,38 @@ onBeforeUnmount(() => {
     outline-offset: 4px;
   }
 
-  .drop-icon {
-    margin-bottom: 16px;
+  .choose-file {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 600;
+    padding: 11px 23px;
+    margin-top: 21px;
+    color: var(--station-on-accent);
+    background: var(--desk-accent);
+    border-radius: 12px;
   }
 
   .drop-text {
-    font-size: 18px;
-    color: $text-color;
+    font-size: 21px;
+    color: var(--desk-text);
     margin: 0 0 8px;
     font-weight: 500;
   }
 
   .drop-hint {
     font-size: 14px;
-    color: #aaa;
+    color: var(--desk-subtle);
     margin: 0;
   }
+}
+
+.postscript {
+  margin-top: 14px; font-size: 14px; color: var(--desk-muted); text-align: center;
+  a { color: var(--desk-accent); white-space: nowrap; text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .visually-hidden {
@@ -1079,10 +1229,38 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 配置态 ===== */
-.config-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.config-section { display: grid; grid-template-columns: minmax(0, 480px); justify-content: center; gap: 22px; }
+.with-source {
+  grid-template-columns: minmax(0, 1fr) minmax(315px, 41%);
+  align-items: start;
+}
+.source {
+  min-width: 0;
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-border);
+  border-radius: var(--desk-radius);
+  overflow: clip;
+  box-shadow: var(--desk-shadow);
+  h2 { padding: 16px 20px; font-size: 17px; border-bottom: 1px solid var(--desk-border); }
+  img { max-height: min(60vh, 580px); width: 100%; object-fit: contain; padding: 20px; background: var(--desk-soft); }
+}
+.page-marks {
+  padding: 11px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: var(--desk-surface);
+  button { font-size: 14px; padding: 9px 13px; background: var(--station-teal-soft); color: var(--station-teal); border: 0; border-radius: 10px; cursor: pointer; }
+  button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  button:disabled { opacity: .6; cursor: default; }
+}
+.cost-preview { margin-top: 21px; font-size: 14px; color: var(--desk-muted); display: flex; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+.cost-preview strong { color: var(--desk-accent); }
+@media (max-width: 740px) {
+  .with-source {
+    grid-template-columns: minmax(0, 500px); gap: 16px;
+    .config-card { max-width: 100%; }
+    .source img { max-height: 30vh; padding: 8px; }
+    .source h2 { padding: 12px 16px; font-size: 15px; }
+    .source :deep(.canvas-shell) { max-height: clamp(140px, 32vh, 350px); }
+  }
 }
 
 .config-card {
@@ -1090,7 +1268,7 @@ onBeforeUnmount(() => {
   max-width: 480px;
   background: var(--desk-surface);
   border: 1px solid var(--desk-border);
-  border-radius: 2px;
+  border-radius: var(--desk-radius);
   box-shadow: var(--desk-shadow);
   overflow: hidden;
 }
@@ -1106,7 +1284,7 @@ onBeforeUnmount(() => {
     font-size: 18px;
     font-weight: 600;
     margin: 0;
-    color: $text-color;
+    color: var(--desk-text);
     word-break: break-all;
   }
 
@@ -1124,7 +1302,7 @@ onBeforeUnmount(() => {
 .range-label {
   font-size: 14px;
   font-weight: 500;
-  color: $text-color;
+  color: var(--desk-text);
   margin-bottom: 12px;
 }
 
@@ -1133,9 +1311,10 @@ onBeforeUnmount(() => {
 }
 
 .range-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .range-row :deep(.n-input-number) {
@@ -1150,17 +1329,17 @@ onBeforeUnmount(() => {
 
 .range-hint {
   font-size: 13px;
-  color: #aaa;
+  color: var(--desk-subtle);
   margin: 12px 0 0;
 }
 
 /* ===== 翻译中态 ===== */
 .translation-failure-panel {
   padding: 32px;
-  border: 2px solid #d84a3a;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #fff7f5 0%, #fff 72%);
-  box-shadow: 0 10px 28px rgba(184, 49, 38, 0.14), 4px 4px 0 rgba(184, 49, 38, 0.08);
+  border: 1px solid var(--desk-border);
+  border-radius: var(--desk-radius);
+  background: var(--desk-surface);
+  box-shadow: var(--desk-shadow);
 }
 
 .next-submission {
@@ -1169,7 +1348,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 20px;
-  color: #7e786d;
+  color: var(--desk-muted);
   font-size: 13px;
 }
 
@@ -1187,8 +1366,7 @@ onBeforeUnmount(() => {
   place-items: center;
   border-radius: 999px;
   color: var(--desk-accent);
-  background: #ffe1dc;
-  box-shadow: inset 0 0 0 8px rgba(255, 255, 255, 0.66);
+  background: var(--desk-tint);
 }
 
 .failure-eyebrow {
@@ -1200,13 +1378,13 @@ onBeforeUnmount(() => {
 
 .failure-hero h2 {
   margin: 5px 0 0;
-  color: #7d211b;
+  color: var(--desk-text);
   font-size: 25px;
 }
 
 .failure-hero p {
   margin-top: 6px;
-  color: #7b645f;
+  color: var(--desk-muted);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -1215,17 +1393,17 @@ onBeforeUnmount(() => {
   margin-top: 26px;
   padding: 16px 18px;
   border-left: 4px solid #d84a3a;
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--desk-bg);
 }
 
 .failure-reason strong {
-  color: #7d211b;
+  color: var(--desk-text);
   font-size: 13px;
 }
 
 .failure-reason p {
   margin: 7px 0 0;
-  color: #5f4843;
+  color: var(--desk-muted);
   font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -1244,7 +1422,7 @@ onBeforeUnmount(() => {
 
 .failure-hint {
   margin: 14px 0 0;
-  color: #8c716b;
+  color: var(--desk-muted);
   font-size: 13px;
 }
 
@@ -1265,7 +1443,7 @@ onBeforeUnmount(() => {
     font-size: 20px;
     font-weight: 600;
     margin: 0;
-    color: $text-color;
+    color: var(--desk-text);
   }
 
   p {
@@ -1310,7 +1488,7 @@ onBeforeUnmount(() => {
 
   .preview-translated {
     font-size: 14px;
-    color: $text-color;
+    color: var(--desk-text);
     line-height: 1.6;
   }
 }
@@ -1340,7 +1518,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   font-size: 16px;
   font-weight: 500;
-  color: $text-color;
+  color: var(--desk-text);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1395,7 +1573,7 @@ onBeforeUnmount(() => {
   h3 {
     margin: 0;
     font-size: 15px;
-    color: $text-color;
+    color: var(--desk-text);
   }
 
   p {
@@ -1430,7 +1608,7 @@ onBeforeUnmount(() => {
 
 .result-page-tag {
   font-size: 12px;
-  color: #aaa;
+  color: var(--desk-subtle);
   margin-bottom: 8px;
 }
 
@@ -1439,7 +1617,7 @@ onBeforeUnmount(() => {
   color: var(--desk-muted);
   line-height: 1.7;
   padding: 12px 16px;
-  background: #fafafa;
+  background: var(--desk-soft);
   border-radius: 8px;
   margin-bottom: 8px;
   border-left: 3px solid #d9d9d9;
@@ -1447,17 +1625,17 @@ onBeforeUnmount(() => {
 
 .result-translated {
   font-size: 15px;
-  color: $text-color;
+  color: var(--desk-text);
   line-height: 1.8;
   padding: 12px 16px;
-  background: #f6ffed;
+  background: var(--station-teal-soft);
   border-radius: 8px;
   border-left: 3px solid #52c41a;
 }
 
 .result-translated-only {
   font-size: 15px;
-  color: $text-color;
+  color: var(--desk-text);
   line-height: 1.8;
 }
 
@@ -1474,11 +1652,10 @@ onBeforeUnmount(() => {
 
   .recent-header {
     align-items: flex-start;
-    flex-direction: column;
   }
 
   .drop-zone {
-    padding: 36px 18px;
+    padding: 26px 16px;
   }
 
   .config-header,
@@ -1523,9 +1700,7 @@ onBeforeUnmount(() => {
     align-items: flex-start;
   }
 
-  .range-row {
-    flex-wrap: wrap;
-  }
+  .range-row { gap: 8px; }
 
   .range-sep {
     flex: 0 0 auto;

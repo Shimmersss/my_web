@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { setCsrfToken } from '@/utils/request'
 import { computed, ref } from 'vue'
 import { changeOwnPassword, claimDailyCheckin, getCurrentUser, getSiteSettings, getUnreadNotificationCount, loginAccount, logoutAccount, redeemMatchmakingTrial, registerAccount } from '@/api'
 
@@ -18,8 +19,12 @@ export const useAuthStore = defineStore('auth', () => {
   const credits = computed(() => Number(user.value?.credits || 0))
   const dailyCheckin = computed(() => user.value?.dailyCheckin || null)
 
-  function clearPptTaskSession() {
+  let refreshPending
+  let identityVersion = 0
+
+  function clearTaskSession() {
     try {
+      sessionStorage.removeItem('translateTaskId')
       sessionStorage.removeItem('ppt-generation-task-tokens')
       sessionStorage.removeItem('ppt-generation-active-task')
       sessionStorage.removeItem('ppt-generation-task-tokens-v2')
@@ -31,39 +36,58 @@ export const useAuthStore = defineStore('auth', () => {
 
   function applyUser(data) {
     if (!data || typeof data !== 'object') {
-      clearPptTaskSession()
+      clearTaskSession()
+      setCsrfToken('')
       unreadNotifications.value = 0
       user.value = null
       return
     }
-    if (user.value?.id && data.id && user.value.id !== data.id) clearPptTaskSession()
+    if (user.value?.id && data.id && user.value.id !== data.id) {
+      clearTaskSession()
+      unreadNotifications.value = 0
+    }
     const csrfToken = data.csrfToken
-    if (csrfToken) localStorage.setItem('csrfToken', csrfToken)
+    if (csrfToken) setCsrfToken(csrfToken)
     user.value = { ...data }
   }
 
-  async function refresh() {
+  // A route guard and the application bootstrap may both request the same session.
+  // An older /me response must never replace a subsequent login or logout.
+  function refresh({ force = false } = {}) {
+    if (refreshPending && !force) return refreshPending
+    const version = identityVersion
     loading.value = true
-    try {
-      const res = await getCurrentUser()
-      applyUser(res.data)
-      try {
-        const site = await getSiteSettings()
-        visibility.value = { ...visibility.value, ...(site.data?.visibility || {}) }
-        pausedFeatures.value = Array.isArray(site.data?.pausedFeatures) ? site.data.pausedFeatures : []
-        if (site.data?.announcement) announcement.value = { ...announcement.value, ...site.data.announcement }
-      } catch {}
-      if (user.value && !isMatchmakingTrial.value) await refreshUnreadNotifications().catch(() => {})
-      return user.value
-    } finally {
-      loading.value = false
-    }
+    const request = Promise.all([getCurrentUser(), getSiteSettings().catch(() => null)])
+      .then(async ([res, site]) => {
+        if (version !== identityVersion || request !== refreshPending) return user.value
+        applyUser(res.data)
+        if (site) {
+          visibility.value = { ...visibility.value, ...(site.data?.visibility || {}) }
+          pausedFeatures.value = Array.isArray(site.data?.pausedFeatures) ? site.data.pausedFeatures : []
+          if (site.data?.announcement) announcement.value = { ...announcement.value, ...site.data.announcement }
+        }
+        if (user.value && !isMatchmakingTrial.value) refreshUnreadNotifications().catch(() => {})
+        return user.value
+      }).finally(() => {
+        if (request !== refreshPending) return
+        refreshPending = null
+        loading.value = false
+      })
+    refreshPending = request
+    return request
+  }
+
+  function changeIdentity(data) {
+    identityVersion++
+    refreshPending = null
+    loading.value = false
+    applyUser(data)
   }
 
   async function login(username, password) {
     const res = await loginAccount(username, password)
-    applyUser(res.data)
-    if (!isMatchmakingTrial.value) await refreshUnreadNotifications().catch(() => {})
+    changeIdentity(res.data)
+    if (!isMatchmakingTrial.value) refreshUnreadNotifications().catch(() => {})
     return user.value
   }
 
@@ -73,7 +97,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function redeemTrial(code) {
     const response = await redeemMatchmakingTrial(code)
-    applyUser(response.data)
+    changeIdentity(response.data)
     unreadNotifications.value = 0
     return user.value
   }
@@ -82,16 +106,13 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await logoutAccount()
     } finally {
-      localStorage.removeItem('csrfToken')
-      clearPptTaskSession()
-      user.value = null
-      unreadNotifications.value = 0
+      changeIdentity(null)
     }
   }
 
   async function changePassword(currentPassword, newPassword) {
     const response = await changeOwnPassword(currentPassword, newPassword)
-    applyUser(response.data)
+    changeIdentity(response.data)
     return user.value
   }
 
@@ -100,8 +121,9 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function checkIn() {
+    const owner = user.value?.id
     const res = await claimDailyCheckin()
-    if (user.value) {
+    if (owner && user.value?.id === owner) {
       const data = res.data || {}
       user.value = { ...user.value, credits: Number(data.balance ?? user.value.credits), dailyCheckin: { ...data } }
     }
@@ -121,7 +143,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function refreshUnreadNotifications() {
     if (!user.value || isMatchmakingTrial.value) { unreadNotifications.value = 0; return 0 }
+    const owner = user.value.id
     const response = await getUnreadNotificationCount()
+    if (user.value?.id !== owner) return 0
     unreadNotifications.value = Number(response.data?.count || 0)
     return unreadNotifications.value
   }

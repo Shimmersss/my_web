@@ -1,184 +1,201 @@
 <template>
-  <main class="tool-page guestbook-page">
-    <div class="container guestbook-shell">
-      <header class="tool-page__header">
-        <p class="eyebrow">GUESTBOOK / 留言板</p>
-        <h1>留下你的足迹</h1>
-        <p>欢迎交流研究、创作与网站使用体验。留言公开展示；回复与点赞会通过站内通知提醒作者。</p>
+  <div class="guestbook-page tool-page">
+    <div class="station-width book-wrap">
+      <header class="book-intro">
+        <div>
+          <h1>小站留言簿</h1>
+          <p>聊聊最近的发现，或给小站捎个建议。</p>
+        </div>
+        <StationMail :sent="sent" />
       </header>
 
-      <section class="tool-page__surface composer" aria-labelledby="new-message-title">
-        <div class="section-heading"><div><span class="eyebrow">NEW MESSAGE</span><h2 id="new-message-title">写一条留言</h2></div><span v-if="auth.isLoggedIn" class="account-name">{{ auth.user?.username }}</span></div>
-        <template v-if="auth.isLoggedIn">
-          <n-input v-model:value="messageDraft" type="textarea" maxlength="1000" show-count :autosize="{ minRows: 4, maxRows: 8 }" placeholder="分享你的想法、建议或问题…" @keydown.meta.enter.prevent="submitMessage" @keydown.ctrl.enter.prevent="submitMessage" />
-          <div class="composer-actions"><small>公开展示 · 支持纯文本 · ⌘/Ctrl + Enter 发布</small><n-button type="primary" :loading="posting" @click="submitMessage">发布留言</n-button></div>
-        </template>
-        <div v-else class="login-callout"><p>登录后即可发布留言、回复和点赞。</p><n-button type="primary" @click="requestLogin">登录后留言</n-button></div>
-      </section>
+      <div class="book-layout">
+        <section class="composer" aria-labelledby="composer-title">
+          <div class="paper-edge"></div>
+          <header class="section-head">
+            <h2 id="composer-title">写一条留言</h2>
+            <span v-if="auth.isLoggedIn" class="signature">{{ auth.user?.username }}</span>
+          </header>
+          <template v-if="auth.isLoggedIn">
+            <n-input ref="editor" v-model:value="messageDraft" type="textarea" :input-props="{ 'aria-label': '公开留言' }"
+              maxlength="1000" show-count :disabled="posting" :autosize="{ minRows: 4, maxRows: 9 }"
+              placeholder="想对大家说些什么？" @keydown="shortcut($event, submitMessage)" />
+            <div class="topics" aria-label="留言起句">
+              <button v-for="topic in topics" :key="topic.label" type="button" :disabled="posting" @click="startWith(topic)">{{ topic.label }}</button>
+            </div>
+            <small>留言公开可见，请勿填写个人联系方式。</small>
+            <div class="send-row">
+              <span>⌘ / Ctrl + Enter</span>
+              <n-button type="primary" :loading="posting" :disabled="!messageDraft.trim()" @click="submitMessage">
+                <template #icon><n-icon><PaperPlaneOutline /></n-icon></template>发布留言
+              </n-button>
+            </div>
+          </template>
+          <template v-else>
+            <p>这里的留言公开可见。登录后可以留言、回复和点赞，也能收到站内通知。</p>
+            <n-button type="primary" size="large" block @click="requestLogin">
+              <template #icon><n-icon><CreateOutline /></n-icon></template>登录后留言
+            </n-button>
+          </template>
+        </section>
 
-      <section class="thread-section" aria-labelledby="message-list-title">
-        <div class="list-heading"><div><span class="eyebrow">CONVERSATION</span><h2 id="message-list-title">大家在说</h2></div><n-button text :loading="loading" @click="loadMessages(1)">刷新</n-button></div>
-        <n-alert v-if="errorMessage" type="error" closable :title="errorMessage" @close="errorMessage = ''" />
-        <n-spin :show="loading">
-          <p v-if="!messages.length && !loading" class="empty-thread">还没有留言，来写下第一条吧。</p>
-          <div class="message-list">
-            <article v-for="message in messages" :id="`entry-${message.id}`" :key="message.id" class="message-card" :class="{ highlighted: highlightedId === Number(message.id) }">
-              <EntryCard :entry="message" :is-root="true" :expanded="expandedId === Number(message.id)" :reply-draft="replyDrafts[message.id] || ''" :replies="replies[message.id]?.items || []" :reply-page="replies[message.id]?.page || 1" :reply-total-pages="replies[message.id]?.totalPages || 1" :loading-replies="Boolean(replyLoading[message.id])" :posting-reply="Boolean(replyPosting[message.id])" @toggle-replies="toggleReplies(message)" @update:reply-draft="value => replyDrafts[message.id] = value" @submit-reply="submitReply(message)" @toggle-like="toggleLike" @delete="removeEntry" @request-login="requestLogin" @load-more-replies="loadReplies(message.id, (replies[message.id]?.page || 1) + 1)" />
-            </article>
-          </div>
-        </n-spin>
-        <n-pagination v-if="totalPages > 1" v-model:page="page" :page-count="totalPages" :page-size="20" show-quick-jumper @update:page="loadMessages" />
-      </section>
+        <section class="thread-section" aria-labelledby="message-list-title" :aria-busy="loading">
+          <header class="section-head">
+            <h2 id="message-list-title">大家的留言 <span v-if="total != null" class="count">{{ total }}</span></h2>
+            <n-button text :loading="loading" :disabled="posting" @click="loadMessages()">
+              <template #icon><n-icon><RefreshOutline /></n-icon></template>刷新
+            </n-button>
+          </header>
+          <n-alert v-if="errorMessage" type="error" closable :title="errorMessage" @close="errorMessage = ''" />
+          <n-spin :show="loading">
+            <div v-if="!messages.length && !errorMessage" class="empty-thread">
+              <template v-if="!loading">
+                <svg viewBox="0 0 132 90" fill="none" aria-hidden="true" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+                  <g transform="rotate(-9 71 44)" stroke="var(--station-teal)">
+                    <rect x="32" y="14" width="83" height="57" rx="4" fill="var(--station-teal-soft)" />
+                    <rect x="20" y="22" width="83" height="57" rx="4" fill="var(--desk-surface)"/>
+                    <path d="M33 43h28m-28 9h19m-19 9h24m10-28v36" stroke-width="1.6"/>
+                    <path d="M77 32h16v19H77z" fill="var(--desk-tint)" stroke="var(--desk-accent)"/>
+                    <path d="M85 36q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5Z" fill="var(--desk-accent)" stroke="var(--desk-accent)"/>
+                  </g>
+                  <path d="M11 14h12m-6-6v12m96 39h9m-5-4v9" stroke="var(--desk-accent)"/>
+                </svg>
+                <h3>第一张明信片，等你落笔</h3>
+                <p>发布的留言会出现在这里。</p>
+              </template>
+            </div>
+            <div class="message-list">
+              <EntryCard v-for="entry in messages" :key="entry.id" :entry="entry"
+                :highlighted="highlightedId === entry.id" :busy="busy.has(entry.id)" :expanded="expandedId === entry.id"
+                @toggle="toggleReplies(entry)" @like="toggleLike" @delete="removeEntry">
+                <section v-if="expandedId === entry.id" class="replies" aria-label="留言回复">
+                  <n-spin :show="loadingReplies">
+                    <div class="reply-list">
+                      <EntryCard v-for="reply in replies?.items" :key="reply.id" :entry="reply" reply
+                        :highlighted="highlightedId === reply.id" :busy="busy.has(reply.id)" @like="toggleLike" @delete="removeEntry" />
+                      <n-button v-if="!replies && !loadingReplies" text type="primary" @click="loadReplies(entry.id)">重新加载回复</n-button>
+                      <n-button v-else-if="replies?.page < replies?.totalPages" text type="primary"
+                        :disabled="loadingReplies || postingReplies.has(entry.id)" @click="loadReplies(entry.id, replies.page + 1)">加载更多回复</n-button>
+                    </div>
+                  </n-spin>
+                  <div v-if="auth.isLoggedIn" class="reply-composer">
+                    <n-input v-model:value="replyDrafts[entry.id]" type="textarea" maxlength="500" show-count
+                      :input-props="{ 'aria-label': '公开回复' }" :disabled="postingReplies.has(entry.id)"
+                      :autosize="{ minRows: 2, maxRows: 5 }" placeholder="写下公开回复…"
+                      @keydown="shortcut($event, () => submitReply(entry))" />
+                    <n-button type="primary" :loading="postingReplies.has(entry.id)" :disabled="loadingReplies || !replyDrafts[entry.id]?.trim()"
+                      @click="submitReply(entry)">发布回复</n-button>
+                  </div>
+                  <n-button v-else text type="primary" @click="requestLogin">登录后回复</n-button>
+                </section>
+              </EntryCard>
+            </div>
+          </n-spin>
+          <nav v-if="totalPages > 1" class="pages" aria-label="留言翻页">
+            <n-button :disabled="loading || page <= 1" @click="loadMessages(page - 1)">上一页</n-button>
+            <span aria-live="polite">{{ page }} / {{ totalPages }}</span>
+            <n-button :disabled="loading || page >= totalPages" @click="loadMessages(page + 1)">下一页</n-button>
+          </nav>
+        </section>
+      </div>
     </div>
-  </main>
+  </div>
 </template>
 
 <script setup>
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { NAlert, NButton, NInput, NPagination, NSpin, useMessage } from 'naive-ui'
-import { createGuestbookMessage, createGuestbookReply, deleteGuestbookEntry, getGuestbookContext, getGuestbookMessages, getGuestbookReplies, likeGuestbookEntry, unlikeGuestbookEntry } from '@/api'
+import { nextTick, ref } from 'vue'
+import { NAlert, NButton, NIcon, NInput, NSpin } from 'naive-ui'
+import { CreateOutline, PaperPlaneOutline, RefreshOutline } from '@vicons/ionicons5'
 import { useAuthStore } from '@/stores/auth'
 import EntryCard from './EntryCard.vue'
+import StationMail from './StationMail.vue'
+import { useGuestbook } from './useGuestbook'
 
 const auth = useAuthStore()
-const route = useRoute()
-const message = useMessage()
-const messages = ref([])
-const page = ref(1)
-const totalPages = ref(1)
-const loading = ref(false)
-const posting = ref(false)
-const messageDraft = ref('')
-const errorMessage = ref('')
-const expandedId = ref(null)
-const highlightedId = ref(null)
-const replies = reactive({})
-const replyDrafts = reactive({})
-const replyLoading = reactive({})
-const replyPosting = reactive({})
+const {
+  messages, page, totalPages, total, loading, posting, sent, messageDraft, errorMessage,
+  expandedId, highlightedId, replies, replyDrafts, loadingReplies, postingReplies, busy,
+  loadMessages, requestLogin, submitMessage, toggleReplies, loadReplies, submitReply, toggleLike, removeEntry,
+} = useGuestbook()
 
-onMounted(async () => {
-  await loadMessages(1)
-  await focusRequestedEntry()
-})
-
-watch(() => route.query.entry, () => focusRequestedEntry())
-
-async function loadMessages(nextPage = 1) {
-  loading.value = true
-  errorMessage.value = ''
-  try {
-    const data = (await getGuestbookMessages(nextPage)).data || {}
-    messages.value = data.items || []
-    page.value = Number(data.page || nextPage)
-    totalPages.value = Number(data.totalPages || 1)
-  } catch (error) { errorMessage.value = error.message || '留言加载失败' }
-  finally { loading.value = false }
+const editor = ref(null)
+const topics = [
+  { label: '打个招呼', text: '你好，闪闪小站！' },
+  { label: '分享发现', text: '最近发现了' },
+  { label: '提个建议', text: '希望小站可以' },
+]
+async function startWith(topic) {
+  const draft = messageDraft.value.trimEnd()
+  const previous = topics.some(item => item.text === draft)
+  const next = draft && !previous ? draft + '\n' + topic.text : topic.text
+  if (next.length <= 1000) messageDraft.value = next
+  await nextTick()
+  editor.value?.focus()
 }
-
-async function submitMessage() {
-  if (!auth.isLoggedIn) return requestLogin()
-  if (!messageDraft.value.trim()) return message.warning('请先写下留言内容')
-  posting.value = true
-  try {
-    const created = (await createGuestbookMessage(messageDraft.value)).data
-    messageDraft.value = ''
-    if (page.value === 1) messages.value.unshift(created)
-    else await loadMessages(1)
-    message.success('留言已发布')
-    await auth.refreshUnreadNotifications().catch(() => {})
-  } catch (error) { message.error(error.message || '发布失败') }
-  finally { posting.value = false }
+function shortcut(event, submit) {
+  if (!event.isComposing && !event.repeat && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    event.preventDefault()
+    submit()
+  }
 }
-
-async function toggleReplies(entry) {
-  const id = Number(entry.id)
-  if (expandedId.value === id) { expandedId.value = null; return }
-  expandedId.value = id
-  if (!replies[id]) await loadReplies(id, 1)
-}
-
-async function loadReplies(messageId, nextPage = 1) {
-  replyLoading[messageId] = true
-  try {
-    const data = (await getGuestbookReplies(messageId, nextPage)).data || {}
-    const existing = replies[messageId]?.items || []
-    replies[messageId] = { ...data, items: nextPage === 1 ? (data.items || []) : [...existing, ...(data.items || [])] }
-  } catch (error) { message.error(error.message || '回复加载失败') }
-  finally { replyLoading[messageId] = false }
-}
-
-async function submitReply(parent) {
-  if (!auth.isLoggedIn) return requestLogin()
-  const content = replyDrafts[parent.id] || ''
-  if (!content.trim()) return message.warning('请先写下回复内容')
-  replyPosting[parent.id] = true
-  try {
-    const created = (await createGuestbookReply(parent.id, content)).data
-    replyDrafts[parent.id] = ''
-    const state = replies[parent.id] || { items: [], page: 1, totalPages: 1 }
-    replies[parent.id] = { ...state, items: [...state.items, created] }
-    parent.replyCount = Number(parent.replyCount || 0) + 1
-    expandedId.value = Number(parent.id)
-    message.success('回复已发布')
-    await auth.refreshUnreadNotifications().catch(() => {})
-  } catch (error) { message.error(error.message || '回复发布失败') }
-  finally { replyPosting[parent.id] = false }
-}
-
-async function toggleLike(entry) {
-  if (!auth.isLoggedIn) return requestLogin()
-  try {
-    const updated = (entry.likedByMe ? await unlikeGuestbookEntry(entry.id) : await likeGuestbookEntry(entry.id)).data
-    Object.assign(entry, updated)
-    await auth.refreshUnreadNotifications().catch(() => {})
-  } catch (error) { message.error(error.message || '操作失败') }
-}
-
-async function removeEntry(entry) {
-  const text = entry.parentId ? '确定删除这条回复吗？' : '确定删除这条留言及其全部回复吗？此操作不可恢复。'
-  if (!window.confirm(text)) return
-  try {
-    await deleteGuestbookEntry(entry.id)
-    if (entry.parentId) {
-      const state = replies[entry.parentId]
-      if (state) state.items = state.items.filter(item => Number(item.id) !== Number(entry.id))
-      const parent = messages.value.find(item => Number(item.id) === Number(entry.parentId))
-      if (parent) parent.replyCount = Math.max(0, Number(parent.replyCount || 0) - 1)
-    } else {
-      messages.value = messages.value.filter(item => Number(item.id) !== Number(entry.id))
-    }
-    message.success('留言已删除')
-  } catch (error) { message.error(error.message || '删除失败') }
-}
-
-async function focusRequestedEntry() {
-  const entryId = Number(route.query.entry)
-  if (!entryId || !Number.isInteger(entryId)) return
-  try {
-    const context = (await getGuestbookContext(entryId)).data || {}
-    const root = context.rootEntry
-    if (!root) return
-    const rootId = Number(context.rootId || root.id)
-    const existingIndex = messages.value.findIndex(item => Number(item.id) === rootId)
-    if (existingIndex === -1) messages.value = [root, ...messages.value.filter(item => Number(item.id) !== rootId)]
-    if (Number(context.entry?.parentId || 0)) {
-      expandedId.value = rootId
-      await loadReplies(rootId, 1)
-    }
-    highlightedId.value = rootId
-    await nextTick()
-    document.getElementById(`entry-${rootId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    window.setTimeout(() => { highlightedId.value = null }, 2400)
-  } catch (error) { errorMessage.value = error.message || '目标留言已不可用' }
-}
-
-function requestLogin() { auth.requestLogin(route.fullPath) }
 </script>
 
 <style scoped lang="scss">
-@use '@/assets/styles/variables' as *;
-.guestbook-shell { max-width:940px; display:grid; gap:26px; }.eyebrow { margin:0 0 8px; color:var(--desk-accent); font:700 12px/1.2 $font-en; letter-spacing:.13em; }.composer,.thread-section { padding:24px; }.section-heading,.list-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }.section-heading h2,.list-heading h2 { margin:0; font:500 26px/1.2 Georgia, 'Noto Serif SC', serif; }.account-name { color:#8e2d24; font-weight:700; }.composer :deep(.n-input) { margin-top:18px; }.composer-actions { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:12px; }.composer-actions small { color:#80776b; }.login-callout { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:14px; }.login-callout p { margin:0; color:#70685e; }.thread-section { display:grid; gap:18px; }.message-list { display:grid; gap:12px; }.message-card { border:1px solid #d6cdbd; background:var(--desk-surface); transition:box-shadow .25s, border-color .25s; }.message-card.highlighted { border-color:var(--desk-accent); box-shadow:0 0 0 4px rgba(184,49,38,.14); }.empty-thread { padding:50px 0; text-align:center; color:#81776a; margin:0; }.thread-section :deep(.n-pagination) { justify-content:center; }
-@media (max-width:768px) { .guestbook-shell{gap:18px}.composer,.thread-section{padding:16px}.section-heading h2,.list-heading h2{font-size:23px}.composer-actions,.login-callout{align-items:stretch; flex-direction:column}.composer-actions :deep(.n-button),.login-callout :deep(.n-button){width:100%; min-height:44px;} }
+.book-wrap { max-width: 1060px; color: var(--desk-text); }
+.book-intro, .section-head, .send-row, .pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.book-intro { padding-bottom: 15px; margin-bottom: 30px; border-bottom: 1px solid var(--desk-border); }
+.book-intro h1 { font: 500 clamp(28px, 3.4vw, 44px)/1.35 var(--station-serif); margin: 0 0 9px; }
+.book-intro p, .composer p, .empty-thread p { margin: 0; line-height: 1.8; color: var(--desk-muted); }
+.book-intro .station-mail { width: min(36%, 360px); flex: none; }
+.book-layout { display: grid; grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); align-items: start; gap: clamp(20px, 4vw, 50px); }
+.section-head { min-height: 40px; }
+.section-head h2 { display: flex; align-items: center; gap: 12px; font: 500 23px/1.3 var(--station-serif); margin: 0; flex: none; }
+.signature { color: var(--station-teal); font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer {
+  position: relative;
+  padding: 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  border-radius: var(--desk-radius);
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-border);
+  box-shadow: var(--desk-shadow);
+}
+@media (min-width: 801px) and (min-height: 700px) { .composer { position: sticky; top: 92px; } }
+.paper-edge { position: absolute; inset: 0 14px auto; height: 4px; background: repeating-linear-gradient(120deg, var(--station-teal) 0 12px, transparent 12px 18px, var(--desk-accent) 18px 30px, transparent 30px 36px); opacity: .7; }
+.composer small, .send-row span { color: var(--desk-muted); font-size: 13px; }
+.composer small { line-height: 1.7; }
+.topics { display: flex; flex-wrap: wrap; gap: 6px; }
+.topics button { font-size: 13px; color: var(--station-teal); background: var(--station-teal-soft); min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; cursor: pointer; }
+.topics button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.send-row :deep(.n-button) { min-height: 42px; }
+.thread-section, .message-list, .reply-list, .replies, .reply-composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.count { padding: 4px 9px; border-radius: 10px; background: var(--desk-soft); color: var(--desk-muted); font: 500 14px/1.2 system-ui, sans-serif; }
+.empty-thread { display: grid; justify-items: center; align-content: center; text-align: center; padding: 36px 12px; min-height: 215px; border-radius: 16px; border: 1px dashed var(--desk-border); }
+.empty-thread svg { width: 102px; }
+.empty-thread h3 { font: 500 20px/1.5 var(--station-serif); margin: 14px 0 6px; }
+.empty-thread p { font-size: 14px; }
+.replies { margin-top: 8px; padding: 14px 0 4px; border-top: 1px solid var(--desk-border); }
+.reply-list, .reply-composer { gap: 10px; }
+.reply-composer :deep(.n-button) { justify-self: end; min-height: 40px; }
+.pages { justify-content: center; font-size: 14px; }
+@media (max-width: 800px) {
+  .book-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .book-intro { margin-bottom: 20px; }
+  .book-intro .station-mail { width: 38%; }
+  .composer { padding: 16px; gap: 12px; }
+  .section-head h2 { font-size: 21px; }
+  .book-intro p, .composer p { font-size: 14px; }
+}
+@media (max-width: 520px) {
+  .book-intro { padding-bottom: 0; border: 0; }
+  .book-intro h1 { margin-bottom: 4px; }
+  .book-intro .station-mail { width: 41%; }
+  .book-intro p { line-height: 1.6; }
+  .send-row span { display: none; }
+  .send-row :deep(.n-button) { width: 100%; }
+  .topics button { flex: 1 1 auto; padding-inline: 7px; min-height: 38px; }
+  .empty-thread { padding: 20px 8px; min-height: 190px; }
+}
 </style>

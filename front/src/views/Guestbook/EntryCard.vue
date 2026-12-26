@@ -1,24 +1,108 @@
 <template>
-  <div class="entry-card" :class="{ reply: !isRoot }">
-    <header class="entry-head"><div class="identity"><span class="avatar">{{ entry.username?.slice(0, 1).toUpperCase() }}</span><div><strong>{{ entry.username }}</strong><small>{{ formatDate(entry.createdAt) }}</small></div></div><n-button v-if="entry.canDelete" text type="error" size="small" @click="$emit('delete', entry)">删除</n-button></header>
+  <article :id="'entry-' + entry.id" class="entry-card" :class="{ reply, highlighted }">
+    <header>
+      <span class="avatar" aria-hidden="true">{{ initial }}</span>
+      <div class="identity">
+        <strong>{{ entry.username }}</strong>
+        <time>{{ formattedDate }}</time>
+      </div>
+      <n-button v-if="entry.canDelete" class="remove" text size="small" :disabled="busy" @click="$emit('delete', entry)">删除</n-button>
+    </header>
     <p class="entry-content">{{ entry.content }}</p>
-    <footer class="entry-actions"><n-button text size="small" :disabled="entry.authorId === auth.user?.id" @click="toggleLike"><template #icon><n-icon><HeartOutline :class="{ liked: entry.likedByMe }" /></n-icon></template>{{ entry.likeCount || 0 }}</n-button><n-button v-if="isRoot" text size="small" @click="$emit('toggle-replies')"><template #icon><n-icon><ChatbubbleEllipsesOutline /></n-icon></template>{{ expanded ? '收起回复' : `${entry.replyCount || 0} 条回复` }}</n-button></footer>
-    <section v-if="isRoot && expanded" class="replies"><n-spin :show="loadingReplies"><EntryCard v-for="reply in replies" :key="reply.id" :entry="reply" @toggle-like="$emit('toggle-like', $event)" @delete="$emit('delete', $event)" @request-login="$emit('request-login')" /><n-button v-if="replyPage < replyTotalPages" block text type="primary" @click="$emit('load-more-replies')">加载更多回复</n-button></n-spin><div class="reply-composer"><n-input :value="replyDraft" type="textarea" maxlength="500" show-count :autosize="{ minRows: 2, maxRows: 5 }" placeholder="写下回复…" @update:value="$emit('update:reply-draft', $event)" /><div><n-button size="small" type="primary" :loading="postingReply" @click="submit">回复</n-button></div></div></section>
-  </div>
+    <footer>
+      <button class="heart" type="button" :class="{ liked: entry.likedByMe }" :disabled="self || busy"
+        :aria-pressed="Boolean(entry.likedByMe)" :aria-label="likeLabel" :title="likeLabel" @click="$emit('like', entry)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M12 21C10 19 2 14 2 8.6 2 3 9 1 12 6c3-5 10-3 10 2.6C22 14 14 19 12 21Z"/>
+        </svg>
+        {{ entry.likeCount || 0 }}
+      </button>
+      <button v-if="!reply" class="comments" type="button" :aria-expanded="expanded" @click="$emit('toggle')">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M12 3C6 3 2 6 2 11q0 3 3 6l-1 4 6-2h2c6 0 10-3 10-8s-4-8-10-8Z" />
+          <path d="M7 11h.2m4.7 0h.2m4.7 0h.2" stroke-width="2.7" stroke-linecap="round" />
+        </svg>
+        {{ expanded ? '收起回复' : entry.replyCount ? entry.replyCount + ' 条回复' : '回复' }}
+      </button>
+    </footer>
+    <slot />
+  </article>
 </template>
 
 <script setup>
-import { NButton, NIcon, NInput, NSpin } from 'naive-ui'
-import { ChatbubbleEllipsesOutline, HeartOutline } from '@vicons/ionicons5'
+import { computed } from 'vue'
+import { NButton } from 'naive-ui'
 import { useAuthStore } from '@/stores/auth'
-const props = defineProps({ entry:{type:Object,required:true}, isRoot:Boolean, expanded:Boolean, replyDraft:String, replies:{type:Array,default:()=>[]}, replyPage:{type:Number,default:1}, replyTotalPages:{type:Number,default:1}, loadingReplies:Boolean, postingReply:Boolean })
-const emit = defineEmits(['toggle-like','delete','request-login','toggle-replies','update:reply-draft','submit-reply','load-more-replies'])
+
+const props = defineProps({
+  entry: { type: Object, required: true },
+  reply: Boolean, expanded: Boolean, busy: Boolean, highlighted: Boolean,
+})
+defineEmits(['toggle', 'like', 'delete'])
 const auth = useAuthStore()
-function submit(){ if(!auth.isLoggedIn) emit('request-login'); else emit('submit-reply') }
-function toggleLike(){ if(!auth.isLoggedIn) emit('request-login'); else if(props.entry.authorId !== auth.user?.id) emit('toggle-like', props.entry) }
-function formatDate(value){ const date=new Date(value); return Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('zh-CN',{dateStyle:'medium',timeStyle:'short'}).format(date) }
+const initial = computed(() => Array.from(props.entry.username || '客')[0].toUpperCase())
+const self = computed(() => props.entry.authorId === auth.user?.id)
+const likeLabel = computed(() => {
+  const action = self.value ? '收到的赞' : props.entry.likedByMe ? '取消点赞' : '点赞'
+  return action + '，' + (props.entry.likeCount || 0)
+})
+const formattedDate = computed(() => {
+  const date = new Date(props.entry.createdAt)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+})
 </script>
 
-<style scoped lang="scss">
-.entry-card { padding:18px; }.entry-card.reply { margin-top:10px; padding:14px; border-left:2px solid #c8bcaa; background:#f5f1e8; }.entry-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }.identity { display:flex; align-items:center; gap:10px; min-width:0; }.avatar { width:34px; height:34px; display:grid; place-items:center; flex:0 0 auto; border-radius:50%; background:#b83126; color:#fffaf1; font-family:Georgia,serif; font-weight:700; }.identity div { display:grid; min-width:0; }.identity strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.identity small { color:#8a8175; font-size:11px; }.entry-content { margin:14px 0 12px; color:#302e29; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }.entry-actions { display:flex; align-items:center; gap:12px; }.liked { color:#b83126; fill:currentColor; }.replies { display:grid; gap:10px; margin:16px -4px -4px 26px; padding:14px 0 0 14px; border-left:1px solid #ddd3c5; }.reply-composer { display:grid; gap:8px; margin-top:4px; }.reply-composer>div { display:flex; justify-content:flex-end; } @media(max-width:560px){.entry-card{padding:14px}.replies{margin-left:12px;padding-left:10px}.entry-actions :deep(.n-button){min-height:38px}.reply-composer :deep(.n-button){min-height:40px;min-width:72px} }
+<style scoped>
+.entry-card {
+  padding: clamp(16px, 2.2vw, 26px) clamp(16px, 2.2vw, 26px) 12px;
+  border: 1px solid var(--desk-border);
+  background: var(--desk-surface);
+  border-radius: var(--desk-radius);
+  transition: box-shadow .4s, border-color .4s;
+  scroll-margin: 90px;
+  min-width: 0;
+}
+.reply { padding: 12px 14px 4px; background: var(--desk-bg); border-radius: 12px; border-color: transparent; }
+.highlighted { border-color: var(--desk-accent); box-shadow: 0 0 0 4px var(--desk-tint); }
+header, footer, footer button { display: flex; align-items: center; }
+header { gap: 10px; }
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--station-teal-soft);
+  color: var(--station-teal);
+  font: 600 19px var(--station-serif);
+}
+.reply .avatar { background: var(--desk-tint); color: var(--desk-accent); width: 32px; height: 32px; }
+.identity { display: grid; min-width: 0; gap: 2px; }
+.identity strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 15px; }
+time { font-size: 12px; color: var(--desk-muted); }
+.remove { margin-left: auto; padding: 0 4px; min-height: 38px; color: var(--desk-muted); }
+.remove:hover { color: var(--desk-accent); }
+.entry-content { margin: 14px 0 6px; font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.reply .entry-content { font-size: 15px; margin: 10px 0 2px; }
+footer { gap: 12px; margin-left: -6px; }
+footer button { position: relative; border: 0; gap: 7px; min-height: 40px; min-width: 44px; padding: 4px 7px; color: var(--desk-muted); font-size: 14px; background: transparent; }
+footer button:enabled { cursor: pointer; }
+footer button:enabled:hover, footer button.liked { color: var(--desk-accent); }
+footer svg { flex: none; width: 18px; height: 18px; }
+.liked svg { fill: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .liked svg { animation: appreciate .42s var(--desk-ease); }
+  .liked::after {
+    content: ''; position: absolute; left: 6px; width: 20px; height: 20px;
+    border-radius: 50%; border: 2px solid; opacity: 0; animation: ripple .38s ease-out;
+  }
+  @keyframes appreciate { 35% { transform: translateY(-2px) scale(1.4) rotate(-12deg); } }
+  @keyframes ripple { from { transform: scale(.8); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+}
+@media (max-width: 360px) {
+  .reply { padding-inline: 9px; }
+  time { font-size: 11px; }
+  header { gap: 7px; }
+}
 </style>

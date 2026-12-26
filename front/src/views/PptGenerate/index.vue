@@ -4,231 +4,77 @@
       <div class="tool-page__header ppt-page-header">
         <div>
           <h1>PPT 生成</h1>
-          <p>输入一句需求或上传一份资料，AI 会自动理解内容并生成 PPTX 或 HTML 演示文稿。</p>
-          <p class="quota-line">余额：{{ auth.isLoggedIn ? `${auth.credits} credits` : '未登录' }} · 本次预计 {{ pptEstimatedCredits }} credits</p>
+          <p>从一个想法或一份资料开始，制作可编辑的 PPTX 或网页演示。</p>
+          <p class="quota-line">{{ auth.isRoot ? '管理员免费' : auth.isLoggedIn ? '余额 ' + auth.credits + ' 积分' : '请登录后提交' }}</p>
         </div>
-        <n-tag type="info">公开入口</n-tag>
+        <router-link v-if="auth.isLoggedIn" to="/tasks" class="station-action">我的任务</router-link>
       </div>
       <section class="workspace">
         <div class="workspace-main">
           <section v-if="step === 'form'" class="panel">
-            <div class="panel-header">
-              <ol class="flow-steps" aria-label="PPT 生成流程">
-                <li><strong>1</strong><span>输入需求或资料</span></li>
-                <li><strong>2</strong><span>自动提取重点</span></li>
-                <li><strong>3</strong><span>生成 PPTX / HTML</span></li>
-              </ol>
+            <div class="prompt-header">
+              <label for="presentation-topic">这次想讲什么？</label>
+              <button type="button" v-if="!prompt && !sourceFile" class="example" @click="prompt = samplePrompt">填入示例</button>
             </div>
-
-            <div class="field-block output-format-block">
-              <div class="field-label">输出格式</div>
-              <div class="output-format-picker" role="radiogroup" aria-label="输出格式">
-                <button type="button" role="radio" :class="['output-format-card', { active: outputFormat === 'pptx' }]" :aria-checked="outputFormat === 'pptx'" @click="outputFormat = 'pptx'">
-                  <strong>PPTX</strong>
-                  <span>可在 PowerPoint 中继续编辑</span>
-                </button>
-                <button type="button" role="radio" :class="['output-format-card', { active: outputFormat === 'html' }]" :aria-checked="outputFormat === 'html'" @click="outputFormat = 'html'">
-                  <strong>HTML</strong>
-                  <span>单文件网页演示，可直接分享</span>
-                </button>
+            <PromptField id="presentation-topic" v-model="prompt" aria-label="PPT 生成提示词" :limit="8000"
+              placeholder="写下主题、听众和要点，也可以直接上传资料。比如，向高中生介绍潮汐的成因。" />
+            <div class="attachments">
+              <div class="attachment">
+                <label class="file-box">
+                  <input type="file" accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain,.md,text/markdown,.csv,text/csv,.html,text/html,.htm,text/html" aria-label="上传资料文件" @change="handleSourceSelect" />
+                  <n-icon size="19"><DocumentTextOutline /></n-icon>
+                  <span>{{ sourceFile ? sourceFile.name : '上传资料' }}</span>
+                </label>
+                <button type="button" v-if="sourceFile" aria-label="移除资料" @click="sourceFile = null">×</button>
               </div>
-              <div class="presentation-setup">
-                <div>
-                  <div class="field-label">演示页数</div>
-                  <div class="page-count-picker" role="radiogroup" aria-label="演示页数">
-                    <button type="button" role="radio" :class="['page-count-card', { active: requestedPageCount === 0 }]" :aria-checked="requestedPageCount === 0" @click="requestedPageCount = 0">
-                      <span class="page-count-card__copy"><strong>智能推荐</strong><small>Codex 根据主题与资料组织合适篇幅</small></span>
-                    </button>
-                    <label :class="['page-count-card', { active: requestedPageCount > 0 }]">
-                      <span class="page-count-card__copy"><strong>指定页数</strong><small>含封面与结束页，3–30 页</small></span>
-                      <n-input-number v-model:value="requestedPageCount" :min="3" :max="30" :show-button="false" placeholder="页数" aria-label="指定 PPT 页数" @update:value="requestedPageCount = $event || 3" />
-                    </label>
-                  </div>
-                </div>
-                <p class="field-hint">选择“智能推荐”时不会强行补页；指定后会严格按该页数生成。</p>
+              <div v-if="outputFormat === 'pptx'" class="attachment">
+                <label class="file-box">
+                  <input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="上传自定义 PPT 模板" @change="handleTemplateSelect" />
+                  <n-icon size="19"><EaselOutline /></n-icon>
+                  <span>{{ templateFile ? templateFile.name : '上传 PPTX 参考' }}</span>
+                </label>
+                <button type="button" v-if="templateFile" aria-label="移除视觉参考" @click="templateFile = null">×</button>
               </div>
             </div>
+            <p class="field-hint">资料支持 PDF、Word、PPT、Excel、TXT、Markdown、CSV 和网页，单个文件上限 30 MB。<template v-if="outputFormat === 'pptx'">PPTX 参考仅用于提供视觉风格。</template></p>
 
-            <div class="field-block template-field-block">
-              <section class="template-selector">
-                <div class="template-selector__header">
-                  <span class="template-selector__title">
-                    <small>{{ outputFormat === 'html' ? 'HTML 交互主题' : 'PPTX 通用模板' }}</small>
-                    <strong>{{ selectedTemplate?.name || '选择模板' }}</strong>
-                  </span>
-                  <span class="template-selector__selection">
-                    <span class="swatches" aria-label="当前模板配色">
-                      <i v-for="color in (selectedTemplate?.palette || []).slice(0, 5)" :key="color" :style="{ backgroundColor: `#${color}` }"></i>
-                    </span>
-                    <small>{{ formatTemplates.length }} 套可选 · 始终展开</small>
-                  </span>
+            <div class="output-setup">
+              <div>
+                <div class="field-label">输出格式</div>
+                <div class="output-format-picker" role="group" aria-label="输出格式">
+                  <button type="button" :class="['output-format-card', { active: outputFormat === 'pptx' }]" :aria-pressed="outputFormat === 'pptx'" @click="outputFormat = 'pptx'">
+                    <strong>PPTX</strong>
+                    <span>在 PowerPoint 中编辑</span>
+                  </button>
+                  <button type="button" :class="['output-format-card', { active: outputFormat === 'html' }]" :aria-pressed="outputFormat === 'html'" @click="outputFormat = 'html'">
+                    <strong>HTML</strong>
+                    <span>带动效的网页演示</span>
+                  </button>
                 </div>
-                <div class="template-selector__body">
-                  <div class="template-selector__intro">
-                    <p>选择模板后会保留全部样式与 5 页预览，方便继续比较和调整。</p>
-                    <span>当前：{{ selectedTemplate?.categoryLabel || '通用风格' }}</span>
-                  </div>
-                  <div class="template-picker">
-                <div class="template-groups">
-                  <section v-for="group in templateGroups" :key="group.key" class="template-group">
-                    <div class="template-group__header">
-                      <span>
-                        <strong>{{ group.label }}</strong>
-                        <small>从 {{ group.items.length }} 套样式中选择</small>
-                      </span>
-                      <span class="template-group__meta">点击缩略图预览</span>
-                    </div>
-                    <div class="template-grid">
-                      <button
-                        v-for="template in group.items"
-                        :key="template.key"
-                        type="button"
-                        :class="['template-card', { active: templateKey === template.key }]"
-                        :aria-pressed="templateKey === template.key"
-                        @click="selectTemplate(template)"
-                      >
-                        <div class="template-card__cover" :style="templatePreviewStyle(buildTemplatePreviewSlides(template)[0], template)">
-                          <img
-                            v-if="templatePreviewImageUrl(0, template)"
-                            :src="templatePreviewImageUrl(0, template)"
-                            :alt="`${template.name}封面预览`"
-                            loading="lazy"
-                            @error="markTemplatePreviewImageError(0, template.key)"
-                          />
-                          <div v-else class="template-card__fallback" :class="templatePreviewClass(template)">
-                            <span>{{ templatePreviewModeLabel(template) }}</span>
-                            <strong>{{ template.name }}</strong>
-                          </div>
-                          <span v-if="templateKey === template.key" class="template-card__selected">已选择</span>
-                        </div>
-                        <span class="template-card__body">
-                          <strong>{{ template.name }}</strong>
-                          <small>{{ template.description }}</small>
-                          <span class="swatches" aria-label="模板配色">
-                            <i v-for="color in template.palette.slice(0, 5)" :key="color" :style="{ backgroundColor: `#${color}` }"></i>
-                          </span>
-                        </span>
-                      </button>
-                    </div>
-                  </section>
-                </div>
-
-                <section class="template-showcase" aria-label="模板样式预览">
-                  <div class="template-showcase__heading">
-                    <div>
-                      <span class="template-showcase__eyebrow">{{ templatePreviewImageUrl(templatePreviewIndex) ? 'REAL RENDER · 5 PAGES' : 'DESIGN LANGUAGE · 5 FRAMES' }}</span>
-                      <h3>{{ selectedTemplate?.name || '学术蓝' }}</h3>
-                      <p>{{ selectedTemplate?.description || '选择模板后查看页面节奏和配色示意。' }}</p>
-                      <div class="template-showcase__facts">
-                        <span>{{ selectedTemplate?.complexity === 'rich' ? '复杂布局 · 图文/数据槽位' : '通用布局' }}</span>
-                        <span v-if="selectedTemplate?.recommendedFor?.length">适合：{{ selectedTemplate.recommendedFor.join(' · ') }}</span>
-                        <a v-if="selectedTemplate?.source" :href="selectedTemplate.sourceUrl" target="_blank" rel="noreferrer">{{ selectedTemplate.source }} · {{ selectedTemplate.license || '开源' }}</a>
-                      </div>
-                    </div>
-                    <n-tag size="small" type="success">当前选择</n-tag>
-                  </div>
-                  <div v-if="templatePreviewSlides.length" class="template-showcase__stage">
-                    <div class="template-showcase__main" :style="templatePreviewStyle(templatePreviewSlides[templatePreviewIndex])">
-                      <img
-                        v-if="templatePreviewImageUrl(templatePreviewIndex)"
-                        :src="templatePreviewImageUrl(templatePreviewIndex)"
-                        :alt="`${selectedTemplate?.name || '通用模板'}第 ${templatePreviewIndex + 1} 页真实预览`"
-                        class="template-preview-image"
-                        loading="eager"
-                        @error="markTemplatePreviewImageError(templatePreviewIndex, selectedTemplate?.key)"
-                      />
-                      <div v-else class="template-preview-slide" :class="[`template-preview-slide--${templatePreviewSlides[templatePreviewIndex].kind}`, templatePreviewClass()]">
-                        <span class="template-preview-kicker">{{ templatePreviewSlides[templatePreviewIndex].eyebrow }}</span>
-                        <span v-if="templatePreviewSlides[templatePreviewIndex].index" class="template-preview-chapter">{{ templatePreviewSlides[templatePreviewIndex].index }}</span>
-                        <h4>{{ templatePreviewSlides[templatePreviewIndex].title }}</h4>
-                        <p v-if="templatePreviewSlides[templatePreviewIndex].subtitle" class="template-preview-subtitle">{{ templatePreviewSlides[templatePreviewIndex].subtitle }}</p>
-                        <ul v-if="templatePreviewSlides[templatePreviewIndex].bullets?.length" class="template-preview-bullets">
-                          <li v-for="bullet in templatePreviewSlides[templatePreviewIndex].bullets" :key="bullet">{{ bullet }}</li>
-                        </ul>
-                        <div v-if="templatePreviewSlides[templatePreviewIndex].metric" class="template-preview-metric">
-                          <strong>{{ templatePreviewSlides[templatePreviewIndex].metric.value }}</strong>
-                          <span>{{ templatePreviewSlides[templatePreviewIndex].metric.label }}</span>
-                        </div>
-                        <div class="template-preview-footer">{{ String(templatePreviewIndex + 1).padStart(2, '0') }} / 05</div>
-                      </div>
-                    </div>
-                    <div class="template-showcase__thumbs">
-                      <button
-                        v-for="(slide, index) in templatePreviewSlides"
-                        :key="`${selectedTemplate?.key}-${slide.kind}`"
-                        type="button"
-                        :class="['template-preview-thumb', { active: templatePreviewIndex === index }]"
-                        :aria-label="`预览第 ${index + 1} 页`"
-                        @click="templatePreviewIndex = index"
-                      >
-                        <div class="template-preview-thumb__canvas" :class="templatePreviewClass()" :style="templatePreviewStyle(slide)">
-                          <img
-                            v-if="templatePreviewImageUrl(index)"
-                            :src="templatePreviewImageUrl(index)"
-                            :alt="`${selectedTemplate?.name || '通用模板'}第 ${index + 1} 页缩略图`"
-                            class="template-preview-thumb__image"
-                            loading="lazy"
-                            @error="markTemplatePreviewImageError(index, selectedTemplate?.key)"
-                          />
-                          <template v-else>
-                            <span>{{ slide.index || (index + 1).toString().padStart(2, '0') }}</span>
-                            <strong>{{ slide.title }}</strong>
-                          </template>
-                        </div>
-                        <small>{{ index + 1 }} · {{ slide.label }}</small>
-                      </button>
-                    </div>
-                  </div>
-                  <p class="template-showcase__note">
-                    {{ selectedTemplate?.category === 'pptd'
-                      ? '这是所选 PPTD 设计系统的风格化信息预览；它展示配色、版式节奏和信息密度，不把示意文字承诺为最终内容。Codex 会在隔离工作区生成可编辑 PPTD，再由服务器固定导出器生成 PPTX。'
-                      : selectedTemplate?.category === 'github'
-                      ? '这里展示的是来自 GitHub 成品 PPTX 的真实 5 页样稿；生成时会保留该模板的构图语言并用可编辑内容替换示例文字。'
-                      : outputFormat === 'html'
-                        ? '卡片展示的是 reveal.js 在动效结束后的 5 页真实截图；生成完成后，结果页顶部会提供可点击、可翻页的动态交互演示。'
-                      : '这里展示的是所选源模板真实渲染出的 5 页样稿；Agent 会逐页选择源版式并在原位编辑。' }}
-                  </p>
-                  <p v-if="selectedTemplate?.usageNote" class="template-showcase__license-note">授权提示：{{ selectedTemplate.usageNote }}</p>
-                </section>
               </div>
-                </div>
-              </section>
-            </div>
-
-            <div class="field-block resource-field-block">
-              <div class="field-label">资料与视觉参考 <span class="optional-label">（可选）</span></div>
-              <div class="upload-grid">
-              <label v-if="outputFormat === 'pptx'" class="file-box">
-                <input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" aria-label="上传自定义 PPT 模板" @change="handleTemplateSelect" />
-                <n-icon size="34"><EaselOutline /></n-icon>
-                <strong>{{ templateFile ? templateFile.name : '上传自定义 PPT 模板' }}</strong>
-                <span>可选；作为 Codex 的视觉参考，不会覆盖当前设计系统</span>
+              <label class="pages">
+                <span class="field-label">演示页数</span>
+                <select v-model="requestedPageCount" aria-label="演示页数">
+                  <option :value="0">智能推荐</option>
+                  <option v-for="count in 28" :key="count" :value="count + 2">{{ count + 2 }} 页</option>
+                </select>
+                <small>含封面与结束页</small>
               </label>
-              <label class="file-box">
-                <input type="file" accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.txt,text/plain,.md,text/markdown,.csv,text/csv,.html,text/html,.htm,text/html" aria-label="上传资料文件" @change="handleSourceSelect" />
-                <n-icon size="34"><DocumentTextOutline /></n-icon>
-                <strong>{{ sourceFile ? sourceFile.name : '上传资料文件' }}</strong>
-                <span>可选；支持 PDF、Word、PPT、Excel、TXT、Markdown、CSV、网页，最大 30MB</span>
-              </label>
-              </div>
             </div>
 
-            <div class="field-block">
-              <div class="field-label">补充要求 <span class="optional-label">（可选）</span></div>
-              <n-input
-                v-model:value="prompt"
-                type="textarea"
-                aria-label="PPT 生成提示词"
-                :autosize="{ minRows: 8, maxRows: 14 }"
-                maxlength="8000"
-                show-count
-                placeholder="例如：做成 10 页产品发布会 PPT，面向企业客户，突出核心价值、使用场景、关键数据和下一步行动。不上传资料时，也可以直接用提示词生成。"
-              />
-              <p class="field-hint">提示词和资料至少提供一个；只上传资料时，系统会自动提炼主题、结构、重点数据和适合的视觉素材。</p>
-            </div>
+            <StyleLibrary v-if="selectedTemplate" :selected="selectedTemplate" :templates="formatTemplates"
+               @choose="templateKey = $event" />
+            <p v-if="catalogFailed" class="field-hint" role="alert">
+              风格目录加载失败，当前仅提供默认风格。
+              <button type="button" class="example" @click="loadTemplates">重新加载</button>
+            </p>
+            <p v-else-if="!selectedTemplate" role="status">正在加载风格…</p>
 
-            <section class="generation-options" aria-label="生成偏好">
-              <div class="generation-options__header"><div><span>生成偏好</span><small>生成前确认内容来源、视觉策略与版式语言</small></div><strong>{{ preferenceSummary }}</strong></div>
+            <details class="generation-options">
+              <summary class="generation-options__header">
+                <span>生成偏好</span><small>{{ preferenceSummary }}</small>
+                <n-icon size="19"><ChevronDownOutline /></n-icon>
+              </summary>
               <div class="generation-options__body">
                 <div class="font-family-block">
                   <div class="field-label">生成字体</div>
@@ -281,7 +127,7 @@
                     </div>
                     <p class="field-hint">系统“减少动态效果”设置始终优先；下载文件也支持按 L 切换低功耗静态模式。</p>
                   </div>
-                  <div class="preference-group preference-group--wide">
+                  <div v-if="outputFormat === 'pptx'" class="preference-group preference-group--wide">
                     <div class="field-label">AI 生图（GPT Image 2）</div>
                     <div class="output-format-picker" role="radiogroup" aria-label="AI 生图">
                       <button type="button" role="radio" :class="['output-format-card', { active: imageGenerationMode === 'off' }]" :aria-checked="imageGenerationMode === 'off'" @click="imageGenerationMode = 'off'">
@@ -299,14 +145,18 @@
                       <n-input-number v-model:value="requestedImageGenerationCount" :min="1" :max="imageGenerationCountMax" :show-button="false" aria-label="GPT 生图数量" />
                       <span class="image-count-control__unit">张</span>
                     </div>
-                    <p class="field-hint">先完成演示大纲，再为绑定页面生成图片。与“GPT 生图”共用同一余额和 low / medium / high 单价；当前会预扣 {{ pptImageCredits }} credits（{{ pptImageCount }} 张 {{ imageGenerationQuality }}），任务失败会连同演示基础额度一并退回。</p>
+                    <p class="field-hint">在演示大纲确定后生图，和 GPT 生图共用余额与单价。预扣 {{ pptImageCredits }} 积分（{{ pptImageCount }} 张 {{ imageGenerationQuality }}）。若任务失败，请以账户实际返还记录为准。</p>
                   </div>
                 </div>
               </div>
-            </section>
+            </details>
 
-            <div class="actions">
-              <n-button type="primary" size="large" :loading="isSubmitting" @click="submitTask">
+            <div class="actions compose-actions">
+              <div class="estimate" role="status" v-if="auth.isLoggedIn">
+                <strong>{{ auth.isRoot ? '管理员免费' : '预计 ' + pptEstimatedCredits + ' 积分' }}</strong>
+                <small v-if="pptImageCount && !auth.isRoot">含 {{ pptImageCount }} 张生图，共 {{ pptImageCredits }} 生图积分</small>
+              </div>
+              <n-button type="primary" size="large" :loading="isSubmitting" :disabled="!selectedTemplate" @click="submitTask">
                 <template #icon><n-icon><SparklesOutline /></n-icon></template>
                 生成 {{ outputFormat === 'html' ? 'HTML' : 'PPTX' }}
               </n-button>
@@ -325,25 +175,26 @@
                 <n-icon size="46"><AlertCircleOutline /></n-icon>
               </div>
               <div>
-                <span class="failure-eyebrow">GENERATION FAILED · 生成失败</span>
-                <h2>这份 {{ outputFormatLabel(activeTask) }} 没有生成完成</h2>
+                <span class="failure-eyebrow">{{ activeTask?.status === 'cancelled' ? '已取消' : '生成失败' }}</span>
+                <h2>{{ outputFormatLabel(activeTask) }} 未完成</h2>
                 <p>{{ runningTitle }}</p>
               </div>
             </div>
 
             <div class="failure-reason">
-              <strong>失败原因</strong>
+              <strong>{{ activeTask?.status === 'cancelled' ? '任务已取消' : '失败原因' }}</strong>
               <p>{{ errorMsg || activeTask?.errorMessage || '后台任务未能完成，请重新提交。' }}</p>
             </div>
 
+            <p v-if="activeTask?.refundPending" class="failure-hint">积分返还仍待处理，请稍后核对账户记录。</p>
             <div class="failure-actions">
-              <n-button type="primary" size="large" @click="backToForm">
+              <n-button v-if="ownsActiveTask" type="primary" size="large" @click="editFailed">
                 <template #icon><n-icon><RefreshOutline /></n-icon></template>
                 重新生成
               </n-button>
               <n-button size="large" @click="resetAndBackToForm">重新选择资料</n-button>
             </div>
-            <p class="failure-hint">返回生成界面后可以检查提示词、模板和资料，再次提交任务。</p>
+            <p v-if="ownsActiveTask" class="failure-hint">返回后可以调整提示词、模板和资料，确认后再提交。</p>
           </section>
 
           <section v-else-if="step === 'running'" class="panel progress-panel">
@@ -362,9 +213,11 @@
                 <span>{{ item.label }}</span>
               </div>
             </div>
+            <p v-if="connectionIssue" role="status" class="compact-alert">{{ connectionIssue }}</p>
             <div class="actions">
+              <n-button v-if="connectionIssue" @click="monitor.refresh()">重新连接</n-button>
               <n-button @click="backToForm">返回表单</n-button>
-              <n-button type="error" secondary @click="cancelCurrentPpt">取消本次任务</n-button>
+              <n-button v-if="ownsActiveTask" :loading="cancelling" type="error" secondary @click="cancelCurrentPpt">取消本次任务</n-button>
             </div>
           </section>
 
@@ -375,8 +228,8 @@
                   <n-icon size="34"><EaselOutline /></n-icon>
                 </div>
                 <div>
-                  <h2>{{ outputFormatLabel(activeTask) }} 已生成，可直接预览</h2>
-                  <p>{{ activeTask?.outputFileName || `网页预览与 ${outputFormatLabel(activeTask)} 下载均已准备好。` }}</p>
+                  <h2>{{ outputFormatLabel(activeTask) }} 已生成</h2>
+                  <p>{{ activeTask?.outputFileName }}</p>
                 </div>
               </div>
               <div class="result-toolbar-actions">
@@ -385,17 +238,18 @@
             </div>
 
             <n-alert
-              v-if="activeTask && !activeTask.qaValid"
+              v-if="activeTask?.qaValid === false"
               type="warning"
               title="PPT 已交付，但质量审查发现可改进项"
               class="preview-alert"
             >已保留可下载的成品和真实预览。建议查看缩略图后，按下方“继续修改”修复文字截断、版式或素材问题。</n-alert>
+            <n-alert v-if="errorMsg" type="error" :title="errorMsg" class="preview-alert" />
             <n-alert v-if="previewError" type="warning" :title="previewError" class="preview-alert" />
             <div v-if="htmlPreviewUrl" class="html-preview-stage">
               <iframe :src="htmlPreviewUrl" title="reveal.js HTML 演示预览" class="html-preview-frame" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-presentation"></iframe>
               <div class="html-preview-stage__caption"><strong>动态交互预览（优先）</strong><span>点击画面后按 ← / → 或空格翻页，查看入场、分步呈现与转场；按 L 可切换低功耗静态模式。</span></div>
             </div>
-            <div v-if="previewLoading && !previewSlides.length" class="preview-empty">正在生成网页预览…</div>
+            <div v-if="previewLoading && !previewSlides.length" class="preview-empty">正在读取预览…</div>
             <div v-else-if="previewSlides.length" class="preview-workbench">
               <div class="preview-rail" aria-label="幻灯片缩略图">
                 <button
@@ -406,13 +260,15 @@
                   :aria-label="`查看第 ${index + 1} 页`"
                   @click="previewSelectedIndex = index"
                 >
-                  <img :src="previewImageUrls[slide.imageFile]" class="preview-thumb__canvas" :alt="`第 ${index + 1} 页真实预览`" />
+                  <img v-if="previewImageUrls[slide.imageFile]" :src="previewImageUrls[slide.imageFile]" class="preview-thumb__canvas" :alt="`第 ${index + 1} 页真实预览`" />
+                  <small v-else>{{ previewLoading ? '载入中' : '无预览' }}</small>
                   <span>{{ index + 1 }}</span>
                 </button>
               </div>
               <div class="preview-stage">
                 <div class="preview-stage__canvas-wrap">
-                  <img :src="previewImageUrls[selectedPreviewSlide?.imageFile]" class="preview-canvas" :alt="`第 ${previewSelectedIndex + 1} 页真实渲染预览`" />
+                  <img v-if="previewImageUrls[selectedPreviewSlide?.imageFile]" :src="previewImageUrls[selectedPreviewSlide?.imageFile]" class="preview-canvas" :alt="`第 ${previewSelectedIndex + 1} 页真实渲染预览`" />
+                  <p v-else class="preview-empty">{{ previewLoading ? '正在加载本页…' : '本页预览未载入，请刷新预览。' }}</p>
                 </div>
                 <div class="preview-stage__caption">
                   <div>
@@ -432,7 +288,7 @@
               </div>
               <div class="actions"><n-button type="primary" @click="toggleEditor">{{ editorVisible ? '收起编辑器' : '在画布中编辑' }}</n-button><n-button v-if="editorVisible" @click="editorExpanded = !editorExpanded">{{ editorExpanded ? '退出专注模式' : '专注编辑' }}</n-button><n-button @click="downloadPptdProject">下载完整 PPTD 项目</n-button></div>
               <p v-if="editorVisible" class="pptd-editor-state" aria-live="polite">{{ editorStatus }}</p>
-              <iframe v-if="editorVisible" :src="editorUrl" title="PPTD 项目编辑器" :class="['pptd-editor-frame', { 'pptd-editor-frame--expanded': editorExpanded }]" sandbox="allow-scripts allow-same-origin" referrerpolicy="same-origin"></iframe>
+              <iframe v-if="editorVisible" ref="editorFrame" :src="editorUrl" title="PPTD 项目编辑器" :class="['pptd-editor-frame', { 'pptd-editor-frame--expanded': editorExpanded }]" sandbox="allow-scripts allow-same-origin" referrerpolicy="same-origin"></iframe>
             </section>
 
             <section v-if="previewData?.sources?.length" class="revision-box">
@@ -446,11 +302,12 @@
               <div class="revision-box__heading">
                 <div>
                   <h3>继续修改这份 PPT</h3>
-                  <p>用自然语言描述要修改的页面、内容与视觉方向；Agent 会精确修改工程并重新完成全页质检。</p>
+                  <p>写下要修改的页面、内容和风格。生成新版本后将重新检查每一页。</p>
                 </div>
                 <n-tag size="small" type="info">会生成新版本</n-tag>
               </div>
-              <n-input v-model:value="revisionPrompt" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }" maxlength="4000" placeholder="例如：把第 2 页改成客户痛点，第 5 页增加一个竞品对比，整体语气更像产品发布会。" />
+              <PromptField v-model="revisionPrompt" aria-label="新版本修改要求" :min="3" :max="6" :limit="4000"
+                placeholder="例如：把第 2 页改成客户痛点，第 5 页增加一个竞品对比，整体语气更像产品发布会。" />
               <div class="actions">
                 <n-button type="primary" :loading="revisionSubmitting" @click="submitRevision">
                   <template #icon><n-icon><SparklesOutline /></n-icon></template>
@@ -460,7 +317,7 @@
                   <template #icon><n-icon><DownloadOutline /></n-icon></template>
                   下载 {{ outputFormatLabel(activeTask) }}
                 </n-button>
-                <n-button size="large" @click="backToForm">再生成一份</n-button>
+                <n-button size="large" :disabled="revisionSubmitting" @click="backToForm">再生成一份</n-button>
               </div>
             </section>
           </section>
@@ -476,10 +333,9 @@
           </div>
           <n-alert v-if="recentError" type="warning" :title="recentError" class="compact-alert" />
           <div v-if="recentTasks.length" class="recent-list">
-            <button v-for="item in recentTasks" :key="item.taskId" type="button" class="recent-item" @click="openRecent(item)">
+            <button v-for="item in recentTasks" :key="item.taskId" type="button" class="recent-item" :disabled="isSubmitting || revisionSubmitting" :aria-current="item.taskId === taskId ? 'true' : undefined" @click="openRecent(item)">
               <strong>{{ recentTitle(item) }}</strong>
-              <span>{{ formatTime(item.createdAt) }}</span>
-              <small v-if="auth.isRoot">用户 #{{ item.userId }}</small>
+              <span class="recent-time">{{ formatTime(item.createdAt) }}<template v-if="auth.isRoot"> · 用户 #{{ item.userId }}</template></span>
               <n-tag size="small" :type="tagType(item.status)">{{ statusLabel(item) }}</n-tag>
             </button>
           </div>
@@ -491,10 +347,18 @@
 </template>
 
 <script setup>
+import { useConfirmation } from '@/composables/useConfirmation'
+import { createPptMonitor } from './taskMonitor'
+import { submissionKey } from './submission'
+import { requestChannel } from '@/utils/requestChannel'
+import StyleLibrary from './StyleLibrary.vue'
+import PromptField from './PromptField.vue'
+import { useRoute } from 'vue-router'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
-import { NAlert, NButton, NEmpty, NIcon, NInput, NInputNumber, NProgress, NTag } from 'naive-ui'
+import { NAlert, NButton, NEmpty, NIcon, NInputNumber, NProgress, NTag } from 'naive-ui'
 import {
+  ChevronDownOutline,
   ColorPaletteOutline,
   DocumentTextOutline,
   DownloadOutline,
@@ -521,6 +385,7 @@ import { apiUrl, BASE_URL } from '@/utils/request'
 import { useAuthStore } from '@/stores/auth'
 
 const message = useMessage()
+const confirmAction = useConfirmation()
 const auth = useAuthStore()
 const step = ref('form')
 const prompt = ref('')
@@ -535,7 +400,10 @@ const requestedImageGenerationCount = ref(0)
 const fontFamily = ref('Microsoft YaHei')
 const templateFile = ref(null)
 const sourceFile = ref(null)
-const templates = ref(defaultTemplates())
+const samplePrompt = '给高中生上一节关于潮汐的自然课。先从海边涨潮的生活场景切入，解释月球和太阳的影响，用一张图比较大潮和小潮，最后留两个课堂问题。'
+const catalogFailed = ref(false)
+const templates = ref([])
+const themeByFormat = { pptx: 'pptd-navy-cyan-technology', html: 'html-reveal-white' }
 const isSubmitting = ref(false)
 const isLoadingRecent = ref(false)
 const recentTasks = ref([])
@@ -555,8 +423,6 @@ const editorVisible = ref(false)
 const editorExpanded = ref(false)
 const editorStatus = ref('正在加载项目编辑器…')
 const taskFailed = ref(false)
-const templatePreviewIndex = ref(0)
-const templatePreviewImageErrors = ref(new Set())
 const previewSelectedIndex = ref(0)
 const taskId = ref('')
 const taskAccessToken = ref('')
@@ -564,13 +430,20 @@ const progress = ref(0)
 const progressStage = ref('queued')
 const progressStageLabel = ref('等待后台生成')
 const queuePosition = ref(0)
-let eventSource = null
-let pollTimer = null
-let streamGeneration = 0
+const connectionIssue = ref('')
+const editorFrame = ref(null)
+const ownsActiveTask = computed(() => Boolean(auth.user?.id) && Number(activeTask.value?.userId) === auth.user.id)
+const cancelling = ref(false)
 let previewGeneration = 0
 let previewAbortController = null
-let authWatchReady = false
-let pendingIdempotencyKey = ''
+const route = useRoute()
+const lifetime = new AbortController()
+const recentRequests = requestChannel(lifetime.signal)
+const restoreRequests = requestChannel(lifetime.signal)
+const newTaskKey = submissionKey()
+const revisionKey = submissionKey()
+let draftStarted = false
+let uploadedFor = ''
 const PPT_TASK_TOKENS_KEY = 'ppt-generation-task-tokens-v2'
 const PPT_ACTIVE_TASK_KEY = 'ppt-generation-active-task-v2'
 const pptCreditPerTask = ref(10)
@@ -581,7 +454,7 @@ const imageGenerationCountMax = computed(() => imageGenerationMode.value === 'su
   ? Math.min(2, imageGenerationMaxImages.value)
   : imageGenerationMaxImages.value)
 const pptImageCount = computed(() => {
-  if (!['supplement', 'prefer'].includes(imageGenerationMode.value)) return 0
+  if (outputFormat.value !== 'pptx' || !['supplement', 'prefer'].includes(imageGenerationMode.value)) return 0
   return Math.min(imageGenerationCountMax.value, Math.max(1, Number(requestedImageGenerationCount.value || imageGenerationCountMax.value)))
 })
 const recentRetentionLabel = computed(() => recentScope.value === 'all'
@@ -609,27 +482,12 @@ const preferenceSummary = computed(() => {
   ]
   parts.push(requestedPageCount.value ? `${requestedPageCount.value} 页` : '智能页数')
   if (outputFormat.value === 'html') parts.push(motionModeLabels[motionMode.value] || motionModeLabels.auto)
-  parts.push(imageGenerationMode.value === 'prefer' ? '优先 GPT 生图' : imageGenerationMode.value === 'supplement' ? '补充 GPT 生图' : '不开启 GPT 生图')
+  else parts.push(imageGenerationMode.value === 'prefer' ? '优先 GPT 生图' : imageGenerationMode.value === 'supplement' ? '补充 GPT 生图' : '不开启 GPT 生图')
   return parts.join(' · ')
 })
 // Vite dev server only serves the vendored editor reliably through its explicit static file.
 // A trailing directory route falls back to the app SPA and used to show the site home page.
 const editorUrl = computed(() => taskId.value ? `/pptd-editor/upstream/index.html?taskId=${encodeURIComponent(taskId.value)}` : '')
-const templatePreviewSlides = computed(() => buildTemplatePreviewSlides(selectedTemplate.value))
-const templateGroups = computed(() => {
-  const groups = new Map()
-  formatTemplates.value.forEach(template => {
-    const key = templateCategoryKey(template)
-    if (!groups.has(key)) groups.set(key, {
-      key,
-      label: template.categoryLabel || templateCategoryLabel(key),
-      items: []
-    })
-    groups.get(key).items.push(template)
-  })
-  return [...groups.values()]
-})
-
 const stageItems = [
   { key: 'queued', label: '排队', icon: TimeOutline },
   { key: 'researching', label: '联网研究', icon: DocumentTextOutline },
@@ -641,19 +499,61 @@ const stageItems = [
 
 const runningTitle = computed(() => activeTask.value?.sourceFileName || activeTask.value?.paperFileName || activeTask.value?.templateFileName || 'PPT 生成任务')
 
-onMounted(async () => {
-  await auth.refresh().catch(() => {})
-  await Promise.all([loadTemplates(), loadRecent(), loadQuotaSettings()])
-  authWatchReady = true
-  await restoreActiveTask()
-  window.addEventListener('message', handleEditorMessage)
+const monitor = createPptMonitor({
+  connect: id => new EventSource(apiUrl(`/ppt-generate/stream/${encodeURIComponent(id)}`), {
+    withCredentials: /^https?:\/\//i.test(BASE_URL)
+  }),
+  read: (id, signal) => getPptGenerationStatus(id, taskAccessToken.value, signal),
+  connection: text => { connectionIssue.value = text },
+  progress(event, data) {
+    const queued = event === 'queued' || data.stage === 'queued'
+    progress.value = Number(data.progress ?? progress.value)
+    progressStage.value = queued ? 'queued' : data.stage || progressStage.value
+    progressStageLabel.value = data.stageLabel || data.message || progressStageLabel.value
+    queuePosition.value = queued ? data.queuePosition || 0 : 0
+  },
+  update(data) {
+    setActiveTask(data)
+    if (data.status !== 'completed' && !taskFailed.value) return
+    auth.refresh({ force: true }).catch(() => {})
+    loadRecent()
+    if (data.status === 'completed') {
+      step.value = 'result'
+      loadPreview()
+      message[data.qaValid === false ? 'warning' : 'success'](outputFormatLabel(data) +
+        (data.qaValid === false ? ' 已生成，质量审查有提示' : ' 已生成'))
+    } else errorMsg.value = data.errorMessage || (data.status === 'cancelled' ? '任务已取消' : 'PPT 生成失败')
+  }
 })
 
-watch(outputFormat, () => {
-  if (outputFormat.value === 'html') templateFile.value = null
-  const first = formatTemplates.value[0]
-  if (first && !formatTemplates.value.some(item => item.key === templateKey.value)) templateKey.value = first.key
-  templatePreviewIndex.value = 0
+onMounted(async () => {
+  window.addEventListener('message', handleEditorMessage)
+  await auth.refresh().catch(() => {})
+  if (lifetime.signal.aborted) return
+  await Promise.all([loadTemplates(), loadRecent(), loadQuotaSettings()])
+  if (lifetime.signal.aborted || draftStarted || step.value !== 'form') return
+  const requested = route.query.taskId
+  if (!requested) await restoreActiveTask()
+  else {
+    const task = recentTasks.value.find(item => item.taskId === requested && Number(item.userId) === auth.user?.id)
+    if (task) openRecent(task)
+    else if (!recentError.value) message.warning('该任务已过期或不属于当前账号')
+  }
+})
+
+watch([prompt, sourceFile, templateFile, outputFormat, researchMode, visualMode, motionMode, requestedPageCount, fontFamily,
+  imageGenerationMode, requestedImageGenerationCount, templateKey], () => {
+  if (step.value === 'form') {
+    draftStarted = true
+    restoreRequests.cancel()
+  }
+}, { flush: 'sync' })
+
+watch(outputFormat, (next, previous) => {
+  if (formatTemplates.value.some(item => item.key === templateKey.value)) return
+  themeByFormat[previous] = templateKey.value
+  const preferred = themeByFormat[next]
+  templateKey.value = formatTemplates.value.find(item => item.key === preferred)?.key || formatTemplates.value[0]?.key || preferred
 })
 
 watch([imageGenerationMode, imageGenerationCountMax], ([mode, maximum]) => {
@@ -665,21 +565,15 @@ watch([imageGenerationMode, imageGenerationCountMax], ([mode, maximum]) => {
 })
 
 onBeforeUnmount(() => {
-  closeStream()
-  stopPolling()
+  lifetime.abort()
+  monitor.stop()
   clearPreview()
   window.removeEventListener('message', handleEditorMessage)
 })
 
-watch(() => auth.user?.id || null, (nextId, previousId) => {
-  if (authWatchReady && previousId !== undefined && nextId !== previousId) {
-    backToForm()
-    clearActiveTask()
-  }
-})
-
 function handleTemplateSelect(event) {
   const file = event.target.files?.[0] || null
+  event.target.value = ''
   if (file && (!file.name.toLowerCase().endsWith('.pptx') || file.size > 30 * 1024 * 1024)) {
     errorMsg.value = file.size > 30 * 1024 * 1024 ? 'PPT 模板不能超过 30MB' : '仅支持 .pptx 模板文件'
     event.target.value = ''
@@ -692,6 +586,7 @@ function handleTemplateSelect(event) {
 
 function handleSourceSelect(event) {
   const file = event.target.files?.[0] || null
+  event.target.value = ''
   const lower = file?.name?.toLowerCase() || ''
   if (file && (!isSupportedSource(lower) || file.size > 30 * 1024 * 1024)) {
     errorMsg.value = file.size > 30 * 1024 * 1024 ? '资料文件不能超过 30MB' : '资料支持 PDF、Word、PPT、Excel、TXT、Markdown、CSV 或网页'
@@ -704,6 +599,7 @@ function handleSourceSelect(event) {
 }
 
 async function submitTask() {
+  if (isSubmitting.value || !selectedTemplate.value) return
   errorMsg.value = ''
   taskFailed.value = false
   if (!prompt.value.trim() && !sourceFile.value) {
@@ -715,7 +611,7 @@ async function submitTask() {
     return
   }
   if (!auth.isRoot && auth.credits < pptEstimatedCredits.value) {
-    errorMsg.value = `额度不足，预计需要 ${pptEstimatedCredits.value} credits`
+    errorMsg.value = `余额不足，预计需要 ${pptEstimatedCredits.value} 积分`
     return
   }
   if (templateFile.value && (templateFile.value.size > 30 * 1024 * 1024 || !templateFile.value.name.toLowerCase().endsWith('.pptx'))) {
@@ -726,172 +622,85 @@ async function submitTask() {
     errorMsg.value = '资料文件无效或超过 30MB'
     return
   }
+  restoreRequests.cancel()
+  draftStarted = true
   isSubmitting.value = true
-  if (!pendingIdempotencyKey) {
-    pendingIdempotencyKey = typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `ppt-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const owner = auth.user.id
+  const payload = {
+    prompt: prompt.value.trim(),
+    templateKey: templateKey.value,
+    outputFormat: outputFormat.value,
+    researchMode: researchMode.value,
+    visualMode: visualMode.value,
+    motionMode: motionMode.value,
+    imageGenerationMode: imageGenerationMode.value,
+    pageCount: requestedPageCount.value || 0,
+    imageGenerationCount: pptImageCount.value,
+    fontFamily: fontFamily.value,
+    templateFile: outputFormat.value === 'pptx' ? templateFile.value : null,
+    sourceFile: sourceFile.value
   }
   try {
     const res = await createPptGenerationTask({
-      prompt: prompt.value.trim(),
-      templateKey: templateKey.value,
-      outputFormat: outputFormat.value,
-      researchMode: researchMode.value,
-      visualMode: visualMode.value,
-      motionMode: motionMode.value,
-      imageGenerationMode: imageGenerationMode.value,
-      pageCount: requestedPageCount.value || 0,
-      imageGenerationCount: pptImageCount.value,
-      fontFamily: fontFamily.value,
-      templateFile: templateFile.value,
-      sourceFile: sourceFile.value,
-      idempotencyKey: pendingIdempotencyKey
+      ...payload, idempotencyKey: newTaskKey.for(payload), signal: lifetime.signal
     })
-    pendingIdempotencyKey = ''
-    rememberTaskToken(res.data.taskId, res.data.accessToken)
-    if (typeof res.data.credits !== 'undefined') auth.updateCredits(res.data.credits)
-    clearPreview()
-    setActiveTask(res.data)
-    step.value = 'running'
-    openStream(taskId.value)
-    await loadRecent()
+    if (lifetime.signal.aborted || auth.user?.id !== owner) return
+    if (!res.data?.taskId) throw new Error(res.message || '未收到任务编号，请先查看最近任务。')
+    newTaskKey.clear()
+    uploadedFor = res.data.taskId
+    acceptTask(res.data)
   } catch (error) {
-    errorMsg.value = error.message || 'PPT 生成任务提交失败'
+    if (!lifetime.signal.aborted) errorMsg.value = error.message || 'PPT 生成任务提交失败'
   } finally {
     isSubmitting.value = false
   }
 }
 
-function openStream(id) {
-  closeStream()
-  const generation = ++streamGeneration
-  const streamTaskId = id
-  // Tasks are created behind the authenticated HttpOnly session; keep task tokens out of URLs/logs.
-  eventSource = new EventSource(apiUrl(`/ppt-generate/stream/${encodeURIComponent(id)}`), {
-    withCredentials: /^https?:\/\//i.test(BASE_URL)
-  })
-  eventSource.addEventListener('queued', event => {
-    if (generation !== streamGeneration) return
-    const data = parseEvent(event)
-    queuePosition.value = data.queuePosition || 0
-    progressStage.value = 'queued'
-    progressStageLabel.value = data.message || '任务正在等待后台处理'
-  })
-  eventSource.addEventListener('progress', event => {
-    if (generation !== streamGeneration) return
-    const data = parseEvent(event)
-    progress.value = Number(data.progress || progress.value || 0)
-    progressStage.value = data.stage || progressStage.value
-    progressStageLabel.value = data.stageLabel || data.message || progressStageLabel.value
-    queuePosition.value = 0
-  })
-  eventSource.addEventListener('done', async () => {
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    progress.value = 100
-    closeStream()
-    await refreshStatus()
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    await loadRecent()
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    step.value = 'result'
-    await loadPreview()
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    message[activeTask.value?.qaValid === false ? 'warning' : 'success'](
-      activeTask.value?.qaValid === false
-        ? `${outputFormatLabel(activeTask.value)} 已交付，质量审查有提示`
-        : `${outputFormatLabel(activeTask.value)} 已生成`
-    )
-  })
-  eventSource.addEventListener('task-error', async event => {
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    const data = parseEvent(event)
-    errorMsg.value = data.message || 'PPT 生成失败'
-    taskFailed.value = true
-    closeStream()
-    await refreshStatus()
-    if (generation !== streamGeneration || taskId.value !== streamTaskId) return
-    await loadRecent()
-  })
-  eventSource.onerror = () => {
-    if (generation !== streamGeneration) return
-    closeStream()
-    startPolling()
-  }
+function acceptTask(data) {
+  rememberTaskToken(data.taskId, data.accessToken)
+  if (data.credits != null) auth.updateCredits(data.credits)
+  openRecent(data)
+  loadRecent()
 }
 
-async function openRecent(item) {
-  closeStream()
-  stopPolling()
+function openRecent(item) {
+  if (lifetime.signal.aborted) return
+  restoreRequests.cancel()
+  monitor.stop()
+  clearPreview()
+  editorVisible.value = editorExpanded.value = false
+  connectionIssue.value = ''
+  revisionPrompt.value = ''
+  revisionKey.clear()
+  step.value = item.status === 'completed' ? 'result' : 'running'
   setActiveTask(item)
   errorMsg.value = item.errorMessage || ''
-  taskFailed.value = item.status === 'error'
-  if (item.status === 'completed') {
-    step.value = 'result'
-    await loadPreview()
-  } else {
-    step.value = 'running'
-    if (item.status !== 'error') openStream(item.taskId)
-  }
-}
-
-async function refreshStatus() {
-  if (!taskId.value) return
-  const requestedTaskId = taskId.value
-  const requestedToken = taskAccessToken.value
-  try {
-    const res = await getPptGenerationStatus(requestedTaskId, requestedToken)
-    if (taskId.value !== requestedTaskId || taskAccessToken.value !== requestedToken) return
-    setActiveTask(res.data)
-    if (res.data.status === 'completed') {
-      taskFailed.value = false
-      stopPolling()
-      step.value = 'result'
-      await loadPreview()
-    } else if (res.data.status === 'error') {
-      taskFailed.value = true
-      stopPolling()
-      errorMsg.value = res.data.errorMessage || 'PPT 生成失败'
-    }
-  } catch (error) {
-    if (taskId.value !== requestedTaskId || taskAccessToken.value !== requestedToken) return
-    errorMsg.value = error.message || '任务状态恢复失败'
-  }
+  if (item.status === 'completed') loadPreview()
+  else if (!taskFailed.value) monitor.start(item.taskId)
 }
 
 async function loadTemplates() {
+  const signal = lifetime.signal
   try {
-    const res = await getPptTemplates()
-    if (Array.isArray(res.data) && res.data.length) templates.value = res.data
-    if (!formatTemplates.value.some(item => item.key === templateKey.value)) templateKey.value = formatTemplates.value[0]?.key || 'pptd-navy-cyan-technology'
+    const res = await getPptTemplates(signal)
+    if (signal.aborted) return
+    if (!Array.isArray(res.data) || !['html', 'pptx'].every(format => res.data.some(t => t.formats?.includes(format)))) {
+      throw new Error('风格目录不完整')
+    }
+    templates.value = res.data
+    catalogFailed.value = false
   } catch {
+    if (signal.aborted) return
+    catalogFailed.value = true
     templates.value = defaultTemplates()
+  }
+  if (!formatTemplates.value.some(item => item.key === templateKey.value)) {
+    templateKey.value = formatTemplates.value[0]?.key || themeByFormat[outputFormat.value]
   }
 }
 
-function selectTemplate(template) {
-  if (!template?.key) return
-  templateKey.value = template.key
-  templatePreviewIndex.value = 0
-}
-
-function templatePreviewAssetKey(index, template = selectedTemplate.value) {
-  return `${template?.key || 'unknown'}:${index}`
-}
-
-function templatePreviewImageUrl(index, template = selectedTemplate.value) {
-  if (!template?.key || templatePreviewImageErrors.value.has(templatePreviewAssetKey(index, template))) return ''
-  const previewRoot = outputFormat.value === 'html' ? '/html-template-previews' : '/ppt-template-previews'
-  return `${previewRoot}/${encodeURIComponent(template.key)}/slide-${index + 1}.png`
-}
-
-function markTemplatePreviewImageError(index, templateKeyValue = selectedTemplate.value?.key) {
-  const next = new Set(templatePreviewImageErrors.value)
-  next.add(templatePreviewAssetKey(index, { key: templateKeyValue }))
-  templatePreviewImageErrors.value = next
-}
-
 async function loadPreview() {
+  if (lifetime.signal.aborted) return
   clearPreview()
   previewError.value = ''
   if (!taskId.value || activeTask.value?.status !== 'completed') return
@@ -908,21 +717,29 @@ async function loadPreview() {
     data.slides = Array.isArray(data.slides) ? data.slides : []
     previewData.value = data
     previewSelectedIndex.value = Math.min(previewSelectedIndex.value, Math.max(0, data.slides.length - 1))
-    const imageFiles = [...new Set(data.slides.map(slide => slide.imageFile).filter(Boolean))].slice(0, 24)
-    const loaded = await Promise.all(imageFiles.map(async fileName => {
-      try {
-        const url = await getPptPreviewImage(requestedTaskId, fileName, requestedToken, { signal: controller.signal })
-        if (generation !== previewGeneration || taskId.value !== requestedTaskId || taskAccessToken.value !== requestedToken) {
-          URL.revokeObjectURL(url)
-          return null
+    // Keep at most four images in flight and publish each page as soon as it
+    // arrives. A 30-page deck must not lose its last six thumbnails.
+    const imageFiles = [...new Set(data.slides.map(slide => slide.imageFile).filter(Boolean))]
+    let missing = 0
+    async function loadImages() {
+      while (imageFiles.length && !controller.signal.aborted) {
+        const fileName = imageFiles.shift()
+        try {
+          const url = await getPptPreviewImage(requestedTaskId, fileName, requestedToken, { signal: controller.signal })
+          if (generation !== previewGeneration || controller.signal.aborted) {
+            URL.revokeObjectURL(url)
+            return
+          }
+          previewImageUrls.value[fileName] = url
+        } catch {
+          if (controller.signal.aborted) return
+          missing++
         }
-        return [fileName, url]
-      } catch {
-        return null
       }
-    }))
-    if (generation !== previewGeneration || taskId.value !== requestedTaskId || taskAccessToken.value !== requestedToken) return
-    previewImageUrls.value = Object.fromEntries(loaded.filter(Boolean))
+    }
+    await Promise.all(Array.from({ length: Math.min(4, imageFiles.length) }, loadImages))
+    if (generation !== previewGeneration || controller.signal.aborted) return
+    if (missing) previewError.value = `有 ${missing} 张预览图加载失败，可以刷新预览。`
     if (outputFormatLabel(activeTask.value) === 'HTML') {
       const url = await getPptHtmlPreview(requestedTaskId, requestedToken, { signal: controller.signal })
       if (generation !== previewGeneration || taskId.value !== requestedTaskId || taskAccessToken.value !== requestedToken) {
@@ -960,51 +777,8 @@ function clearPreview() {
   previewSelectedIndex.value = 0
 }
 
-function buildTemplatePreviewSlides(template) {
-  const name = template?.name || '学术蓝'
-  const design = template?.design || 'academic'
-  return [
-    { kind: 'cover', label: '封面', eyebrow: name.toUpperCase(), title: '你的主题标题', subtitle: '一句话说明这份 PPT 要解决什么问题', index: '' },
-    { kind: 'agenda', label: '目录', eyebrow: 'CONTENTS', title: '内容结构', subtitle: '清晰的章节节奏，让听众知道接下来会发生什么', bullets: ['背景与目标', '关键洞察', '方案与证据', '行动计划'], index: '' },
-    { kind: 'section', label: '章节页', eyebrow: 'CHAPTER 01', title: '章节标题', subtitle: '用大字号和留白建立节奏', index: '01' },
-    { kind: 'content', label: '内容页', eyebrow: 'KEY MESSAGE', title: '一句明确的结论先行', subtitle: '正文、要点和关键数据会根据你的资料自动替换', bullets: ['高价值信息优先', '图表与素材匹配内容', '相邻页面保持节奏变化'], metric: { value: design === 'dark-tech' ? 'AI' : '68%', label: '示意指标' }, index: '' },
-    { kind: 'closing', label: '结尾页', eyebrow: 'NEXT STEP', title: '谢谢观看', subtitle: '把结论落到下一步行动', index: '' }
-  ]
-}
-
-function templatePreviewStyle(slide, template = selectedTemplate.value) {
-  const palette = (template?.palette || ['005BAC', '063A78', 'D9A441', 'EFF6FF', '1F2937']).map(color => `#${String(color).replace('#', '')}`)
-  const dark = ['cover', 'section', 'closing'].includes(slide?.kind)
-  return {
-    '--template-accent': palette[0],
-    '--template-deep': palette[1],
-    '--template-highlight': palette[2],
-    '--template-bg': dark ? palette[1] : palette[3],
-    '--template-text': dark ? '#ffffff' : palette[4]
-  }
-}
-
-function templatePreviewClass(template = selectedTemplate.value) {
-  const key = `${template?.design || ''} ${template?.key || ''}`.toLowerCase()
-  if (/(dark|neon|cyber|black)/.test(key)) return 'template-preview-design--dark-tech'
-  if (/(collage|brand|peach|pink|silk|fresh)/.test(key)) return 'template-preview-design--poster'
-  if (/(data|analytics|engineering|due|quarterly|medical)/.test(key)) return 'template-preview-design--grid'
-  if (/(paper|academic|course|education|training)/.test(key)) return 'template-preview-design--paper'
-  if (/(orange|red|gold|yellow|journal)/.test(key)) return 'template-preview-design--editorial'
-  return 'template-preview-design--soft'
-}
-
-function templatePreviewModeLabel(template = selectedTemplate.value) {
-  return {
-    'template-preview-design--dark-tech': 'DARK / TECH',
-    'template-preview-design--poster': 'POSTER / STORY',
-    'template-preview-design--grid': 'GRID / DATA',
-    'template-preview-design--paper': 'PAPER / STUDY',
-    'template-preview-design--editorial': 'EDITORIAL'
-  }[templatePreviewClass(template)] || 'CLEAN / WORK'
-}
-
 async function submitRevision() {
+  if (revisionSubmitting.value || !taskId.value) return
   const promptText = revisionPrompt.value.trim()
   if (!promptText) {
     errorMsg.value = '请输入自然语言修改要求'
@@ -1013,24 +787,17 @@ async function submitRevision() {
   revisionSubmitting.value = true
   errorMsg.value = ''
   taskFailed.value = false
-  const idempotencyKey = typeof globalThis.crypto?.randomUUID === 'function'
-    ? globalThis.crypto.randomUUID()
-    : `ppt-revise-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const payload = { taskId: taskId.value, prompt: promptText }
+  const owner = auth.user?.id
   try {
-    const res = await revisePptGenerationTask(taskId.value, taskAccessToken.value, {
-      prompt: promptText,
-      idempotencyKey
+    const res = await revisePptGenerationTask(payload.taskId, taskAccessToken.value, {
+      prompt: promptText, idempotencyKey: revisionKey.for(payload), signal: lifetime.signal
     })
-    rememberTaskToken(res.data.taskId, res.data.accessToken)
-    if (typeof res.data.credits !== 'undefined') auth.updateCredits(res.data.credits)
-    clearPreview()
-    setActiveTask(res.data)
-    revisionPrompt.value = ''
-    step.value = 'running'
-    openStream(taskId.value)
-    await loadRecent()
+    if (lifetime.signal.aborted || owner !== auth.user?.id || taskId.value !== payload.taskId) return
+    if (!res.data?.taskId) throw new Error(res.message || '未收到任务编号，请先查看最近任务。')
+    acceptTask(res.data)
   } catch (error) {
-    errorMsg.value = error.message || 'PPT 二次修改提交失败'
+    if (!lifetime.signal.aborted && taskId.value === payload.taskId) errorMsg.value = error.message || 'PPT 修改提交失败'
   } finally {
     revisionSubmitting.value = false
   }
@@ -1038,7 +805,8 @@ async function submitRevision() {
 
 async function loadQuotaSettings() {
   try {
-    const res = await getQuotaSettings()
+    const res = await getQuotaSettings(lifetime.signal)
+    if (lifetime.signal.aborted) return
     pptCreditPerTask.value = Number(res.data?.pptCreditPerTask || 10)
     imageGenerationQuality.value = ['low', 'medium', 'high'].includes(res.data?.pptImageGenerationQuality) ? res.data.pptImageGenerationQuality : 'medium'
     imageGenerationMaxImages.value = Math.min(10, Math.max(1, Number(res.data?.pptImageGenerationMaxImages || 3)))
@@ -1056,27 +824,47 @@ async function loadQuotaSettings() {
 }
 
 async function loadRecent() {
+  const signal = recentRequests.begin()
   isLoadingRecent.value = true
   recentError.value = ''
   try {
-    const res = await getRecentPptGenerations(Object.values(readTaskTokens()))
+    const res = await getRecentPptGenerations(Object.values(readTaskTokens()), signal)
+    if (signal.aborted) return
     recentTasks.value = Array.isArray(res.data) ? res.data : []
     recentScope.value = res.scope || 'own'
     recentRetention.value = res.retention || { maxPerUser: 5, maxTotal: 20 }
   } catch (error) {
-    recentError.value = error.message || '最近任务加载失败'
+    if (!signal.aborted) recentError.value = error.message || '最近任务加载失败'
   } finally {
-    isLoadingRecent.value = false
+    if (!signal.aborted) isLoadingRecent.value = false
   }
 }
 
 function setActiveTask(data) {
   if (!data?.taskId) return
   activeTask.value = data
-  taskFailed.value = data.status === 'error'
+  taskFailed.value = ['error', 'cancelled'].includes(data.status)
   taskId.value = data.taskId
   taskAccessToken.value = data.accessToken || tokenForTask(data.taskId)
   persistActiveTask()
+  progress.value = Number(data.progress || 0)
+  progressStage.value = data.progressStage || 'queued'
+  progressStageLabel.value = data.progressStageLabel || statusLabel(data)
+  queuePosition.value = data.queuePosition || 0
+}
+
+// Browsing a previous job should not quietly replace a half-written draft.
+// Bring the settings back only on an explicit retry of the owner's own task.
+function editFailed() {
+  const data = activeTask.value
+  if (!ownsActiveTask.value || !data) return
+  backToForm()
+  if (uploadedFor !== data.taskId) {
+    templateFile.value = sourceFile.value = null
+    if (data.templateFileName || data.sourceFileName) message.info('请重新选择这份任务的本地资料或模板。')
+  }
+  prompt.value = data.prompt || ''
+  researchMode.value = data.researchMode === 'off' ? 'off' : 'auto'
   templateKey.value = data.templateKey || templateKey.value
   outputFormat.value = normalizeOutputFormat(data.outputFormat || outputFormat.value)
   visualMode.value = data.visualMode === 'strict' ? 'strict' : 'best_effort'
@@ -1085,10 +873,6 @@ function setActiveTask(data) {
   requestedPageCount.value = Number(data.requestedPageCount) >= 3 && Number(data.requestedPageCount) <= 30 ? Number(data.requestedPageCount) : 0
   requestedImageGenerationCount.value = Number(data.requestedImageGenerationCount) || Number(data.imageGenerationCount) || 0
   fontFamily.value = data.fontFamily || fontFamily.value
-  progress.value = Number(data.progress || 0)
-  progressStage.value = data.progressStage || 'queued'
-  progressStageLabel.value = data.progressStageLabel || statusLabel(data)
-  queuePosition.value = data.queuePosition || 0
 }
 
 async function downloadCurrent() {
@@ -1107,7 +891,7 @@ async function downloadPptdProject() {
 }
 
 function handleEditorMessage(event) {
-  if (event.origin !== window.location.origin) return
+  if (!editorVisible.value || !editorFrame.value || event.source !== editorFrame.value.contentWindow || event.origin !== window.location.origin) return
   if (event.data?.type === 'pptd-editor-ready') {
     editorStatus.value = `项目已加载：v${event.data?.version || activeTask.value?.version || 1}。可直接在画布中编辑，保存会创建新版本。`
     return
@@ -1120,14 +904,7 @@ function handleEditorMessage(event) {
   if (event.data?.type !== 'pptd-version-created') return
   const task = event.data.task
   if (!task?.taskId) return
-  rememberTaskToken(task.taskId, task.accessToken)
-  editorVisible.value = false
-  editorExpanded.value = false
-  clearPreview()
-  setActiveTask(task)
-  step.value = 'running'
-  openStream(task.taskId)
-  loadRecent()
+  acceptTask(task)
 }
 
 function toggleEditor() {
@@ -1137,6 +914,8 @@ function toggleEditor() {
 }
 
 function resetForm() {
+  newTaskKey.clear()
+  uploadedFor = ''
   prompt.value = ''
   researchMode.value = 'auto'
   visualMode.value = 'best_effort'
@@ -1156,8 +935,11 @@ function resetAndBackToForm() {
 }
 
 function backToForm() {
-  closeStream()
-  stopPolling()
+  monitor.stop()
+  restoreRequests.cancel()
+  editorVisible.value = editorExpanded.value = false
+  revisionKey.clear()
+  connectionIssue.value = ''
   clearActiveTask()
   step.value = 'form'
   activeTask.value = null
@@ -1172,64 +954,39 @@ function backToForm() {
 }
 
 async function cancelCurrentPpt() {
-  if (!taskId.value || !window.confirm('取消本次演示生成？后台任务会停止，未完成任务的额度将退回。')) return
+  const id = taskId.value
+  if (!id || cancelling.value || !ownsActiveTask.value) return
+  if (!await confirmAction('停止生成演示？', '本次任务将停止，积分返还进度请以账户记录为准。', '停止生成', '继续生成')) return
+  if (lifetime.signal.aborted || taskId.value !== id || !ownsActiveTask.value || step.value !== 'running' || taskFailed.value) return
+  cancelling.value = true
   try {
-    const res = await cancelPptGenerationTask(taskId.value)
+    const res = await cancelPptGenerationTask(id, lifetime.signal)
+    if (lifetime.signal.aborted) return
     if (res.code !== 200) throw new Error(res.message || '取消失败')
-    if (typeof res.data?.credits !== 'undefined') auth.updateCredits(res.data.credits)
-    message.success('演示生成任务已取消')
-    backToForm(); loadRecentTasks()
-  } catch (error) { message.error(error.message || '取消失败') }
+    if (res.data?.credits != null) auth.updateCredits(res.data.credits)
+    if (id === taskId.value) monitor.refresh()
+    loadRecent()
+    message.success('已取消演示生成任务')
+  } catch (error) {
+    if (!lifetime.signal.aborted && id === taskId.value) {
+      message.error(error.message || '未能确认取消结果，请查看最新进度。')
+      monitor.refresh()
+    }
+  } finally { cancelling.value = false }
 }
 
 async function restoreActiveTask() {
   const saved = readActiveTask()
-  if (!saved?.taskId) return
-  taskId.value = saved.taskId
-  taskAccessToken.value = saved.accessToken || tokenForTask(saved.taskId)
+  if (!saved?.taskId || (saved.owner && saved.owner !== auth.user?.id)) return
+  const signal = restoreRequests.begin()
   try {
-    const res = await getPptGenerationStatus(taskId.value, taskAccessToken.value)
-    setActiveTask(res.data)
-    errorMsg.value = res.data.errorMessage || ''
-    if (res.data.status === 'completed') {
-      step.value = 'result'
-      await loadPreview()
-    } else if (res.data.status === 'error') {
-      step.value = 'running'
-    } else {
-      step.value = 'running'
-      openStream(taskId.value)
-    }
-  } catch {
-    clearActiveTask()
-  }
-}
-
-function startPolling() {
-  stopPolling()
-  pollTimer = window.setInterval(refreshStatus, 2500)
-}
-
-function stopPolling() {
-  if (pollTimer) {
-    window.clearInterval(pollTimer)
-    pollTimer = null
-  }
-}
-
-function closeStream() {
-  streamGeneration += 1
-  if (eventSource) {
-    eventSource.close()
-    eventSource = null
-  }
-}
-
-function parseEvent(event) {
-  try {
-    return JSON.parse(event.data)
-  } catch {
-    return {}
+    const res = await getPptGenerationStatus(saved.taskId, saved.accessToken || tokenForTask(saved.taskId), signal)
+    if (signal.aborted || draftStarted || step.value !== 'form') return
+    if (res.data?.taskId === saved.taskId && (Number(res.data.userId) === auth.user?.id || auth.isRoot)) openRecent(res.data)
+  } catch (error) {
+    if (signal.aborted) return
+    if ([401, 403, 404].includes(error.status)) clearActiveTask()
+    else message.warning('暂时无法恢复上次任务，可从最近任务重新打开。')
   }
 }
 
@@ -1270,6 +1027,7 @@ function persistActiveTask() {
   if (!taskId.value) return
   try {
     sessionStorage.setItem(PPT_ACTIVE_TASK_KEY, JSON.stringify({
+      owner: auth.user?.id,
       taskId: taskId.value,
       accessToken: taskAccessToken.value || ''
     }))
@@ -1284,27 +1042,16 @@ function clearActiveTask() {
 
 function defaultTemplates() {
   return [
-    { key: 'pptd-navy-cyan-technology', name: 'Navy Cyan Technology', description: 'PPTD 技术设计系统；Codex 在隔离工作区生成可编辑工程', palette: ['2563EB', 'EFF6FF', 'F59E0B', 'FFFFFF', '0F172A'], source: 'open-kimi-ppt-skill 1.3.0', license: 'MIT + separately authorized editor assets', sourceUrl: 'https://github.com/Binaryify/open-kimi-ppt-skill', design: 'navy-cyan-technology', category: 'pptd', categoryLabel: 'PPTD 设计系统', complexity: 'rich', recommendedFor: ['技术汇报', '产品方案', '研究展示'], usageNote: 'PPTX 权限由后台“PPT 生成”节目范围控制；可上传自定义 PPTX 作为视觉参考', formats: ['pptx'] },
-    { key: 'github-bjtu-green', name: 'BJTU 青绿影像', description: '北京交通大学开源成品模板，强调照片、圆形构图和校园叙事', palette: ['2A807D', '5D948F', 'D7B95D', 'F1F4F0', '173B3A'], source: 'Allenpandas/BJTU-Slides-Template', license: 'Apache-2.0', sourceUrl: 'https://github.com/Allenpandas/BJTU-Slides-Template', design: 'bjtu-green', category: 'github', categoryLabel: 'GitHub 成品模板', complexity: 'rich', recommendedFor: ['校园叙事', '品牌故事', '图片汇报'], usageNote: '来源仓库 LICENSE 标注 Apache-2.0，但 README 另有仅供学习、禁止商业使用声明；商用前需确认授权' },
-    { key: 'github-bjtu-yellow', name: 'BJTU 金色分栏', description: '北京交通大学开源成品模板，左侧图片带与右侧正文分栏', palette: ['F5B400', 'E29A2E', '0F172A', 'FFFDF6', '111827'], source: 'Allenpandas/BJTU-Slides-Template', license: 'Apache-2.0', sourceUrl: 'https://github.com/Allenpandas/BJTU-Slides-Template', design: 'bjtu-yellow', category: 'github', categoryLabel: 'GitHub 成品模板', complexity: 'rich', recommendedFor: ['课程', '项目介绍', '图文报告'], usageNote: '来源仓库 LICENSE 标注 Apache-2.0，但 README 另有仅供学习、禁止商业使用声明；商用前需确认授权' },
-    { key: 'github-bjtu-red-2024', name: 'BJTU 红色舞台', description: '北京交通大学开源成品模板，大面积红色舞台与强标题层级', palette: ['EF4444', '58151C', 'FFFFFF', 'FFF1F2', 'FFFFFF'], source: 'Allenpandas/BJTU-Slides-Template', license: 'Apache-2.0', sourceUrl: 'https://github.com/Allenpandas/BJTU-Slides-Template', design: 'bjtu-red', category: 'github', categoryLabel: 'GitHub 成品模板', complexity: 'rich', recommendedFor: ['发布会', '正式汇报', '主题演讲'], usageNote: '来源仓库 LICENSE 标注 Apache-2.0，但 README 另有仅供学习、禁止商业使用声明；商用前需确认授权' },
-    { key: 'github-bjtu-red-2023', name: 'BJTU 红色拱门', description: '北京交通大学开源成品模板，拱门线稿与年份叙事适合正式汇报', palette: ['EF4444', '4A2029', 'FFFFFF', 'FFF1F2', 'FFFFFF'], source: 'Allenpandas/BJTU-Slides-Template', license: 'Apache-2.0', sourceUrl: 'https://github.com/Allenpandas/BJTU-Slides-Template', design: 'bjtu-2023-red', category: 'github', categoryLabel: 'GitHub 成品模板', complexity: 'rich', recommendedFor: ['年度汇报', '答辩', '正式演讲'], usageNote: '来源仓库 LICENSE 标注 Apache-2.0，但 README 另有仅供学习、禁止商业使用声明；商用前需确认授权' },
-    { key: 'github-bjtu-handdrawn', name: 'BJTU 手绘波形', description: '北京交通大学开源成品模板，柔和波形、插画和手绘感版式', palette: ['7CBFC3', '819FB3', 'E3C6BA', 'EAF5F5', '203B4A'], source: 'Allenpandas/BJTU-Slides-Template', license: 'Apache-2.0', sourceUrl: 'https://github.com/Allenpandas/BJTU-Slides-Template', design: 'bjtu-handdrawn', category: 'github', categoryLabel: 'GitHub 成品模板', complexity: 'rich', recommendedFor: ['创意提案', '活动', '教育内容'], usageNote: '来源仓库 LICENSE 标注 Apache-2.0，但 README 另有仅供学习、禁止商业使用声明；商用前需确认授权' },
-    { key: 'html-reveal-black', name: 'Reveal Black', description: '纯黑演讲主题，适合现场演示、发布和强叙事内容', palette: ['111111', '000000', 'D9A441', '111111', 'F8FAFC'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-black', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-white', name: 'Reveal White', description: '白底高可读主题，适合文档、课程和知识分享', palette: ['1D4ED8', 'FFFFFF', 'D97706', 'F8FAFC', '1F2937'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-white', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-beige', name: 'Reveal Beige', description: '暖米色纸张感，适合品牌故事、案例和长内容', palette: ['8C3B1F', 'F7F1E3', 'B7791F', 'FFFDF7', '3D2B1F'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-beige', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-sky', name: 'Reveal Sky', description: '蓝色渐变舞台感，适合产品发布和工作坊', palette: ['0EA5E9', '075985', 'FDE047', 'E0F2FE', '0F172A'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-sky', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-league', name: 'Reveal League', description: '高对比杂志式主题，适合观点、趋势和演讲', palette: ['E11D48', '1E293B', 'FACC15', '0F172A', 'F8FAFC'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-league', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-night', name: 'Reveal Night', description: '夜间舞台主题，适合 AI、技术和现场演示', palette: ['60A5FA', '0B1120', 'A78BFA', '111827', 'E2E8F0'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-night', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-solarized', name: 'Reveal Solarized', description: '柔和护眼的代码与数据主题，适合技术报告', palette: ['268BD2', '002B36', 'B58900', 'FDF6E3', '586E75'], source: 'reveal.js official theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-solarized', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-reveal-gradient', name: 'Reveal Gradient', description: '独立渐变卡片布局，适合商业计划和产品策略', palette: ['8B5CF6', '312E81', '22D3EE', 'F5F3FF', '1F2937'], source: 'reveal.js custom theme', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'reveal-gradient', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-editorial-ink', name: 'Editorial Ink', description: '纸刊留白、衬线标题与编辑部式红色批注，适合洞察和品牌故事', palette: ['D9482B', 'F5F1E8', 'A16207', 'DED6C8', '171717'], source: 'Agent HTML theme asset', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'editorial-ink', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-neon-grid', name: 'Neon Grid', description: '深色网格与青色霓虹界面，适合 AI、数据产品和技术发布', palette: ['2DD4BF', '070A13', '8B5CF6', '172033', 'ECFEFF'], source: 'Agent HTML theme asset', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'neon-grid', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-terminal-green', name: 'Terminal Green', description: '终端式等宽字体与命令行节奏，适合开发者、架构和开源项目', palette: ['4ADE80', '07120D', 'FACC15', '10261A', 'D1FAE5'], source: 'Agent HTML theme asset', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'terminal-green', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-gallery-cream', name: 'Gallery Cream', description: '画廊米白、酒红强调与高雅衬线排版，适合文化、设计和高端品牌', palette: ['9F1239', 'F4EFE5', 'C08457', 'E7DAC9', '3B2524'], source: 'Agent HTML theme asset', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'gallery-cream', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', formats: ['html'] },
-    { key: 'html-roman-forum', name: 'Roman Forum', description: '古罗马石刻、赤陶红与柱式秩序，适合历史、文化、制度和经典叙事', palette: ['A4432F', 'F2EAD8', 'B99352', 'D8C6A6', '2F2923'], source: 'Agent HTML theme asset', license: 'MIT', sourceUrl: 'https://github.com/hakimel/reveal.js', design: 'roman-forum', category: 'html', categoryLabel: 'HTML 交互主题', complexity: 'rich', recommendedFor: ['历史叙事', '文化研究', '制度与经典'], motionModes: ['auto', 'subtle', 'expressive', 'off'], formats: ['html'] }
-  ].filter(template => template.category === 'pptd' || template.category === 'html')
-    .map(template => ({ formats: template.category === 'html' ? ['html'] : ['pptx'], ...template }))
+    {
+      key: 'pptd-navy-cyan-technology', formats: ['pptx'], category: 'pptd',
+      name: 'Navy Cyan Technology', displayName: '深蓝科技', family: '科技',
+      description: '深蓝底与青色高光，适合技术方案。', palette: ['57DAF5', '092944', '9DEAC6', 'F1F8FF', '112D47']
+    },
+    {
+      key: 'html-reveal-white', formats: ['html'], category: 'html',
+      name: 'Reveal White', description: '白底高可读主题，适合文档、课程和知识分享。'
+    }
+  ]
 }
 
 function normalizeOutputFormat(value) {
@@ -1313,42 +1060,6 @@ function normalizeOutputFormat(value) {
 
 function outputFormatLabel(task) {
   return normalizeOutputFormat(task?.outputFormat || outputFormat.value) === 'html' ? 'HTML' : 'PPTX'
-}
-
-function templateCategoryKey(template) {
-  if (template?.category) return template.category
-  const design = template?.design || template?.key || ''
-  if (['editorial', 'memphis'].some(value => design.includes(value))) return 'editorial'
-  if (['report', 'data', 'swiss', 'primer-report'].some(value => design.includes(value))) return 'data'
-  if (['pitch', 'product', 'glass', 'apple'].some(value => design.includes(value))) return 'product'
-  if (['training'].some(value => design.includes(value))) return 'training'
-  return 'core'
-}
-
-function templateCategoryLabel(key) {
-  return {
-    core: '基础风格',
-    editorial: '杂志与创意',
-    data: '数据与咨询',
-    product: '产品与 SaaS',
-    corporate: '企业与开源',
-    training: '课程与培训',
-    github: 'GitHub 成品模板',
-    pptd: 'PPTD 设计系统',
-    html: 'HTML 交互主题'
-  }[key] || '其他风格'
-}
-
-function previewSlideStyle(slide, index) {
-  const palette = (previewData.value?.palette || ['005BAC', '063A78', 'D9A441', 'EFF6FF', '1F2937']).map(color => `#${String(color).replace('#', '')}`)
-  const dark = ['section', 'thanks'].includes(slide.type) || index === 0
-  return {
-    '--preview-accent': palette[0],
-    '--preview-deep': palette[1],
-    '--preview-highlight': palette[2],
-    '--preview-bg': dark ? palette[1] : palette[3],
-    '--preview-text': dark ? '#ffffff' : palette[4]
-  }
 }
 
 function recentTitle(item) {
@@ -1366,6 +1077,8 @@ function trimPrompt(value) {
 
 function statusLabel(item) {
   if (item.status === 'completed') return '已完成'
+  if (item.refundPending) return '返还待处理'
+  if (item.status === 'cancelled') return '已取消'
   if (item.status === 'error') return '失败'
   if (item.status === 'generating') return item.progressStageLabel || '生成中'
   return item.queuePosition > 0 ? `排队第 ${item.queuePosition} 位` : '排队中'
@@ -1401,13 +1114,14 @@ function formatTime(ts) {
 }
 
 .container {
-  width: min(1180px, calc(100% - 32px));
+  width: min(1280px, 91%);
+  padding: 0;
   margin: 0 auto;
 }
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 290px;
   gap: 20px;
   align-items: start;
 }
@@ -1440,35 +1154,6 @@ function formatTime(ts) {
   gap: 16px;
 }
 
-.flow-steps {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.flow-steps li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #475569;
-  font-size: 14px;
-}
-
-.flow-steps strong {
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  color: var(--desk-accent);
-  background: var(--desk-tint);
-  font-size: 12px;
-}
-
 h1,
 h2,
 h3 {
@@ -1481,79 +1166,35 @@ p {
   color: var(--desk-muted);
 }
 
-.field-block {
-  margin-top: 22px;
-}
-
-.resource-field-block {
-  padding: 18px;
-  border: 1px solid var(--desk-border);
-  border-radius: 12px;
-  background: var(--desk-soft);
-}
-
-.field-label {
-  margin-bottom: 10px;
-  font-weight: 700;
-  color: var(--desk-text);
-}
-
-.presentation-setup {
-  margin-top: 16px;
-  padding: 16px;
-  border: 1px solid var(--desk-border);
-  border-radius: 10px;
-  background: var(--desk-soft);
-}
-
-.presentation-setup .field-hint {
-  margin-bottom: 0;
-}
-
-.page-count-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr);
-  gap: 10px;
-}
-
-.page-count-card {
+.prompt-header, .attachments, .attachment, .file-box, .pages {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 62px;
-  padding: 12px 14px;
-  border: 1px solid var(--desk-border);
-  border-radius: 8px;
-  color: var(--desk-text);
-  background: var(--desk-surface);
-  text-align: left;
+  gap: 8px;
+}
+.prompt-header { justify-content: space-between; margin-bottom: 12px; min-height: 34px; }
+.prompt-header label { font-size: 20px; font-weight: 650; }
+.example, .attachment button {
+  border: 0;
+  background: none;
   cursor: pointer;
+  font-size: 14px;
+  color: var(--desk-accent);
+  min-height: 34px;
 }
-
-.page-count-card__copy {
-  display: grid;
-  gap: 4px;
-}
-
-.page-count-card strong {
-  color: var(--desk-text);
-}
-
-.page-count-card small {
-  color: var(--desk-muted);
-  font-size: 12px;
-}
-
-.page-count-card :deep(.n-input-number) {
-  width: 86px;
-}
-
-.page-count-card.active {
-  border-color: var(--desk-accent);
-  background: var(--desk-tint);
-  box-shadow: 0 0 0 3px rgba(184, 49, 38, .1);
-}
+.example:hover { text-decoration: underline; text-underline-offset: 3px; }
+.attachments { flex-wrap: wrap; margin-top: 12px; gap: 8px 12px; }
+.attachment { border-radius: 11px; background: var(--desk-soft); max-width: 100%; min-width: 0; }
+.attachment:focus-within { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
+.attachment button { font-size: 21px; padding: 3px 12px; }
+.file-box { position: relative; cursor: pointer; padding: 9px 14px; min-width: 0; font-size: 14px; font-weight: 500; }
+.file-box:hover { color: var(--desk-accent); }
+.file-box span { overflow-wrap: anywhere; }
+.file-box input { position: absolute; inset: 0; cursor: pointer; width: 100%; height: 100%; opacity: 0; }
+.field-label { display: block; font-weight: 600; margin-bottom: 9px; }
+.output-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(152px, .36fr); align-items: start; gap: 22px; margin: 20px 0; }
+.pages { flex-direction: column; align-items: stretch; gap: 0; }
+.pages small { margin-top: 6px; font-size: 13px; color: var(--desk-muted); }
+.pages select { min-height: 44px; padding: 9px; background: var(--desk-surface); color: var(--desk-text); border-radius: 10px; border: 1px solid var(--desk-border); }
 
 .font-family-control {
   display: flex;
@@ -1581,56 +1222,33 @@ p {
 }
 
 .generation-options {
-  margin-top: 22px;
-  border: 1px solid var(--desk-border);
+  margin-top: 16px;
   border-radius: 14px;
-  overflow: hidden;
-  background: var(--desk-surface);
-  box-shadow: 0 10px 24px rgba(95, 55, 31, .055);
+  border: 1px solid var(--desk-border);
 }
-
 .generation-options__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 70px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--desk-border);
-  color: var(--desk-text);
-  background: linear-gradient(105deg, #f5ede2, var(--desk-surface) 62%);
+  gap: 16px;
+  padding: 14px 16px;
+  cursor: pointer;
+  border-radius: 14px;
 }
-
-.generation-options__header > div {
-  display: grid;
-  gap: 4px;
-}
-
-.generation-options__header span {
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.generation-options__header small {
-  color: var(--desk-muted);
-  font-size: 12px;
-}
-
-.generation-options__header > strong {
-  max-width: 48%;
-  overflow: hidden;
-  color: var(--desk-accent);
-  font-size: 12px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.generation-options__header::-webkit-details-marker { display: none; }
+.generation-options__header span { font-weight: 650; white-space: nowrap; }
+.generation-options__header small { font-size: 13px; color: var(--desk-muted); }
+.generation-options__header .n-icon { margin-left: auto; transition: transform .24s; }
+.generation-options[open] .generation-options__header .n-icon { transform: rotate(180deg); }
+.generation-options[open] .generation-options__body { border-radius: 0 0 14px 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .generation-options[open] .generation-options__body { animation: desk-enter .24s var(--desk-ease); }
 }
 
 .generation-options__body {
   display: grid;
   gap: 20px;
   padding: 20px;
-  background: linear-gradient(180deg, rgba(248, 244, 237, .72), var(--desk-surface) 32%);
+  background: var(--desk-soft);
 }
 
 .generation-options__grid {
@@ -1642,9 +1260,9 @@ p {
 .preference-group {
   min-width: 0;
   padding: 15px;
-  border: 1px solid #e0d7c9;
+  border: 1px solid var(--desk-border);
   border-radius: 12px;
-  background: rgba(255, 255, 255, .62);
+  background: var(--desk-surface);
 }
 
 .preference-group--wide {
@@ -1657,13 +1275,6 @@ p {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 12px;
-}
-
-.preference-group > .field-label::after {
-  content: '可随时调整';
-  color: #9a8c7e;
-  font-size: 11px;
-  font-weight: 500;
 }
 
 .output-format-picker {
@@ -1698,104 +1309,11 @@ p {
 
 .output-format-card.active {
   border-color: var(--desk-accent);
-  background: linear-gradient(135deg, #fff8ef, #f3e7d9);
+  background: var(--desk-tint);
   box-shadow: inset 3px 0 0 var(--desk-accent), 0 0 0 3px rgba(184, 49, 38, .08);
 }
 
-.output-format-card:focus-visible,
-.template-card:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, .28);
-  outline-offset: 3px;
-}
-
-.template-grid,
-.upload-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.template-field-block {
-  margin-top: 18px;
-}
-
-.template-selector {
-  border: 1px solid var(--desk-border);
-  border-radius: 12px;
-  background: var(--desk-soft);
-}
-
-.template-selector__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 70px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--desk-border);
-}
-
-.template-selector__title {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.template-selector__title small,
-.template-selector__selection > small,
-.template-selector__intro p {
-  color: var(--desk-muted);
-  font-size: 12px;
-}
-
-.template-selector__title strong {
-  overflow: hidden;
-  color: var(--desk-text);
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.template-selector__selection {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  min-width: 0;
-}
-
-.template-selector__selection > small {
-  white-space: nowrap;
-}
-
-.template-selector__selection .swatches {
-  flex: 0 0 auto;
-}
-
-.template-selector__body {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-}
-
-.template-selector__intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 0 2px;
-}
-
-.template-selector__intro p {
-  margin: 0;
-}
-
-.template-selector__intro > span {
-  flex: 0 0 auto;
-  color: var(--desk-accent);
-  font-size: 12px;
-  font-weight: 700;
-}
+.output-format-card:focus-visible { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
 
 .image-count-control {
   display: flex;
@@ -1805,7 +1323,7 @@ p {
   padding: 12px 14px;
   border: 1px solid #e2c8b7;
   border-radius: 10px;
-  background: #fff9f3;
+  background: var(--desk-soft);
 }
 
 .image-count-control > span:first-child {
@@ -1834,579 +1352,10 @@ p {
   line-height: 1.55;
 }
 
-.template-picker {
-  display: grid;
-  grid-template-columns: minmax(410px, 1.12fr) minmax(360px, .88fr);
-  gap: 22px;
-  align-items: start;
-}
-
-.template-groups {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-  max-height: min(68vh, 700px);
-  overflow-y: auto;
-  padding-right: 8px;
-  scrollbar-color: #bda88f transparent;
-}
-
-.template-group {
-  min-width: 0;
-}
-
-.template-group__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 0 10px;
-  border-bottom: 1px solid var(--desk-border);
-  color: var(--desk-text);
-  text-align: left;
-}
-
-.template-group__header > span:first-child {
-  display: grid;
-  gap: 3px;
-}
-
-.template-group__header small,
-.template-group__meta {
-  color: var(--desk-muted);
-  font-size: 11px;
-}
-
-.template-group__meta {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.template-showcase {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--desk-border);
-  border-radius: 12px;
-  background: linear-gradient(145deg, #f8f3eb, #f1eadf);
-  box-shadow: 0 12px 28px rgba(95, 55, 31, .08);
-  position: sticky;
-  top: 16px;
-}
-
-.template-showcase__heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.template-showcase__heading h3 {
-  margin-top: 4px;
-  font-size: 18px;
-}
-
-.template-showcase__heading p {
-  max-width: 330px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.template-showcase__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.template-showcase__facts span,
-.template-showcase__facts a {
-  padding: 4px 7px;
-  border: 1px solid rgba(126, 105, 76, .18);
-  border-radius: 999px;
-  color: #6c5d4c;
-  background: rgba(255, 255, 255, .56);
-  font-size: 10px;
-  line-height: 1.2;
-  text-decoration: none;
-}
-
-.template-showcase__facts a {
-  color: #9d3329;
-}
-
-.template-showcase__facts a:hover {
-  border-color: var(--desk-accent);
-}
-
-.template-showcase__eyebrow {
-  color: var(--desk-accent);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .12em;
-}
-
-.template-showcase__stage {
-  display: grid;
-  gap: 10px;
-}
-
-.template-showcase__main {
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: var(--template-bg);
-  box-shadow: 0 8px 18px rgba(55, 45, 30, .16);
-}
-
-.template-preview-image {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  background: var(--desk-soft);
-}
-
-.template-preview-slide {
-  position: relative;
-  height: 100%;
-  overflow: hidden;
-  padding: 8% 9%;
-  color: var(--template-text);
-  background: var(--template-bg);
-}
-
-.template-preview-design--editorial {
-  font-family: Georgia, "Songti SC", serif;
-}
-
-.template-preview-design--editorial h4 {
-  letter-spacing: -.04em;
-}
-
-.template-preview-design--dark-tech {
-  color: #ecfeff;
-  background-color: #08111f;
-  background-image: linear-gradient(rgba(45, 212, 191, .12) 1px, transparent 1px), linear-gradient(90deg, rgba(45, 212, 191, .12) 1px, transparent 1px), radial-gradient(circle at 88% 12%, rgba(139, 92, 246, .5), transparent 28%);
-  background-size: 12% 18%, 12% 18%, auto;
-}
-
-.template-preview-design--poster {
-  font-family: Georgia, "Songti SC", serif;
-  background-image: linear-gradient(132deg, transparent 0 43%, color-mix(in srgb, var(--template-accent) 75%, white) 43% 61%, transparent 61%), linear-gradient(25deg, transparent 0 70%, color-mix(in srgb, var(--template-highlight) 54%, transparent) 70% 88%, transparent 88%);
-}
-
-.template-preview-design--grid {
-  background-image: linear-gradient(to right, color-mix(in srgb, var(--template-deep) 13%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--template-deep) 13%, transparent) 1px, transparent 1px);
-  background-size: 16.66% 100%, 100% 25%;
-}
-
-.template-preview-design--paper {
-  font-family: Georgia, "Songti SC", serif;
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--template-accent) 65%, transparent) 0 4px, transparent 4px), radial-gradient(circle at 84% 18%, color-mix(in srgb, var(--template-highlight) 44%, transparent) 0 5%, transparent 5.5%);
-}
-
-.template-preview-design--soft {
-  background-image: radial-gradient(circle at 88% 16%, color-mix(in srgb, var(--template-accent) 38%, transparent), transparent 26%), linear-gradient(135deg, transparent 30%, color-mix(in srgb, var(--template-highlight) 17%, transparent));
-}
-
-.template-preview-design--memphis {
-  background-image: radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--template-accent) 48%, transparent) 0 8%, transparent 8.5%), linear-gradient(135deg, transparent 0 72%, color-mix(in srgb, var(--template-highlight) 24%, transparent) 72% 82%, transparent 82%);
-}
-
-.template-preview-design--swiss-grid {
-  background-image: linear-gradient(to right, rgba(15, 23, 42, .08) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, .08) 1px, transparent 1px);
-  background-size: 20% 100%, 100% 25%;
-}
-
-.template-preview-design--glass-saas,
-.template-preview-design--gradient-pitch,
-.template-preview-design--primer {
-  background-image: radial-gradient(circle at 90% 5%, color-mix(in srgb, var(--template-accent) 42%, transparent), transparent 34%), linear-gradient(135deg, transparent 20%, color-mix(in srgb, var(--template-highlight) 12%, transparent));
-}
-
-.template-preview-design--primer,
-.template-preview-design--primer-report,
-.template-preview-design--primer-open-source {
-  border-radius: 3px;
-}
-
-.template-preview-slide::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 5px;
-  background: var(--template-accent);
-}
-
-.template-preview-slide--cover,
-.template-preview-slide--section,
-.template-preview-slide--closing {
-  background: var(--template-deep);
-}
-
-.template-preview-slide--cover::after,
-.template-preview-slide--section::after {
-  content: '';
-  position: absolute;
-  right: -12%;
-  bottom: -28%;
-  width: 62%;
-  height: 86%;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--template-accent) 32%, transparent);
-}
-
-.template-preview-kicker {
-  position: relative;
-  z-index: 1;
-  color: var(--template-highlight);
-  font-size: clamp(7px, .75vw, 11px);
-  font-weight: 800;
-  letter-spacing: .12em;
-}
-
-.template-preview-slide h4 {
-  position: relative;
-  z-index: 1;
-  max-width: 88%;
-  margin: 12% 0 0;
-  color: var(--template-text);
-  font-size: clamp(20px, 3.1vw, 44px);
-  line-height: 1.08;
-}
-
-.template-preview-slide--section h4 {
-  margin-top: 15%;
-  font-size: clamp(32px, 5vw, 68px);
-}
-
-.template-preview-subtitle {
-  position: relative;
-  z-index: 1;
-  max-width: 78%;
-  margin-top: 12px;
-  color: color-mix(in srgb, var(--template-text) 76%, transparent);
-  font-size: clamp(9px, 1vw, 14px);
-  line-height: 1.45;
-}
-
-.template-preview-bullets {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 7px;
-  max-width: 84%;
-  margin: 18px 0 0;
-  padding-left: 16px;
-  color: var(--template-text);
-  font-size: clamp(9px, 1vw, 14px);
-  line-height: 1.35;
-}
-
-.template-preview-chapter {
-  position: absolute;
-  right: 9%;
-  bottom: 13%;
-  z-index: 1;
-  color: var(--template-highlight);
-  font-size: clamp(30px, 5vw, 70px);
-  font-weight: 800;
-  letter-spacing: -.08em;
-}
-
-.template-preview-metric {
-  position: absolute;
-  right: 9%;
-  bottom: 14%;
-  z-index: 1;
-  display: grid;
-  gap: 3px;
-  padding: 12px 16px;
-  border-left: 3px solid var(--template-accent);
-  color: var(--template-text);
-  background: color-mix(in srgb, var(--template-text) 8%, transparent);
-}
-
-.template-preview-metric strong {
-  color: var(--template-accent);
-  font-size: clamp(24px, 3.8vw, 52px);
-  line-height: 1;
-}
-
-.template-preview-metric span {
-  font-size: 10px;
-}
-
-.template-preview-footer {
-  position: absolute;
-  right: 9%;
-  bottom: 7%;
-  z-index: 1;
-  color: color-mix(in srgb, var(--template-text) 58%, transparent);
-  font-size: 9px;
-  letter-spacing: .1em;
-}
-
-.template-showcase__thumbs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.template-preview-thumb {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--desk-muted);
-  text-align: left;
-  cursor: pointer;
-}
-
-.template-preview-thumb__canvas {
-  position: relative;
-  display: block;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  padding: 8px;
-  border: 2px solid transparent;
-  background: var(--template-bg);
-  color: var(--template-text);
-}
-
-.template-preview-thumb__image {
-  display: block;
-  width: calc(100% + 16px);
-  height: calc(100% + 16px);
-  margin: -8px;
-  object-fit: cover;
-}
-
-.template-preview-thumb__canvas::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--template-accent);
-}
-
-.template-preview-thumb__canvas span {
-  display: block;
-  font-size: 8px;
-  font-weight: 800;
-  opacity: .7;
-}
-
-.template-preview-thumb__canvas strong {
-  display: block;
-  max-height: 30px;
-  margin-top: 8px;
-  overflow: hidden;
-  font-size: 9px;
-  line-height: 1.2;
-}
-
-.template-preview-thumb small {
-  display: block;
-  margin-top: 4px;
-  overflow: hidden;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.template-preview-thumb.active .template-preview-thumb__canvas {
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 2px rgba(184, 49, 38, .12);
-}
-
-.template-showcase__note {
-  margin-top: 10px;
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.template-showcase__license-note {
-  margin-top: 8px;
-  padding: 8px 9px;
-  border-left: 3px solid #c48d30;
-  color: #7a5c30;
-  background: rgba(255, 248, 226, .72);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.template-card,
-.file-box {
-  border: 1px solid var(--desk-border);
-  border-radius: 10px;
-  background: var(--desk-surface);
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background .18s ease;
-  min-width: 0;
-}
-
-.template-card {
-  min-height: 182px;
-}
-
-.template-card.active {
-  border-color: var(--desk-accent);
-  background: #fffaf5;
-  box-shadow: 0 0 0 3px rgba(184, 49, 38, .11), 0 12px 24px rgba(95, 55, 31, .12);
-}
-
-.template-card:hover {
-  transform: translateY(-2px);
-  border-color: #bda88f;
-  box-shadow: 0 10px 20px rgba(95, 55, 31, .1);
-}
-
-.template-card__cover {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 9px 9px 0 0;
-  background: var(--template-bg);
-}
-
-.template-card__cover img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.template-card__fallback {
-  position: relative;
-  display: grid;
-  align-content: end;
-  height: 100%;
-  padding: 13px;
-  overflow: hidden;
-  color: var(--template-text);
-  background-color: var(--template-bg);
-}
-
-.template-card__fallback.template-preview-design--dark-tech,
-.template-card__fallback.template-preview-design--dark-tech strong {
-  color: #ecfeff;
-}
-
-.template-card__fallback::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--template-accent);
-}
-
-.template-card__fallback span {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  color: var(--template-highlight);
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.template-card__fallback strong {
-  position: relative;
-  z-index: 1;
-  color: inherit;
-  font-size: 16px;
-  line-height: 1.15;
-}
-
-.template-card__selected {
-  position: absolute;
-  top: 9px;
-  left: 9px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  color: #fff;
-  background: var(--desk-accent);
-  box-shadow: 0 2px 8px rgba(78, 20, 15, .28);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .04em;
-}
-
-.template-card__body {
-  display: grid;
-  gap: 5px;
-  padding: 11px 12px 12px;
-}
-
-.template-card__body > strong,
-.file-box strong {
-  display: block;
-  color: var(--desk-text);
-  overflow-wrap: anywhere;
-}
-
-.template-card__body > small {
-  display: block;
-  color: var(--desk-muted);
-  font-size: 11px;
-  line-height: 1.35;
-  display: -webkit-box;
-  min-height: 30px;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.file-box span,
-.field-hint {
-  display: block;
-  margin-top: 6px;
-  color: var(--desk-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.swatches {
-  display: flex;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-.swatches i {
-  width: 13px;
-  height: 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-}
-
-.file-box {
-  position: relative;
-  min-height: 138px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-}
-
-.file-box:focus-within {
-  outline: 3px solid rgba(37, 99, 235, .28);
-  outline-offset: 3px;
-}
-
-.file-box strong {
-  margin-top: 8px;
-}
-
-.file-box input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
+.field-hint { font-size: 13px; color: var(--desk-muted); line-height: 1.65; }
+.compose-actions { align-items: center; justify-content: flex-end; }
+.estimate { margin-right: auto; display: flex; flex-direction: column; font-size: 14px; color: var(--desk-accent); }
+.estimate small { color: var(--desk-muted); }
 
 .actions {
   display: flex;
@@ -2433,9 +1382,8 @@ p {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  border: 2px solid #d84a3a;
-  background: linear-gradient(135deg, #fff7f5 0%, var(--desk-surface) 76%);
-  box-shadow: 4px 4px 0 rgba(184, 49, 38, 0.1), 0 12px 28px rgba(184, 49, 38, 0.12);
+  border: 1px solid var(--desk-border);
+  background: var(--desk-surface);
 }
 
 .failure-hero {
@@ -2452,8 +1400,7 @@ p {
   place-items: center;
   border-radius: 999px;
   color: var(--desk-accent);
-  background: #ffe1dc;
-  box-shadow: inset 0 0 0 8px rgba(255, 255, 255, 0.66);
+  background: var(--desk-tint);
 }
 
 .failure-eyebrow {
@@ -2465,13 +1412,13 @@ p {
 
 .failure-hero h2 {
   margin: 5px 0 0;
-  color: #7d211b;
+  color: var(--desk-text);
   font-size: 25px;
 }
 
 .failure-hero p {
   margin-top: 6px;
-  color: #7b645f;
+  color: var(--desk-muted);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -2479,18 +1426,18 @@ p {
 .failure-reason {
   margin-top: 26px;
   padding: 16px 18px;
-  border-left: 4px solid #d84a3a;
-  background: rgba(255, 255, 255, 0.78);
+  border-left: 4px solid var(--desk-accent);
+  background: var(--desk-bg);
 }
 
 .failure-reason strong {
-  color: #7d211b;
+  color: var(--desk-text);
   font-size: 13px;
 }
 
 .failure-reason p {
   margin: 7px 0 0;
-  color: #5f4843;
+  color: var(--desk-muted);
   font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -2509,7 +1456,7 @@ p {
 
 .failure-hint {
   margin: 14px 0 0;
-  color: #8c716b;
+  color: var(--desk-muted);
   font-size: 13px;
 }
 
@@ -2698,7 +1645,7 @@ p {
   justify-content: space-between;
   gap: 12px;
   margin-top: 10px;
-  color: #475569;
+  color: var(--desk-muted);
   font-size: 12px;
 }
 
@@ -2933,9 +1880,9 @@ p {
   margin-bottom: 14px;
 }
 
-.recent-header h2 {
-  font-size: 18px;
-}
+.recent-header h2 { font-size: 18px; }
+.recent-header p { font-size: 13px; color: var(--desk-muted); margin-top: 5px; line-height: 1.6; }
+.recent-header :deep(.n-button) { flex-shrink: 0; }
 
 .recent-list {
   display: grid;
@@ -2943,40 +1890,25 @@ p {
 }
 
 .recent-item {
-  width: 100%;
-  border: 1px solid var(--desk-border);
-  border-radius: 2px;
-  background: var(--desk-surface);
-  padding: 12px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 10px;
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
+  width: 100%; min-width: 0; padding: 13px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px;
+  border: 1px solid var(--desk-border); border-radius: 11px;
+  background: var(--desk-surface); text-align: left; cursor: pointer;
+  transition: background .2s, border-color .2s;
 }
-
-.recent-item strong {
-  color: var(--desk-text);
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.recent-item span {
-  color: var(--desk-muted);
-  font-size: 12px;
-}
+.recent-item[aria-current=true] { border-color: var(--station-teal); }
+.recent-item:hover { background: var(--desk-soft); }
+.recent-item strong { color: var(--desk-text); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-time { grid-column: 1 / -1; grid-row: 2; color: var(--desk-muted); font-size: 12px; }
+.recent-item :deep(.n-tag) { grid-column: 2; grid-row: 1; justify-self: end; }
 
 .compact-alert {
   margin-bottom: 12px;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1190px) {
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .recent-panel {
@@ -2986,92 +1918,32 @@ p {
 
 @media (max-width: 720px) {
   .container {
-    width: min(100% - 20px, 1180px);
+    width: calc(100% - 28px);
   }
 
   .panel {
     padding: 18px;
   }
 
-  .panel-header,
-  .recent-header {
-    flex-direction: column;
-  }
+  .panel-header { flex-direction: column; }
 
-  .ppt-page-header {
-    flex-direction: column;
-  }
+  .ppt-page-header { position: relative; }
+  .ppt-page-header h1 { padding-right: 98px; }
+  .ppt-page-header .station-action { position: absolute; top: -3px; right: 0; min-height: 38px; padding: 6px 12px; }
 
-  .flow-steps {
-    grid-template-columns: 1fr;
+  .stage-grid, .generation-options__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-
-  .template-grid,
-  .upload-grid,
-  .stage-grid,
-  .generation-options__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .preference-group--wide .output-format-picker:not(.motion-mode-picker) {
-    grid-template-columns: 1fr;
-  }
-
-  .resource-field-block {
-    padding: 14px;
-  }
-
-  .template-selector__header {
-    min-height: 64px;
-    padding: 10px 13px;
-    gap: 10px;
-  }
-
-  .template-selector__selection > small {
-    display: none;
-  }
-
-  .template-selector__body {
-    padding: 13px;
-  }
-
-  .template-selector__intro {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .template-groups {
-    max-height: 420px;
-    padding-right: 5px;
-  }
-
-  .generation-options__header {
-    align-items: flex-start;
-    min-height: 0;
-    padding: 14px;
-  }
-
-  .generation-options__header > strong {
-    display: none;
-  }
-
-  .generation-options__body {
-    gap: 14px;
-    padding: 14px;
-  }
-
-  .preference-group {
-    padding: 13px;
-  }
-
-  .template-picker {
-    grid-template-columns: 1fr;
-  }
-
-  .template-showcase {
-    position: static;
-  }
+  .preference-group--wide .output-format-picker:not(.motion-mode-picker) { grid-template-columns: 1fr; }
+  .generation-options__body { padding: 12px; gap: 14px; }
+  .preference-group { padding: 12px; }
+  .output-setup { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pages { flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .pages .field-label, .pages small { margin: 0; }
+  .pages select { flex: 1; }
+  .generation-options__header { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 5px; }
+  .generation-options__header small { grid-row: 2; grid-column: 1 / -1; }
+  .estimate { flex-basis: 100%; margin-bottom: 4px; }
 
   .preview-workbench {
     grid-template-columns: 78px minmax(0, 1fr);
@@ -3130,9 +2002,6 @@ p {
     justify-content: flex-start;
   }
 
-  .recent-item {
-    grid-template-columns: 1fr;
-  }
 
   .result-toolbar,
   .revision-box__heading {
@@ -3170,18 +2039,21 @@ p {
     white-space: normal;
   }
 
-  .template-showcase__thumbs {
-    gap: 4px;
-  }
+  .output-format-card, .file-box { min-height: 44px; }
+}
 
-  .template-card,
-  .file-box,
-  .output-format-card {
-    min-height: 44px;
-  }
-
-  .page-count-picker {
-    grid-template-columns: 1fr;
-  }
+.workspace-main, .recent-panel, .output-format-card, .preference-group { min-width: 0; }
+.ppt-page-header .station-action { white-space: nowrap; font-size: 14px; }
+@media (max-width: 540px) {
+  .panel { padding: 14px; }
+  .output-format-card { padding: 10px; overflow-wrap: anywhere; }
+  .font-family-control { flex-wrap: wrap; }
+  .font-family-control select { width: 100%; min-width: 0; }
+  .generation-options__body, .preference-group { padding: 10px; min-width: 0; }
+  .actions { flex-wrap: wrap; }
+  .prompt-header label { font-size: 17px; }
+  .file-box { padding: 8px 9px; font-size: 13px; }
+  .pages small { font-size: 12px; }
+  .pages { gap: 8px; }
 }
 </style>

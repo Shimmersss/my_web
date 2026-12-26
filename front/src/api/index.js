@@ -1,63 +1,63 @@
-import { apiUrl, get, post, put, requestWithOptions } from "@/utils/request";
+import { apiUrl, get, post, put, requestWithOptions, getCsrfToken } from "@/utils/request";
 import { requestAndroidDownload } from "@/utils/androidBridge";
 
 // ==================== Zotero 文献 API ====================
 
-/**
- * 获取 Zotero 文献列表（已精简字段）
- * @param {boolean} refresh - 是否异步触发一次完整同步
- */
-export function getZoteroItems(refresh = false) {
-  return get("/zotero/items", refresh ? { refresh: true } : {});
+export function getZoteroSnapshot({ refresh, known, signal }) {
+  const params = new URLSearchParams();
+  if (known) params.set("known", String(known));
+  if (refresh) params.set("refresh", "true");
+  const path = "/zotero/snapshot" + (params.size ? "?" + params : "");
+  return requestWithOptions(path, { signal, cache: "no-store", timeoutMs: 20000 });
 }
 
-/**
- * 获取 Zotero 文献集合（folder）
- */
-export function getZoteroCollections(refresh = false) {
-  return get("/zotero/collections", refresh ? { refresh: true } : {});
-}
 export function submitZoteroAttachmentForTranslation(
   attachmentKey,
   fileName = "",
+  signal,
 ) {
-  return post(
+  return requestWithOptions(
     `/translate/from-zotero/${encodeURIComponent(attachmentKey)}${fileName ? `?fileName=${encodeURIComponent(fileName)}` : ""}`,
-    {},
+    { method: "POST", body: "{}", signal },
   );
 }
 
 // ==================== GitHub 开源项目 API ====================
 
-export function getGithubProjects() {
-  return get("/github-projects");
+export function getGithubProjects(signal) {
+  return requestWithOptions("/github-projects", { signal, timeoutMs: 15000 });
 }
 
-export function getGithubRankings() {
-  return get("/github-projects/rankings");
+export function getGithubRankings({ signal } = {}) {
+  return requestWithOptions("/github-projects/rankings", { signal, timeoutMs: 15000 });
 }
-export function getHomeDailyStatus() {
-  return get("/home/daily-status");
-}
-
-export function loginGithubProjectsAdmin(key) {
-  return post("/github-projects/login", { key });
+export function getHomeDailyStatus({ signal } = {}) {
+  return requestWithOptions("/home/daily-status", { signal, timeoutMs: 15000 });
 }
 
-export function saveGithubProjects(projects, adminKey) {
+export function getWorkspaceTasks({ signal } = {}) {
+  return requestWithOptions("/workspace/tasks", { signal, cache: "no-store", timeoutMs: 15000 });
+}
+
+export function loginGithubProjectsAdmin(key, signal) {
+  return requestWithOptions("/github-projects/login", { method: "POST", body: JSON.stringify({ key }), signal });
+}
+
+export function saveGithubProjects(projects, adminKey, signal) {
   return requestWithOptions("/github-projects", {
     method: "PUT",
     headers: {
       "X-Admin-Key": adminKey,
     },
     body: JSON.stringify(projects),
+    signal,
   });
 }
 
 // ==================== 账号与额度 API ====================
 
 export function getCurrentUser() {
-  return get("/auth/me");
+  return requestWithOptions("/auth/me", { cache: "no-store", timeoutMs: 10000 });
 }
 
 export function loginAccount(username, password) {
@@ -80,16 +80,16 @@ export function claimDailyCheckin() {
   return post("/auth/daily-checkin", {});
 }
 
-export function getDailyCheckinLeaderboard() {
-  return get("/auth/daily-checkin/leaderboard");
+export function getDailyCheckinLeaderboard({ signal } = {}) {
+  return requestWithOptions("/auth/daily-checkin/leaderboard", { signal, timeoutMs: 15000 });
 }
 
-export function getQuotaSettings() {
-  return get("/auth/quota-settings");
+export function getQuotaSettings(signal) {
+  return requestWithOptions("/auth/quota-settings", { signal, timeoutMs: 10000 });
 }
 
 export function getSiteSettings() {
-  return get("/auth/site-settings");
+  return requestWithOptions("/auth/site-settings", { timeoutMs: 10000 });
 }
 
 export function getLatestAndroidApp() {
@@ -146,95 +146,97 @@ export function setMoonlitDisplay(cardId, theme) { return put("/moonlit/display"
 
 // ==================== 留言板与站内通知 API ====================
 
-export function getGuestbookMessages(page = 1) {
-  return get("/guestbook/messages", { page });
-}
-
-export function getGuestbookReplies(messageId, page = 1) {
-  return get(`/guestbook/messages/${encodeURIComponent(messageId)}/replies`, {
-    page,
+function guestbookRequest(path, signal, method = "GET", data) {
+  return requestWithOptions(`/guestbook/${path}`, {
+    method, signal, timeoutMs: 15000, cache: "no-store",
+    ...(data ? { body: JSON.stringify(data) } : {}),
   });
 }
 
-export function getGuestbookContext(entryId) {
-  return get(`/guestbook/entries/${encodeURIComponent(entryId)}/context`);
+export function getGuestbookMessages(page = 1, signal) {
+  return guestbookRequest(`messages?page=${encodeURIComponent(page)}`, signal);
 }
 
-export function createGuestbookMessage(content) {
-  return post("/guestbook/messages", { content });
+export function getGuestbookReplies(messageId, page = 1, signal) {
+  return guestbookRequest(
+    `messages/${encodeURIComponent(messageId)}/replies?page=${encodeURIComponent(page)}`, signal,
+  );
 }
 
-export function createGuestbookReply(messageId, content) {
-  return post(`/guestbook/messages/${encodeURIComponent(messageId)}/replies`, {
-    content,
+export function getGuestbookContext(entryId, signal) {
+  return guestbookRequest(`entries/${encodeURIComponent(entryId)}/context`, signal);
+}
+
+export function createGuestbookMessage(content, signal) {
+  return guestbookRequest("messages", signal, "POST", { content });
+}
+
+export function createGuestbookReply(messageId, content, signal) {
+  return guestbookRequest(`messages/${encodeURIComponent(messageId)}/replies`, signal, "POST", { content });
+}
+
+export function likeGuestbookEntry(entryId, signal) {
+  return guestbookRequest(`entries/${encodeURIComponent(entryId)}/like`, signal, "PUT", {});
+}
+
+export function unlikeGuestbookEntry(entryId, signal) {
+  return guestbookRequest(`entries/${encodeURIComponent(entryId)}/like`, signal, "DELETE");
+}
+
+export function deleteGuestbookEntry(entryId, signal) {
+  return guestbookRequest(`entries/${encodeURIComponent(entryId)}`, signal, "DELETE");
+}
+
+export function getNotifications(page = 1, signal) {
+  return requestWithOptions(`/notifications?page=${encodeURIComponent(page)}`, {
+    signal, timeoutMs: 10000, cache: "no-store",
   });
-}
-
-export function likeGuestbookEntry(entryId) {
-  return put(`/guestbook/entries/${encodeURIComponent(entryId)}/like`, {});
-}
-
-export function unlikeGuestbookEntry(entryId) {
-  return requestWithOptions(
-    `/guestbook/entries/${encodeURIComponent(entryId)}/like`,
-    { method: "DELETE" },
-  );
-}
-
-export function deleteGuestbookEntry(entryId) {
-  return requestWithOptions(
-    `/guestbook/entries/${encodeURIComponent(entryId)}`,
-    { method: "DELETE" },
-  );
-}
-
-export function getNotifications(page = 1) {
-  return get("/notifications", { page });
 }
 
 export function getUnreadNotificationCount() {
-  return get("/notifications/unread-count");
+  return requestWithOptions("/notifications/unread-count", { timeoutMs: 10000 });
 }
 
-export function markNotificationRead(notificationId) {
+export function markNotificationRead(notificationId, signal) {
   return requestWithOptions(
     `/notifications/${encodeURIComponent(notificationId)}/read`,
-    { method: "PATCH" },
+    { method: "PATCH", signal, timeoutMs: 10000 },
   );
 }
 
-export function markAllNotificationsRead() {
-  return post("/notifications/read-all", {});
+export function markAllNotificationsRead(signal) {
+  return requestWithOptions("/notifications/read-all", { method: "POST", body: "{}", signal, timeoutMs: 10000 });
 }
 
-export function getAdminGuestbookEntries(type = "all", page = 1) {
-  return get("/admin/guestbook/entries", { type, page });
+export function getAdminGuestbookEntries(type = "all", page = 1, signal) {
+  const query = new URLSearchParams({ type, page });
+  return requestWithOptions(`/admin/guestbook/entries?${query}`, { signal, timeoutMs: 15000, cache: "no-store" });
 }
 
-export function deleteAdminGuestbookEntry(entryId) {
-  return requestWithOptions(
-    `/admin/guestbook/entries/${encodeURIComponent(entryId)}`,
-    { method: "DELETE" },
-  );
-}
-
-export function getAdminAccounts() {
-  return get("/admin/accounts");
-}
-
-export function createInviteCode({ code, credits, maxUses, expiresAt = "" }) {
-  return post("/admin/accounts/invites", { code, credits, maxUses, expiresAt });
-}
-
-export function updateMatchmakingTrialCode(id, enabled, expiresAt = "") {
-  return requestWithOptions(`/admin/accounts/matchmaking-trial-codes/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ enabled, expiresAt }),
+function adminMutation(method, path, data, signal, timeoutMs = 20000) {
+  return requestWithOptions("/admin/" + path, {
+    method, body: data === undefined ? undefined : JSON.stringify(data), signal, timeoutMs,
   });
 }
 
-export function adjustUserCredits({ userId, amount, note }) {
-  return post("/admin/accounts/credits", { userId, amount, note });
+export function deleteAdminGuestbookEntry(entryId, signal) {
+  return adminMutation("DELETE", `guestbook/entries/${encodeURIComponent(entryId)}`, undefined, signal);
+}
+
+export function getAdminAccounts(signal) {
+  return requestWithOptions("/admin/accounts", { cache: "no-store", signal, timeoutMs: 20000 });
+}
+
+export function createInviteCode({ code, credits, maxUses, expiresAt = "" }, signal) {
+  return adminMutation("POST", "accounts/invites", { code, credits, maxUses, expiresAt }, signal);
+}
+
+export function updateMatchmakingTrialCode(id, enabled, expiresAt = "", signal) {
+  return adminMutation("PATCH", `accounts/matchmaking-trial-codes/${id}`, { enabled, expiresAt }, signal);
+}
+
+export function adjustUserCredits({ userId, amount, note }, signal) {
+  return adminMutation("POST", "accounts/credits", { userId, amount, note }, signal);
 }
 
 export function updateQuotaSettings({
@@ -249,9 +251,9 @@ export function updateQuotaSettings({
   dailyCheckinCredits,
   dailyCheckinMinCredits,
   dailyCheckinMaxCredits,
-}) {
+}, signal) {
   const fallback = dailyCheckinCredits ?? 2;
-  return put("/admin/accounts/settings", {
+  return adminMutation("PUT", "accounts/settings", {
     translationCreditPerPage,
     pptCreditPerTask,
     matchmakingCreditPerReport,
@@ -262,12 +264,12 @@ export function updateQuotaSettings({
     dailyCheckinEnabled,
     dailyCheckinMinCredits: dailyCheckinMinCredits ?? fallback,
     dailyCheckinMaxCredits: dailyCheckinMaxCredits ?? fallback,
-  });
+  }, signal);
 }
 
 // ==================== GPT 生图 API ====================
 
-export async function createImageGenerationTask(payload) {
+export async function createImageGenerationTask(payload, signal) {
   const form = new FormData();
   form.append("prompt", payload.prompt);
   form.append("mode", payload.mode);
@@ -279,9 +281,9 @@ export async function createImageGenerationTask(payload) {
   // Keep a single-file client compatible with the old server contract.
   if (!payload.referenceFiles?.length && payload.referenceFile)
     form.append("referenceFile", payload.referenceFile);
-  const csrf = localStorage.getItem("csrfToken");
+  const csrf = getCsrfToken();
   const response = await fetch(apiUrl("/image-generate/tasks"), {
-    method: "POST",
+    method: "POST", signal,
     credentials: /^https?:\/\//i.test(apiUrl("")) ? "include" : "same-origin",
     headers: csrf ? { "X-CSRF-Token": csrf } : {},
     body: form,
@@ -292,14 +294,16 @@ export async function createImageGenerationTask(payload) {
   return data;
 }
 
-export function getRecentImageGenerations() {
+export function getRecentImageGenerations(signal) {
   return requestWithOptions("/image-generate/recent", {
-    method: "GET",
+    method: "GET", signal, timeoutMs: 15000,
     cache: "no-store",
   });
 }
-export function getImageGenerationStatus(taskId) {
-  return get(`/image-generate/status/${encodeURIComponent(taskId)}`);
+export function getImageGenerationStatus(taskId, { signal } = {}) {
+  return requestWithOptions(`/image-generate/status/${encodeURIComponent(taskId)}`, {
+    signal, timeoutMs: 15000, cache: "no-store",
+  });
 }
 export function imageGenerationResultUrl(taskId) {
   return apiUrl(`/image-generate/result/${encodeURIComponent(taskId)}`);
@@ -310,17 +314,21 @@ export function imageGenerationPreviewUrl(taskId) {
 export function imageGenerationStreamUrl(taskId) {
   return apiUrl(`/image-generate/stream/${encodeURIComponent(taskId)}`);
 }
-export function deleteImageGenerationTask(taskId) {
+export function deleteImageGenerationTask(taskId, signal) {
   return requestWithOptions(
     `/image-generate/tasks/${encodeURIComponent(taskId)}`,
-    { method: "DELETE" },
+    { method: "DELETE", signal, timeoutMs: 15000 },
   );
 }
-export function cancelImageGenerationTask(taskId) {
-  return post(`/image-generate/tasks/${encodeURIComponent(taskId)}/cancel`, {});
+export function cancelImageGenerationTask(taskId, signal) {
+  return requestWithOptions(`/image-generate/tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST", body: "{}", signal, timeoutMs: 15000,
+  });
 }
-export function getPresentationImageAssets() {
-  return get("/image-generate/presentation-assets");
+export function getPresentationImageAssets(signal) {
+  return requestWithOptions("/image-generate/presentation-assets", {
+    signal, timeoutMs: 15000, cache: "no-store",
+  });
 }
 export function presentationImagePreviewUrl(assetId) {
   return apiUrl(
@@ -332,51 +340,44 @@ export function presentationImageResultUrl(assetId) {
     `/image-generate/presentation-assets/${encodeURIComponent(assetId)}/result`,
   );
 }
-export function deletePresentationImageAsset(assetId) {
+export function deletePresentationImageAsset(assetId, signal) {
   return requestWithOptions(
     `/image-generate/presentation-assets/${encodeURIComponent(assetId)}`,
-    { method: "DELETE" },
+    { method: "DELETE", signal, timeoutMs: 15000 },
   );
 }
 
-export function updateAdminApiSettings(settings) {
-  return put("/admin/accounts/api-settings", settings);
+export function updateAdminApiSettings(settings, signal) {
+  return adminMutation("PUT", "accounts/api-settings", settings, signal);
 }
 
-export function testAdminApiSettings(provider, config) {
-  return post("/admin/accounts/api-settings/test", { provider, config });
+export function testAdminApiSettings(provider, config, signal) {
+  return adminMutation("POST", "accounts/api-settings/test", { provider, config }, signal, 90000);
 }
 
-export function requestGithubRankingRefresh() {
-  return post("/admin/accounts/github-ranking/refresh");
+export function requestGithubRankingRefresh(signal) {
+  return adminMutation("POST", "accounts/github-ranking/refresh", {}, signal);
 }
 
-export function updateInviteStatus(id, enabled, expiresAt = "") {
-  return requestWithOptions(`/admin/accounts/invites/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ enabled, expiresAt }),
-  });
+export function updateInviteStatus(id, enabled, expiresAt = "", signal) {
+  return adminMutation("PATCH", `accounts/invites/${id}`, { enabled, expiresAt }, signal);
 }
 
-export function deleteInviteCode(id) {
-  return requestWithOptions(`/admin/accounts/invites/${id}`, {
-    method: "DELETE",
-  });
+export function deleteInviteCode(id, signal) {
+  return adminMutation("DELETE", `accounts/invites/${id}`, undefined, signal);
 }
 
-export function updateAdminUserStatus(id, enabled) {
-  return requestWithOptions(`/admin/accounts/users/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ enabled }),
-  });
+export function updateAdminUserStatus(id, enabled, signal) {
+  return adminMutation("PATCH", `accounts/users/${id}`, { enabled }, signal);
 }
 
-export function resetAdminUserPassword(id, password) {
-  return put(`/admin/accounts/users/${id}/password`, { password });
+export function resetAdminUserPassword(id, password, signal) {
+  return adminMutation("PUT", `accounts/users/${id}/password`, { password }, signal);
 }
 
-export async function getGithubProjectReadme(fullName) {
-  const res = await fetch(`/api/github-projects/${fullName}/readme`);
+export async function getGithubProjectReadme(fullName, signal) {
+  const path = fullName.split("/").map(encodeURIComponent).join("/");
+  const res = await fetch(`/api/github-projects/${path}/readme`, { signal });
   if (!res.ok) throw new Error(await res.text());
   return res.text();
 }
@@ -388,12 +389,12 @@ export async function getGithubProjectReadme(fullName) {
  * @param {File} file - PDF 文件
  * @returns {Promise}
  */
-export async function uploadTranslationFile(file) {
+export async function uploadTranslationFile(file, signal) {
   const formData = new FormData();
   formData.append("file", file);
-  const csrfToken = localStorage.getItem("csrfToken");
+  const csrfToken = getCsrfToken();
   const res = await fetch("/api/translate/upload", {
-    method: "POST",
+    method: "POST", signal,
     credentials: "same-origin",
     headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {},
     body: formData,
@@ -417,20 +418,23 @@ export async function startTranslation(
   endPage,
   fontFamily = "auto",
   qps = 4,
+  signal,
 ) {
-  const csrfToken = localStorage.getItem("csrfToken");
+  const csrfToken = getCsrfToken();
   const res = await fetch(
     `/api/translate/start/${taskId}?startPage=${startPage}&endPage=${endPage}&fontFamily=${encodeURIComponent(fontFamily)}&qps=${qps}`,
     {
-      method: "POST",
+      method: "POST", signal,
       credentials: "same-origin",
       headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {},
     },
   );
   return res.json();
 }
-export function cancelTranslation(taskId) {
-  return post(`/translate/cancel/${encodeURIComponent(taskId)}`, {});
+export function cancelTranslation(taskId, signal) {
+  return requestWithOptions(`/translate/cancel/${encodeURIComponent(taskId)}`, {
+    method: "POST", body: "{}", signal, timeoutMs: 15000,
+  });
 }
 
 /**
@@ -438,17 +442,17 @@ export function cancelTranslation(taskId) {
  * @param {string} taskId
  * @returns {Promise}
  */
-export function getTranslationStatus(taskId) {
-  return get(`/translate/status/${taskId}`);
+export function getTranslationStatus(taskId, signal) {
+  return requestWithOptions(`/translate/status/${encodeURIComponent(taskId)}`, { signal, timeoutMs: 15000 });
 }
 
 /**
  * 获取最近翻译任务
  * @returns {Promise}
  */
-export function getRecentTranslations() {
+export function getRecentTranslations(signal) {
   return requestWithOptions("/translate/recent", {
-    method: "GET",
+    method: "GET", signal, timeoutMs: 15000,
     cache: "no-store",
   });
 }
@@ -474,11 +478,11 @@ export function downloadTranslation(taskId) {
  * @param {string} taskId
  * @returns {Promise<Blob>}
  */
-export async function getTranslatedPdfBlob(taskId, mode = "translated") {
+export async function getTranslatedPdfBlob(taskId, mode = "translated", signal) {
   const res = await fetch(
     `/api/translate/download-pdf/${taskId}?mode=${encodeURIComponent(mode)}`,
     {
-      credentials: "same-origin",
+      credentials: "same-origin", signal,
     },
   );
   if (!res.ok) {
@@ -495,11 +499,11 @@ export async function getTranslatedPdfBlob(taskId, mode = "translated") {
 /**
  * 获取图片翻译后的 PNG Blob（用于页面内预览）
  */
-export async function getTranslatedImageBlob(taskId, mode = "translated") {
+export async function getTranslatedImageBlob(taskId, mode = "translated", signal) {
   const res = await fetch(
     `/api/translate/download-image/${taskId}?mode=${encodeURIComponent(mode)}`,
     {
-      credentials: "same-origin",
+      credentials: "same-origin", signal,
     },
   );
   if (!res.ok) {
@@ -562,6 +566,7 @@ export async function createPptGenerationTask({
   sourceFile,
   paperFile,
   idempotencyKey,
+  signal,
 }) {
   const formData = new FormData();
   if (prompt?.trim()) formData.append("prompt", prompt.trim());
@@ -604,9 +609,9 @@ export async function createPptGenerationTask({
   if (sourceFile || paperFile)
     formData.append("sourceFile", sourceFile || paperFile);
 
-  const csrfToken = localStorage.getItem("csrfToken");
+  const csrfToken = getCsrfToken();
   const res = await fetch(apiUrl("/ppt-generate/tasks"), {
-    method: "POST",
+    method: "POST", signal,
     credentials: /^https?:\/\//i.test(apiUrl("")) ? "include" : "same-origin",
     headers: {
       ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
@@ -621,8 +626,8 @@ export async function createPptGenerationTask({
   return data;
 }
 
-export function getPptTemplates() {
-  return get("/ppt-generate/templates");
+export function getPptTemplates(signal) {
+  return requestWithOptions("/ppt-generate/templates", { signal, timeoutMs: 15000 });
 }
 
 export function getPptPreview(taskId, accessToken, options = {}) {
@@ -684,27 +689,29 @@ function pptTaskHeaders(accessToken) {
   return accessToken ? { "X-Ppt-Task-Token": accessToken } : {};
 }
 
-export function getPptGenerationStatus(taskId, accessToken) {
-  return requestWithOptions(`/ppt-generate/status/${taskId}`, {
-    method: "GET",
+export function getPptGenerationStatus(taskId, accessToken, signal) {
+  return requestWithOptions(`/ppt-generate/status/${encodeURIComponent(taskId)}`, {
+    method: "GET", signal, timeoutMs: 15000,
     headers: pptTaskHeaders(accessToken),
   });
 }
 
-export function cancelPptGenerationTask(taskId) {
-  return post(`/ppt-generate/tasks/${encodeURIComponent(taskId)}/cancel`, {});
+export function cancelPptGenerationTask(taskId, signal) {
+  return requestWithOptions(`/ppt-generate/tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST", body: "{}", signal, timeoutMs: 15000,
+  });
 }
 
 export async function revisePptGenerationTask(
   taskId,
   accessToken,
-  { prompt = "", idempotencyKey } = {},
+  { prompt = "", idempotencyKey, signal } = {},
 ) {
-  const csrfToken = localStorage.getItem("csrfToken");
+  const csrfToken = getCsrfToken();
   const res = await fetch(
     apiUrl(`/ppt-generate/tasks/${encodeURIComponent(taskId)}/revise`),
     {
-      method: "POST",
+      method: "POST", signal,
       credentials: /^https?:\/\//i.test(apiUrl("")) ? "include" : "same-origin",
       headers: {
         "Content-Type": "application/json",
@@ -721,9 +728,9 @@ export async function revisePptGenerationTask(
   return data;
 }
 
-export function getRecentPptGenerations(accessTokens = []) {
+export function getRecentPptGenerations(accessTokens = [], signal) {
   return requestWithOptions("/ppt-generate/recent", {
-    method: "GET",
+    method: "GET", signal, timeoutMs: 15000,
     headers: accessTokens.length
       ? { "X-Ppt-Task-Tokens": accessTokens.join(",") }
       : {},
@@ -737,7 +744,7 @@ export async function downloadGeneratedPpt(
   outputFormat = "pptx",
   artifact = "pptx",
 ) {
-  const csrfToken = localStorage.getItem("csrfToken");
+  const csrfToken = getCsrfToken();
   const headers = {
     ...(accessToken ? { "X-Ppt-Task-Token": accessToken } : {}),
     ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),

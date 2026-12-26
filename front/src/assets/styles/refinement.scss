@@ -1,13 +1,10 @@
 // Shared visual rhythm; page-specific layouts and all report canvases stay local.
 #app {
-  .n-layout, .n-layout-content { background: var(--desk-bg); }
-  .n-layout-header { background: var(--desk-glass); }
-
   :is(.tool-page, .open-source-page) { padding-top: clamp(28px, 4vw, 56px); }
   :is(.tool-page__header, .page-head, .studio-heading) { margin-bottom: 32px; }
   :is(.tool-page__header, .page-head, .studio-heading) h1 {
     color: var(--desk-text);
-    font-family: 'Noto Serif SC', 'Songti SC', Georgia, serif;
+    font-family: var(--station-serif);
     font-size: clamp(28px, 3.2vw, 42px);
     font-weight: 500;
     letter-spacing: -.035em;
@@ -19,39 +16,23 @@
   .ppt-page :is(.panel, .recent-panel),
   .translate-page .recent-section,
   .publications-page .sidebar,
-  .open-source-page :is(.toolbar, .ranking-panel, .project-card),
+  .open-source-page :is(.toolbar, .project-card),
   .image-studio :is(.control-panel, .result-panel),
-  .guestbook-page .message-card,
   .download-page .download-card,
-  .admin-page :is(.admin-header, .admin-panel, .stat-card) {
+  .admin-page :is(.admin-panel, .stat-card) {
     border-color: var(--desk-border);
     border-radius: var(--desk-radius);
     background: var(--desk-surface);
     box-shadow: var(--desk-shadow);
   }
 
+  .open-source-page .ranking-panel { border-radius: var(--desk-radius); border-color: var(--desk-border); }
   .image-studio { background: var(--desk-bg); }
   .image-studio .mode-tabs { border-radius: 10px; background: var(--desk-soft); }
   .image-studio .mode-tabs button { border-radius: 7px; }
   .image-studio .upload-drop { border-radius: 12px; }
   .image-studio .history-card { border-radius: 12px; overflow: hidden; }
   .download-page :is(.release-panel, .address-panel) { border-radius: 12px; }
-
-  .app-header {
-    background: var(--desk-glass);
-    border-bottom-color: var(--desk-border);
-    backdrop-filter: blur(16px);
-  }
-  .app-header .logo-text { color: var(--desk-text); font-weight: 500; }
-  .app-header .header-actions { border-left-color: var(--desk-border); }
-  .app-header .account-button {
-    background: var(--desk-surface);
-    border-color: var(--desk-border);
-    color: var(--desk-text);
-  }
-  .app-header .n-menu-item-content--selected { background: var(--desk-tint); }
-  .app-footer { background: var(--desk-bg); border-top: 1px solid var(--desk-border); }
-  .app-footer .footer-bottom { border-top-color: var(--desk-border); }
 
   .n-button { transition: background-color .2s ease, box-shadow .2s ease, transform .2s var(--desk-ease); }
   .n-button:not(:disabled):active { transform: translateY(1px); }
@@ -67,9 +48,10 @@
   @media (max-width: 640px) {
     :is(.tool-page__header, .page-head, .studio-heading) { margin-bottom: 24px; }
     .tool-page { padding-top: 26px; }
-    .app-header { backdrop-filter: none; background: var(--desk-surface); }
   }
 }
+
+html:has(dialog[open]) { overflow-y: hidden; }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--desk-accent);
@@ -94,4 +76,38 @@
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .boarding-train::view-transition-old(root) {
+    animation: platform-dim .66s ease both;
+    mix-blend-mode: normal;
+  }
+  .boarding-train::view-transition-new(root) {
+    animation: open-window .68s cubic-bezier(.39, .04, .18, 1) both;
+    mix-blend-mode: normal;
+  }
+  .theme-wipe::view-transition-old(root),
+  .theme-wipe::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  .theme-wipe::view-transition-new(root) {
+    animation: reveal-theme .63s cubic-bezier(.46, .03, .18, 1) both;
+  }
+}
+
+@keyframes platform-dim {
+  to { opacity: .35; }
+}
+
+@keyframes open-window {
+  from { clip-path: var(--platform-clip); opacity: 0; }
+  33% { opacity: 1; }
+  to { clip-path: inset(0 0 0 0 round 0); }
+}
+
+@keyframes reveal-theme {
+  from { clip-path: circle(0 at var(--switch-x) var(--switch-y)); }
+  to { clip-path: circle(145vmax at var(--switch-x) var(--switch-y)); }
 }

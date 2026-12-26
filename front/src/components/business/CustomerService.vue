@@ -1,12 +1,8 @@
 <template>
   <div class="customer-service">
-    <!-- 悬浮按钮 -->
-    <button class="float-btn" type="button" aria-label="邮件联系" @click="showMailForm = true">
-      <n-icon size="28" color="#fff">
-        <MailOutline />
-      </n-icon>
+    <button class="mail-link" type="button" @click="showMailForm = true">
+      <n-icon size="18"><MailOutline /></n-icon>邮件联系
     </button>
-
     <!-- 邮件表单 -->
     <n-modal v-model:show="showMailForm" preset="card" :style="{ width: 'min(92vw, 520px)' }" title="邮件联系">
       <div class="mail-panel">
@@ -100,36 +96,11 @@ const copyEmail = async () => {
 <style scoped lang="scss">
 @use '@/assets/styles/variables' as *;
 
-.customer-service {
-  .float-btn {
-    appearance: none;
-    border: 0;
-    padding: 0;
-    position: fixed;
-    bottom: $spacing-xl;
-    right: $spacing-xl;
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    background: $primary-color;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    box-shadow: $shadow-lg;
-    transition: all $transition-base;
-    z-index: 999;
-
-    &:hover {
-      transform: scale(1.1);
-      box-shadow: 0 8px 40px rgba(24, 144, 255, 0.4);
-    }
-
-    &:focus-visible {
-      outline: 3px solid rgba(24, 144, 255, 0.35);
-      outline-offset: 4px;
-    }
-  }
+.mail-link {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 8px 0; color: var(--desk-muted); background: none; border: 0;
+  &:hover { color: var(--desk-accent); }
+}
 
   .mail-panel {
     display: grid;
@@ -137,7 +108,7 @@ const copyEmail = async () => {
 
     .mail-hint {
       margin: 0;
-      color: $text-color-secondary;
+      color: var(--desk-muted);
       line-height: $line-height;
     }
 
@@ -146,9 +117,9 @@ const copyEmail = async () => {
       align-items: center;
       gap: $spacing-sm;
       padding: $spacing-sm $spacing-md;
-      background: $bg-color-secondary;
+      background: var(--desk-soft);
       border-radius: $border-radius-base;
-      color: $text-color;
+      color: var(--desk-text);
       font-weight: 600;
 
       span {
@@ -169,30 +140,8 @@ const copyEmail = async () => {
       gap: $spacing-sm;
     }
   }
-}
-
-@media (max-width: 768px) {
-  .customer-service {
-    .float-btn {
-      bottom: $spacing-lg;
-      right: $spacing-lg;
-      width: 50px;
-      height: 50px;
-    }
-  }
-}
-
 @media (max-width: 420px) {
-  .customer-service {
-    .mail-address,
-    .mail-actions {
-      align-items: stretch;
-      flex-direction: column;
-    }
-
-    .mail-actions :deep(.n-button) {
-      width: 100%;
-    }
-  }
+  .mail-panel :is(.mail-address, .mail-actions) { align-items: stretch; flex-direction: column; }
+  .mail-panel .mail-actions :deep(.n-button) { width: 100%; }
 }
 </style>

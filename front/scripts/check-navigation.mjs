@@ -1,29 +1,39 @@
 import assert from 'node:assert/strict'
-import { buildDesktopMenuOptions, resolveMenuPath } from '../src/utils/navigation.js'
+import { readFileSync } from 'node:fs'
+import { findTools, resolveMenuPath, tools, visibleTools } from '../src/utils/navigation.js'
 
-const items = [
-  { key: 'Publications', label: '文献' },
-  { key: 'Translate', label: '翻译' },
-  { key: 'Contact', label: 'PPT 生成' },
-  { key: 'ImageGenerate', label: 'GPT 生图' },
-  { key: 'Matchmaking', label: '月下占卜' },
-  { key: 'News', label: 'GitHub 项目' },
-  { key: 'Guestbook', label: '留言板' },
-  { key: 'Admin', label: '后台' },
-]
+const router = readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8')
+for (const tool of tools) assert.ok(router.includes("path: '" + tool.path + "'"), tool.path)
+assert.equal(new Set(tools.map(t => t.key)).size, tools.length)
+for (const [key, path] of Object.entries({
+  Publications: '/publications', Contact: '/contact', News: '/news',
+  Matchmaking: '/tarot-reading', MoonlitDraw: '/moonlit-draw', More: ''
+})) assert.equal(resolveMenuPath(key), path)
 
-const desktop = buildDesktopMenuOptions(items)
-assert.deepEqual(desktop.map(item => item.key), [
-  'Translate', 'ImageGenerate', 'Matchmaking', 'News', 'Guestbook', 'Admin', 'More'
-])
-assert.deepEqual(desktop.at(-1).children.map(item => item.key), ['Publications', 'Contact'])
-assert.equal(desktop.find(item => item.key === 'News').label, 'GitHub 项目')
-assert.equal(desktop.find(item => item.key === 'Guestbook').label, '留言板')
-assert.equal(resolveMenuPath('Publications'), '/publications')
-assert.equal(resolveMenuPath('Contact'), '/contact')
-assert.equal(resolveMenuPath('News'), '/news')
-assert.equal(resolveMenuPath('Matchmaking'), '/tarot-reading')
-assert.equal(desktop.find(item => item.key === 'Matchmaking').label, '月下占卜')
-assert.equal(resolveMenuPath('More'), '')
-
-console.log('[navigation-check] desktop primary and More groups verified')
+const guest = {
+  isPaused: key => key === 'Contact', isLoggedIn: false, isRoot: false,
+  visibility: { Translate: 'USER', ImageGenerate: 'ROOT', Matchmaking: 'USER' }
+}
+const rows = visibleTools(guest, true)
+const lookup = (list, key) => list.find(item => item.key === key)
+assert.equal(lookup(rows, 'Translate').needsLogin, true)
+assert.equal(lookup(rows, 'Matchmaking').needsLogin, false)
+for (const key of ['Contact', 'Admin', 'DownloadApp', 'ImageGenerate']) assert.ok(!lookup(rows, key))
+assert.deepEqual(findTools(rows, ' PDF 断行 ').map(t => t.key), ['Excerpt'])
+assert.deepEqual(findTools(rows, 'ｚｏｔｅｒｏ').map(t => t.key), ['Publications'])
+assert.equal(findTools(rows, 'star')[0].path, '/news')
+assert.equal(findTools(rows, 'ppt').length, 0)
+const trial = visibleTools({ ...guest, isLoggedIn: true, isMatchmakingTrial: true })
+for (const key of ['Translate', 'Tasks', 'MoonlitDraw', 'ImageGenerate', 'Admin']) assert.ok(!lookup(trial, key))
+assert.ok(lookup(trial, 'Matchmaking'))
+assert.equal(findTools(trial, '极光').length, 0)
+assert.equal(findTools(rows, '  ＡＵＲＯＲＡ  ')[0].path, '/focus?window=1&sky=aurora')
+assert.equal(findTools(rows, '雨景')[0].path, '/focus?window=1&sky=rain')
+assert.equal(findTools(rows, '车窗 黄昏')[0].path, '/focus?window=1&sky=sunset')
+assert.equal(findTools(rows, '明信片')[0].path, '/focus?window=1')
+assert.equal(findTools(rows, '').length, rows.length)
+assert.equal(findTools(visibleTools({ ...guest, isPaused: key => key === 'Focus' }), '极光').length, 0)
+const root = visibleTools({ ...guest, isLoggedIn: true, isRoot: true }, true)
+for (const key of ['Admin', 'DownloadApp', 'ImageGenerate', 'Tasks']) assert.ok(lookup(root, key))
+assert.ok(!lookup(root, 'Contact'))
+console.log('[navigation-check] routes, account boundaries, pauses and search verified')

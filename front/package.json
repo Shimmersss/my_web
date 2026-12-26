@@ -1,12 +1,12 @@
 {
   "name": "high-end-corporate-website",
   "version": "1.0.0",
-  "description": "高端企业官网模板 - Vue 3 + Vite + Naive UI",
+  "description": "闪闪小站 · 中文个人工具站",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "prepare:pptd-editor": "node scripts/prepare-pptd-editor.mjs",
-    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
+    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run test:workbench && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
     "check:navigation": "node scripts/check-navigation.mjs",
     "check:matchmaking-trial": "node scripts/check-matchmaking-trial.mjs",
     "check:pwa": "node scripts/check-pwa.mjs dist",
@@ -14,10 +14,16 @@
     "check:pdf-preview": "node scripts/check-pdf-preview.mjs",
     "check:android-webview": "node scripts/check-android-webview.mjs",
     "preview": "vite preview",
+    "preview:local": "node scripts/preview-local.mjs",
+    "test:preview": "node scripts/verify-preview.mjs",
+    "test:workbench": "node --test scripts/workbench.test.mjs scripts/bibliography.test.mjs",
     "test:task-poller": "node --test scripts/task-poller.test.mjs scripts/request.test.mjs",
     "test:tarot-reading": "node --test scripts/tarot-reading.test.mjs"
   },
   "dependencies": {
+    "@citation-js/core": "0.8.2",
+    "@citation-js/plugin-bibtex": "0.8.2",
+    "@citation-js/plugin-ris": "0.8.2",
     "@vicons/ionicons5": "^0.12.0",
     "dompurify": "^3.4.7",
     "marked": "^18.0.4",

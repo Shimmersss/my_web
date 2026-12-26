@@ -1,85 +1,40 @@
 <template>
-  <main class="admin-page">
+  <div class="admin-page">
     <div class="admin-shell">
       <header class="admin-header">
-        <div class="admin-header__copy">
-          <div class="admin-header__eyebrow">
-            <span class="eyebrow">CONTROL CENTER / ROOT ONLY</span>
-            <span class="admin-live"><i aria-hidden="true"></i>已连接</span>
-          </div>
-          <h1>运营管理中心</h1>
-          <p>统一管理访问、能力配置、额度和内容审核。</p>
+        <div>
+          <h1>小站管理</h1>
+          <p v-if="auth.isRoot" class="admin-live" :class="{ ready: loadedAt && !readFailed, failed: readFailed }" role="status">
+            <i aria-hidden="true"></i>
+            {{ loading ? '正在读取账号数据…' : readFailed ? '读取失败' : '账号数据已更新' }}
+            <time v-if="loadedAt">{{ readFailed ? '上次更新 ' : '' }}{{ loadedAt }}</time>
+          </p>
         </div>
-        <div class="admin-header__actions">
-          <span class="admin-role">ROOT · 管理模式</span>
-          <button class="ghost" @click="loadDashboard">刷新数据</button>
-        </div>
+        <button v-if="auth.isRoot" class="ghost" :disabled="loading" @click="loadDashboard()">
+          <n-icon size="17" :class="{ refreshing: loading }"><RefreshOutline /></n-icon>{{ readFailed ? '重新读取' : '刷新账目' }}
+        </button>
       </header>
       <n-alert v-if="!auth.isRoot" type="warning" title="需要 root 账户登录" />
-      <n-alert
-        v-if="errorMsg"
-        type="error"
-        :title="errorMsg"
-        closable
-        @close="errorMsg = ''"
-      />
-      <template v-if="auth.isRoot">
-        <section id="overview" class="admin-overview">
-          <div class="admin-overview__heading">
-            <div>
-              <span class="eyebrow">OVERVIEW</span>
-              <h2>今日概览</h2>
-            </div>
-            <p>先看运行状态，再处理访问、模型和账本配置。</p>
-          </div>
-          <section class="stat-grid" aria-label="后台统计概览">
-            <div v-for="item in statCards" :key="item.label" class="stat-card">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-              <small>{{ item.hint }}</small>
-            </div>
-          </section>
+      <n-alert v-if="errorMsg" type="error" :title="errorMsg" closable @close="errorMsg = ''" />
+      <template v-if="auth.isRoot && loadedAt">
+        <section id="overview" class="stat-grid" aria-label="累计数据">
+          <button v-for="item in statCards" :key="item.label" type="button" class="stat-card" @click="openStat(item)">
+            <span>{{ item.label }}<n-icon size="21"><component :is="item.icon" /></n-icon></span>
+            <strong>{{ item.value }}</strong>
+            <small>{{ item.hint }}</small>
+          </button>
         </section>
-
         <div class="admin-workspace">
-          <aside class="admin-index" aria-label="后台分区导航">
-            <div class="admin-index__heading">
-              <span class="eyebrow">CONTROL INDEX</span>
-              <strong>管理目录</strong>
-            </div>
-            <nav>
-              <a href="#overview">总览 <span>01</span></a>
-              <p>访问与社区</p>
-              <a href="#access-panel">节目权限 <span>02</span></a>
-              <a href="#announcement-panel">站点公告 <span>03</span></a>
-              <a href="#community-panel">留言审核 <span>04</span></a>
-              <p>能力与运行</p>
-              <a href="#providers-panel">通用 API <span>05</span></a>
-              <a href="#presentation-panel">演示生成 <span>06</span></a>
-              <a href="#image-panel">图片服务 <span>07</span></a>
-              <a href="#storage-panel">任务保留 <span>08</span></a>
-              <a href="#ranking-panel">GitHub 榜单 <span>09</span></a>
-              <p>账号与账本</p>
-              <a href="#billing-panel">计费规则 <span>10</span></a>
-              <a href="#invites-panel">邀请码 <span>11</span></a>
-              <a href="#matchmaking-trial-panel">内测码 <span>12</span></a>
-              <a href="#users-panel">用户与流水 <span>13</span></a>
-              <a href="#matchmaking-panel">占卜模型 <span>14</span></a>
-            </nav>
-            <div class="admin-index__note">
-              <span class="admin-index__note-dot" aria-hidden="true"></span>
-              <p>修改后请点击对应面板的保存按钮，配置才会对新任务生效。</p>
-            </div>
-          </aside>
-
-          <div class="admin-content">
-        <section id="access-panel" class="admin-panel">
+          <AdminDirectory :active="panel" @pick="pickPanel" />
+          <div ref="content" class="admin-content" role="region" aria-label="当前管理分区" tabindex="-1">
+            <AccountLedger ref="ledger" :panel="panel" :users="users" :transactions="transactions"
+              @reload="loadDashboard()" @reset="openPasswordReset" @history="pickPanel('transactions-panel')" />
+        <section v-show="panel === 'access-panel'" id="access-panel" class="admin-panel" :inert="savingPanel === 'access-panel'" :aria-busy="savingPanel === 'access-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">PROGRAM VISIBILITY</span>
-              <h2>节目可见范围</h2>
+              <h2>栏目可见范围</h2>
             </div>
-            <button class="primary" @click="saveVisibility">
+            <button class="primary" :disabled="!!savingPanel" @click="savePanel(saveVisibility)">
               保存可见范围
             </button>
           </div>
@@ -99,14 +54,13 @@
             >
           </div>
         </section>
-        <section id="announcement-panel" class="admin-panel">
+        <section v-show="panel === 'announcement-panel'" id="announcement-panel" class="admin-panel" :inert="savingPanel === 'announcement-panel'" :aria-busy="savingPanel === 'announcement-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">SITE ANNOUNCEMENT</span>
               <h2>站点公告</h2>
             </div>
-            <button class="primary" :disabled="announcementSaving" @click="saveAnnouncement">
-              {{ announcementSaving ? "保存中…" : "保存公告" }}
+            <button class="primary" :disabled="!!savingPanel" @click="savePanel(saveAnnouncement)">
+              {{ savingPanel === 'announcement-panel' ? "保存中…" : "保存公告" }}
             </button>
           </div>
           <p class="panel-desc">
@@ -122,13 +76,12 @@
               </select></label>
           </div>
         </section>
-        <section id="community-panel" class="admin-panel">
+        <section v-show="panel === 'community-panel'" id="community-panel" class="admin-panel">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">GUESTBOOK MODERATION</span>
               <h2>留言管理</h2>
             </div>
-            <select v-model="guestbookType" @change="loadGuestbook(1)">
+            <select v-model="guestbookType" aria-label="留言类型" @change="loadGuestbook(1)">
               <option value="all">全部内容</option>
               <option value="message">主留言</option>
               <option value="reply">回复</option>
@@ -197,17 +150,16 @@
             </button>
           </div>
         </section>
-        <section id="providers-panel" class="admin-panel">
+        <section v-show="panel === 'providers-panel'" id="providers-panel" class="admin-panel" :inert="savingPanel === 'providers-panel'" :aria-busy="savingPanel === 'providers-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">RUNTIME CONFIGURATION</span>
               <h2>API 与模型配置</h2>
             </div>
-            <button class="primary" @click="saveApiSettings">保存配置</button>
+            <button class="primary" :disabled="!!savingPanel" @click="savePanel(saveApiSettings)">保存配置</button>
           </div>
           <p class="panel-desc">
             修改后立即对新任务生效。API Key
-            只显示末四位；留空表示保留原密钥。可先测试当前表单配置，再决定是否保存。
+            只显示末四位，留空保留原密钥。可先测试当前表单配置，再决定是否保存。
           </p>
           <div class="provider-grid">
             <div
@@ -232,7 +184,7 @@
                 >
               </div>
               <n-input
-                v-model:value="apiForm[provider.key].baseUrl"
+                v-model:value="apiForm[provider.key].baseUrl" :input-props="{ 'aria-label': provider.name + ' 地址', autocomplete: 'off' }"
                 placeholder="Base URL"
               /><label
                 v-if="provider.key === 'llm'"
@@ -247,22 +199,21 @@
                 ></label
               ><n-input
                 v-if="provider.key === 'llm' || provider.key === 'babeldoc'"
-                v-model:value="apiForm[provider.key].model"
+                v-model:value="apiForm[provider.key].model" :input-props="{ 'aria-label': provider.name + ' 模型名称', autocomplete: 'off' }"
                 class="field-gap"
                 placeholder="模型名称"
               /><n-input
                 v-if="provider.key === 'zotero'"
-                v-model:value="apiForm.zotero.userId"
+                v-model:value="apiForm.zotero.userId" :input-props="{ 'aria-label': 'Zotero 用户 ID', autocomplete: 'off' }"
                 class="field-gap"
                 placeholder="Zotero User ID"
-              /><n-input
-                v-if="provider.key === 'research'"
-                v-model:value="apiForm.research.maxSearches"
+              /><n-input-number
+                v-if="provider.key === 'research'" :min="1" :max="12" :precision="0"
+                v-model:value="apiForm.research.maxSearches" :input-props="{ 'aria-label': '单任务最大检索次数', autocomplete: 'off' }"
                 class="field-gap"
-                type="number"
                 placeholder="单任务最大检索次数"
               /><n-input
-                v-model:value="apiForm[provider.key].apiKey"
+                v-model:value="apiForm[provider.key].apiKey" :input-props="{ 'aria-label': provider.name + ' 密钥', autocomplete: 'off' }"
                 class="field-gap"
                 type="password"
                 show-password-on="click"
@@ -275,7 +226,7 @@
               <div class="provider-actions">
                 <button
                   class="small"
-                  :disabled="testingProvider === provider.key"
+                  :disabled="!!testingProvider"
                   @click="testApiConnection(provider.key)"
                 >
                   {{
@@ -294,13 +245,12 @@
             </div>
           </div>
         </section>
-        <section id="presentation-panel" class="admin-panel">
+        <section v-show="panel === 'presentation-panel'" id="presentation-panel" class="admin-panel" :inert="savingPanel === 'presentation-panel'" :aria-busy="savingPanel === 'presentation-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">PRESENTATION ENGINE</span>
               <h2>Codex 演示生成</h2>
             </div>
-            <button class="primary" @click="saveCodexPptSettings">
+            <button class="primary" :disabled="!!savingPanel" @click="savePanel(saveCodexPptSettings)">
               保存 Codex 配置
             </button>
           </div>
@@ -355,11 +305,11 @@
               >
             </div>
             <n-input
-              v-model:value="codexPptForm.providerBaseUrl"
+              v-model:value="codexPptForm.providerBaseUrl" :input-props="{ 'aria-label': '演示生成服务地址', autocomplete: 'off' }"
               class="field-gap"
               placeholder="CCSwitch Responses Base URL（例如 https://relay.example.com；留空走默认 OpenAI）"
             /><n-input
-              v-model:value="codexPptForm.apiKey"
+              v-model:value="codexPptForm.apiKey" :input-props="{ 'aria-label': '演示生成密钥', autocomplete: 'off' }"
               type="password"
               show-password-on="click"
               :placeholder="
@@ -378,7 +328,7 @@
             <div class="provider-actions">
               <button
                 class="small"
-                :disabled="testingProvider === 'codexPpt'"
+                :disabled="!!testingProvider"
                 @click="testCodexPptConnection"
               >
                 {{
@@ -398,13 +348,12 @@
             </div>
           </div>
         </section>
-        <section id="image-panel" class="admin-panel">
+        <section v-show="panel === 'image-panel'" id="image-panel" class="admin-panel" :inert="savingPanel === 'image-panel'" :aria-busy="savingPanel === 'image-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">SHARED IMAGE API</span>
               <h2>GPT Image 2 生图</h2>
             </div>
-            <button class="primary" @click="saveImageGenerationSettings">
+            <button class="primary" :disabled="!!savingPanel" @click="savePanel(saveImageGenerationSettings)">
               保存生图配置
             </button>
           </div>
@@ -429,7 +378,7 @@
               >
             </div>
             <n-input
-              v-model:value="imageGenerationForm.baseUrl"
+              v-model:value="imageGenerationForm.baseUrl" :input-props="{ 'aria-label': '图片服务地址', autocomplete: 'off' }"
               placeholder="https://api.openai.com/v1 或完整 /images/generations 地址"
             />
             <div class="form-grid">
@@ -451,7 +400,7 @@
               /></label>
             </div>
             <n-input
-              v-model:value="imageGenerationForm.apiKey"
+              v-model:value="imageGenerationForm.apiKey" :input-props="{ 'aria-label': '图片服务密钥', autocomplete: 'off' }"
               type="password"
               show-password-on="click"
               :placeholder="
@@ -466,7 +415,7 @@
             <div class="provider-actions">
               <button
                 class="small"
-                :disabled="testingProvider === 'imageGeneration'"
+                :disabled="!!testingProvider"
                 @click="testImageGenerationConnection"
               >
                 {{
@@ -486,96 +435,36 @@
             </div>
           </div>
         </section>
-        <section id="storage-panel" class="admin-panel">
+        <section v-show="panel === 'storage-panel'" id="storage-panel" class="admin-panel" :inert="savingPanel === 'storage-panel'" :aria-busy="savingPanel === 'storage-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">TASK STORAGE</span>
               <h2>任务文件保留</h2>
             </div>
-            <button class="primary" @click="savePptRetention">
+            <button class="primary" :disabled="!!savingPanel || !changedRetention.length" @click="savePanel(saveRetention)">
               保存保留配置
             </button>
           </div>
           <p class="panel-desc">
-            PPT、文献翻译、GPT 生图、演示生图素材和占卜报告分别按用户及全站总量清理；占卜报告仍受 30 天期限约束。
+            每类任务单独设置用户和全站上限。保存时只更新有改动的类别，超出上限的历史文件可能被永久删除。占卜报告最长保留 30 天。
           </p>
           <div class="retention-grid">
-            <div>
-              <h3>PPT 生成</h3>
-              <label
-                >每用户最多保留（条）<n-input-number
-                  v-model:value="pptRetentionForm.maxPerUser"
-                  :min="1"
-                  :max="100" /></label
-              ><label
-                >全站最多保留（条）<n-input-number
-                  v-model:value="pptRetentionForm.maxTotal"
-                  :min="1"
-                  :max="1000"
-              /></label>
-            </div>
-            <div>
-              <h3>文献翻译</h3>
-              <label
-                >每用户最多保留（条）<n-input-number
-                  v-model:value="translationRetentionForm.maxPerUser"
-                  :min="1"
-                  :max="100" /></label
-              ><label
-                >全站最多保留（条）<n-input-number
-                  v-model:value="translationRetentionForm.maxTotal"
-                  :min="1"
-                  :max="1000"
-              /></label>
-            </div>
-            <div>
-              <h3>GPT 生图</h3>
-              <label
-                >每用户最多保留（条）<n-input-number
-                  v-model:value="imageRetentionForm.maxPerUser"
-                  :min="1"
-                  :max="100" /></label
-              ><label
-                >全站最多保留（条）<n-input-number
-                  v-model:value="imageRetentionForm.maxTotal"
-                  :min="1"
-                  :max="1000"
-              /></label>
-            </div>
-            <div>
-              <h3>演示生图素材</h3>
-              <label
-                >每账号最多保留（张）<n-input-number
-                  v-model:value="presentationImageRetentionForm.maxPerUser"
-                  :min="1"
-                  :max="100" /></label
-              ><label
-                >全站最多保留（张）<n-input-number
-                  v-model:value="presentationImageRetentionForm.maxTotal"
-                  :min="1"
-                  :max="1000"
-              /></label>
-            </div>
-            <div>
-              <h3>占卜报告</h3>
-              <label
-                >每用户最多保留（份）<n-input-number
-                  v-model:value="matchmakingRetentionForm.maxPerUser"
-                  :min="1"
-                  :max="100" /></label
-              ><label
-                >全站最多保留（份）<n-input-number
-                  v-model:value="matchmakingRetentionForm.maxTotal"
-                  :min="1"
-                  :max="1000"
-              /></label>
+            <div v-for="item in retention" :key="item.key">
+              <h3>{{ item.title }}</h3>
+              <template v-if="item.saved">
+                <label>每用户最多保留（{{ item.unit }}）
+                  <n-input-number v-model:value="item.maxPerUser" :min="1" :max="100" :precision="0" :clearable="false" />
+                </label>
+                <label>全站最多保留（{{ item.unit }}）
+                  <n-input-number v-model:value="item.maxTotal" :min="1" :max="1000" :precision="0" :clearable="false" />
+                </label>
+              </template>
+              <p v-else class="muted">未读到此项设置</p>
             </div>
           </div>
         </section>
-        <section id="ranking-panel" class="admin-panel">
+        <section v-show="panel === 'ranking-panel'" id="ranking-panel" class="admin-panel" :inert="savingPanel === 'ranking-panel'" :aria-busy="savingPanel === 'ranking-panel'">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">GITHUB RADAR</span>
               <h2>全站周榜/月榜任务</h2>
             </div>
             <div class="panel-actions">
@@ -585,7 +474,7 @@
                 @click="refreshGithubRanking"
               >
                 {{ rankingRefreshLoading ? "提交中…" : "手动刷新榜单" }}</button
-              ><button class="primary" @click="saveGithubRankingSettings">
+              ><button class="primary" :disabled="!!savingPanel" @click="savePanel(saveGithubRankingSettings)">
                 保存榜单配置
               </button>
             </div>
@@ -628,14 +517,12 @@
             >
           </div>
         </section>
-        <div class="content-grid billing-grid">
-          <section id="billing-panel" class="admin-panel">
+          <section v-show="panel === 'billing-panel'" id="billing-panel" class="admin-panel">
             <div class="panel-title">
               <div>
-                <span class="eyebrow">BILLING RULES</span>
-                <h2>额度、计费与签到</h2>
+                <h2>计费与签到</h2>
               </div>
-              <button class="primary" @click="saveSettings">保存</button>
+              <button class="primary" :disabled="savingQuota" @click="saveSettings">保存</button>
             </div>
             <div class="form-grid">
               <label
@@ -682,20 +569,19 @@
               /></label>
             </div>
           </section>
-          <section id="invite-create-panel" class="admin-panel">
+          <section v-show="panel === 'invite-create-panel'" id="invite-create-panel" class="admin-panel" :inert="savingPanel === 'invite-create-panel'" :aria-busy="savingPanel === 'invite-create-panel'">
             <div class="panel-title">
               <div>
-                <span class="eyebrow">ACCESS CONTROL</span>
                 <h2>生成邀请码</h2>
               </div>
             </div>
             <div class="form-grid">
               <label
-                >自定义 code<n-input
+                >自定义邀请码<n-input
                   v-model:value="inviteForm.code"
                   placeholder="留空自动生成" /></label
               ><label
-                >赠送 credits<n-input-number
+                >赠送积分<n-input-number
                   v-model:value="inviteForm.credits"
                   :min="0" /></label
               ><label
@@ -703,20 +589,16 @@
                   v-model:value="inviteForm.maxUses"
                   :min="1" /></label
               ><label
-                >过期时间<n-input
-                  v-model:value="inviteForm.expiresAt"
-                  type="datetime-local"
-              /></label>
+                >过期时间（本地时间，可留空）<input
+                  v-model="inviteForm.expiresAt" type="datetime-local" /></label>
             </div>
-            <button class="primary wide" @click="createInvite">
+            <button class="primary wide" :disabled="!!savingPanel" @click="savePanel(createInvite)">
               生成并复制邀请码
             </button>
           </section>
-        </div>
-        <section id="invites-panel" class="admin-panel">
+        <section v-show="panel === 'invites-panel'" id="invites-panel" class="admin-panel">
           <div class="panel-title">
             <div>
-              <span class="eyebrow">INVITATION MANAGEMENT</span>
               <h2>邀请码管理</h2>
             </div>
             <span class="muted"
@@ -735,6 +617,7 @@
                   <th>邀请码</th>
                   <th>额度</th>
                   <th>使用情况</th>
+                  <th>过期时间</th>
                   <th>状态</th>
                   <th>操作</th>
                 </tr>
@@ -743,9 +626,11 @@
                 <tr v-for="invite in invites" :key="invite.id">
                   <td>
                     <code>{{ invite.code }}</code>
+                    <button class="small" @click="copyCode(invite.code)">复制</button>
                   </td>
                   <td>{{ invite.credits }}</td>
                   <td>{{ invite.used_count }} / {{ invite.max_uses }}</td>
+                  <td>{{ invite.expires_at ? formatDate(invite.expires_at) : '不限' }}</td>
                   <td>{{ inviteStatus(invite) }}</td>
                   <td>
                     <button class="small" @click="toggleInvite(invite)">
@@ -763,9 +648,9 @@
             </table>
           </div>
         </section>
-        <section id="matchmaking-trial-panel" class="admin-panel">
+        <section v-show="panel === 'matchmaking-trial-panel'" id="matchmaking-trial-panel" class="admin-panel">
           <div class="panel-title">
-            <div><span class="eyebrow">PRIVATE BETA · CLOSED</span><h2>内测邀请码（已停止发放）</h2></div>
+            <div><h2>内测邀请码（已停止发放）</h2></div>
             <span class="muted">{{ trialCodes.length }} 枚 · root 可随时查看使用情况与完整码</span>
           </div>
           <p class="panel-desc">新邀请码已停止发放。已发出的邀请码在有效期内仍可兑换一次免费的 AI 深度解读，失败可重试；这里可以查看使用情况、复制或撤销。</p>
@@ -777,7 +662,7 @@
                   <td class="trial-code-cell">
                     <code v-if="code.codeRecoverable">{{ code.code }}</code>
                     <span v-else class="muted">历史码不可恢复（****{{ code.codeSuffix }}）</span>
-                    <button v-if="code.codeRecoverable" class="small" @click="copyTrialCode(code.code)">复制</button>
+                    <button v-if="code.codeRecoverable" class="small" @click="copyCode(code.code)">复制</button>
                   </td>
                   <td>{{ trialCodeStatus(code) }}</td>
                   <td>{{ formatDate(code.expiresAt) }}</td>
@@ -790,102 +675,12 @@
             </table>
           </div>
         </section>
-        <div class="content-grid account-grid">
-          <section id="users-panel" class="admin-panel">
-            <div class="panel-title">
-              <div>
-                <span class="eyebrow">USER ACCESS</span>
-                <h2>用户与额度</h2>
-              </div>
-              <span class="muted">{{ users.length }} 个注册用户 · 可上下拖动查看</span>
-            </div>
-            <div
-              class="table-wrap audit-table-wrap user-table-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="注册用户与额度，可上下滚动"
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>用户</th>
-                    <th>角色</th>
-                    <th>余额</th>
-                    <th>状态</th>
-                    <th>积分调整</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="user in users" :key="user.id">
-                    <td>{{ user.username }}</td>
-                    <td>{{ user.role }}</td>
-                    <td>{{ user.credits }}</td>
-                    <td>{{ user.enabled ? "正常" : "已停用" }}</td>
-                    <td>
-                      <n-input-number
-                        v-model:value="adjustForms[user.id]"
-                        class="credit-adjust-input"
-                        size="small"
-                      />
-                    </td>
-                    <td>
-                      <div class="user-actions">
-                        <button class="small" @click="adjustCredits(user.id)">应用</button>
-                        <button class="small" @click="openPasswordReset(user)">重置密码</button>
-                        <button v-if="user.role !== 'ROOT'" class="small danger" @click="toggleUser(user)">
-                          {{ user.enabled ? "停用" : "启用" }}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <section id="transactions-panel" class="admin-panel">
-            <div class="panel-title">
-              <div>
-                <span class="eyebrow">AUDIT TRAIL</span>
-                <h2>最近额度流水</h2>
-              </div>
-              <span class="muted"
-                >{{ transactions.length }} 条记录 · 可上下拖动查看</span
-              >
-            </div>
-            <div
-              class="table-wrap audit-table-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="最近额度流水，可上下滚动"
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>用户</th>
-                    <th>变动</th>
-                    <th>余额</th>
-                    <th>类型</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="tx in transactions" :key="tx.id">
-                    <td>{{ tx.username }}</td>
-                    <td>{{ tx.amount }}</td>
-                    <td>{{ tx.balance_after }}</td>
-                    <td>{{ tx.kind }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      <section id="matchmaking-panel" class="admin-panel"><div class="panel-title"><div><span class="eyebrow">TAROT READING PROVIDER</span><h2>月下占卜 / 文本模型</h2></div><button class="primary" @click="saveMatchmakingSettings">保存占卜模型配置</button></div><p class="panel-desc">默认继承「LLM 通用模型」的配置。填写并保存后，只会覆盖月下占卜的 AI 深度解读；密钥不会返回浏览器。</p><div class="provider-card"><div class="provider-head"><div><h3>专属文本模型</h3><span>不联网检索，只依据服务器抽定的牌阵、牌义与用户问题撰写解读。</span></div><n-tag :type="matchmakingApiHint !== '未配置' ? 'success' : 'warning'" size="small" :bordered="false">{{ matchmakingApiHint }}</n-tag></div><label class="feature-switch"><input v-model="matchmakingForm.tarotAiEnabled" type="checkbox" /> 开放“AI 深度解读” <small>关闭后即时牌义、抽牌与已有报告不受影响</small></label><n-input v-model:value="matchmakingForm.baseUrl" placeholder="Base URL" /><label class="provider-protocol field-gap">接口协议<select v-model="matchmakingForm.protocol"><option value="auto">自动识别（推荐）</option><option value="openai">OpenAI Chat Completions</option><option value="claude">Claude Messages</option></select></label><n-input v-model:value="matchmakingForm.model" class="field-gap" placeholder="模型名称" /><n-input v-model:value="matchmakingForm.apiKey" class="field-gap" type="password" show-password-on="click" :placeholder="matchmakingApiHint === '未配置' ? '输入 Key' : '留空保留当前 Key'" /><div class="provider-actions"><button class="small" :disabled="testingProvider === 'matchmaking'" @click="testMatchmakingConnection">{{ testingProvider === 'matchmaking' ? '测试中…' : '测试连通性' }}</button><span v-if="testResults.matchmaking" class="test-result" :class="testResults.matchmaking.type">{{ testResults.matchmaking.text }}<em v-if="testResults.matchmaking.latencyMs"> · {{ testResults.matchmaking.latencyMs }} ms</em></span></div></div></section>
-      <section id="matchmaking-billing-panel" class="admin-panel"><div class="panel-title"><div><span class="eyebrow">TAROT READING BILLING</span><h2>AI 深度解读积分</h2></div><button class="primary" @click="saveSettings">保存计费规则</button></div><p class="panel-desc">每份 AI 深度解读在提交时扣除一次积分；调用、结构校验或保存失败会自动退款。抽牌与即时牌义不收费。</p><div class="form-grid"><label>AI 深度解读 / 份<n-input-number v-model:value="settings.matchmakingCreditPerReport" :min="1" /></label></div></section>
+      <section v-show="panel === 'matchmaking-panel'" id="matchmaking-panel" class="admin-panel" :inert="savingPanel === 'matchmaking-panel'" :aria-busy="savingPanel === 'matchmaking-panel'"><div class="panel-title"><div><h2>月下占卜 / 文本模型</h2></div><button class="primary" :disabled="!!savingPanel" @click="savePanel(saveMatchmakingSettings)">保存占卜模型配置</button></div><p class="panel-desc">默认继承「LLM 通用模型」的配置。填写并保存后，只会覆盖月下占卜的 AI 深度解读；密钥不会返回浏览器。</p><div class="provider-card"><div class="provider-head"><div><h3>专属文本模型</h3><span>不联网检索，只依据服务器抽定的牌阵、牌义与用户问题撰写解读。</span></div><n-tag :type="matchmakingApiHint !== '未配置' ? 'success' : 'warning'" size="small" :bordered="false">{{ matchmakingApiHint }}</n-tag></div><label class="feature-switch"><input v-model="matchmakingForm.tarotAiEnabled" type="checkbox" /> 开放“AI 深度解读” <small>关闭后即时牌义、抽牌与已有报告不受影响</small></label><n-input v-model:value="matchmakingForm.baseUrl" :input-props="{ 'aria-label': '占卜模型地址', autocomplete: 'off' }" placeholder="Base URL" /><label class="provider-protocol field-gap">接口协议<select v-model="matchmakingForm.protocol"><option value="auto">自动识别（推荐）</option><option value="openai">OpenAI Chat Completions</option><option value="claude">Claude Messages</option></select></label><n-input v-model:value="matchmakingForm.model" :input-props="{ 'aria-label': '占卜模型名称', autocomplete: 'off' }" class="field-gap" placeholder="模型名称" /><n-input v-model:value="matchmakingForm.apiKey" :input-props="{ 'aria-label': '占卜模型密钥', autocomplete: 'off' }" class="field-gap" type="password" show-password-on="click" :placeholder="matchmakingApiHint === '未配置' ? '输入 Key' : '留空保留当前 Key'" /><div class="provider-actions"><button class="small" :disabled="!!testingProvider" @click="testMatchmakingConnection">{{ testingProvider === 'matchmaking' ? '测试中…' : '测试连通性' }}</button><span v-if="testResults.matchmaking" class="test-result" :class="testResults.matchmaking.type">{{ testResults.matchmaking.text }}<em v-if="testResults.matchmaking.latencyMs"> · {{ testResults.matchmaking.latencyMs }} ms</em></span></div></div></section>
+      <section v-show="panel === 'matchmaking-billing-panel'" id="matchmaking-billing-panel" class="admin-panel"><div class="panel-title"><div><h2>AI 深度解读积分</h2></div><button class="primary" :disabled="savingQuota" @click="saveSettings">保存计费规则</button></div><p class="panel-desc">每次提交 AI 深度解读扣一次积分。任务失败后会尝试返还，实际到账以流水为准。抽牌与即时牌义不收费。</p><div class="form-grid"><label>AI 深度解读 / 份<n-input-number v-model:value="settings.matchmakingCreditPerReport" :min="1" /></label></div></section>
           </div>
         </div>
       </template>
-      <n-modal v-model:show="passwordResetModalOpen" preset="dialog" :title="`重置 ${passwordResetTarget?.username || ''} 的密码`" :mask-closable="!passwordResetSubmitting">
+      <n-modal v-model:show="passwordResetModalOpen" preset="dialog" style="width:min(440px,calc(100vw - 26px))" :title="`重置 ${passwordResetTarget?.username || ''} 的密码`" :mask-closable="!passwordResetSubmitting" :close-on-esc="!passwordResetSubmitting" :closable="!passwordResetSubmitting">
         <form class="password-reset-form" @submit.prevent="resetPassword">
           <p>新密码至少 10 位。保存后，该账户当前所有登录会话都会退出。</p>
           <n-input v-model:value="passwordResetForm.password" type="password" show-password-on="click" :disabled="passwordResetSubmitting" :input-props="{ autocomplete: 'new-password', 'aria-label': '新密码' }" placeholder="输入新密码" />
@@ -895,13 +690,19 @@
         </form>
       </n-modal>
     </div>
-  </main>
+  </div>
 </template>
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from "vue";
-import { NAlert, NInput, NInputNumber, NModal, NTag, useMessage } from "naive-ui";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { RefreshOutline, PeopleOutline, TicketOutline, WalletOutline, ReceiptOutline } from "@vicons/ionicons5";
+import AdminDirectory from "./AdminDirectory.vue";
+import AccountLedger from "./AccountLedger.vue";
+import { adminSection } from "./sections";
+import { requestChannel } from "@/utils/requestChannel";
+import { useConfirmation } from "@/composables/useConfirmation";
+import { NAlert, NIcon, NInput, NInputNumber, NModal, NTag, useMessage } from "naive-ui";
 import {
-  adjustUserCredits,
   createInviteCode,
   deleteAdminGuestbookEntry,
   deleteInviteCode,
@@ -911,7 +712,6 @@ import {
   resetAdminUserPassword,
   testAdminApiSettings,
   updateAdminApiSettings,
-  updateAdminUserStatus,
   updateInviteStatus,
   updateMatchmakingTrialCode,
   updateQuotaSettings,
@@ -928,7 +728,6 @@ const visibilityForm = reactive({
   Guestbook: "PUBLIC",
 });
 const announcementForm = reactive({ enabled: false, title: "公告", content: "", tone: "info" });
-const announcementSaving = ref(false);
 const visibilityItems = [
   { key: "Publications", label: "文献库" },
   { key: "Translate", label: "论文翻译" },
@@ -939,8 +738,53 @@ const visibilityItems = [
   { key: "Guestbook", label: "留言板" },
 ];
 const auth = useAuthStore();
+const route = useRoute();
+const router = useRouter();
+const content = ref(null);
+const ledger = ref(null);
+function openStat(item) {
+  ledger.value?.openOverview(item.target, item.filter);
+  pickPanel(item.target);
+}
+const panel = computed(() => adminSection(route.hash));
+const confirmAction = useConfirmation();
+const lifetime = new AbortController();
+const { signal: sessionSignal } = lifetime;
+const savingPanel = ref("");
+async function savePanel(action) {
+  if (!auth.isRoot || sessionSignal.aborted || savingPanel.value) return;
+  savingPanel.value = panel.value;
+  errorMsg.value = "";
+  try {
+    await action();
+  } finally {
+    savingPanel.value = "";
+  }
+}
+const writeSettings = data => updateAdminApiSettings(data, sessionSignal);
+const testConnection = (provider, config) => testAdminApiSettings(provider, config, sessionSignal);
+const dashboardRead = requestChannel(lifetime.signal);
+const guestbookRead = requestChannel(lifetime.signal);
+const loading = ref(true);
+const loadedAt = ref("");
+const readFailed = ref(false);
+onBeforeUnmount(() => lifetime.abort());
+
+async function pickPanel(id) {
+  if (panel.value !== id) await router.replace({ hash: "#" + id });
+  await nextTick();
+  if (!content.value) return;
+  content.value.focus({ preventScroll: true });
+  const top = content.value.getBoundingClientRect().top;
+  if (top < 78 || top > window.innerHeight * .45) {
+    content.value.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+}
 const message = useMessage();
 const errorMsg = ref("");
+watch(errorMsg, text => {
+  if (text && !sessionSignal.aborted && window.scrollY > 150) message.error(text);
+});
 const testingProvider = ref("");
 const rankingRefreshLoading = ref(false);
 const testResults = reactive({});
@@ -966,12 +810,20 @@ const stats = reactive({
   creditsIssued: 0,
   creditsSpent: 0,
 });
-const adjustForms = reactive({});
+const savedQuota = ref({});
+const savingQuota = ref(false);
 const passwordResetModalOpen = ref(false);
 const passwordResetSubmitting = ref(false);
 const passwordResetTarget = ref(null);
 const passwordResetError = ref("");
 const passwordResetForm = reactive({ password: "", confirmPassword: "" });
+watch(passwordResetModalOpen, visible => {
+  if (!visible) {
+    passwordResetForm.password = "";
+    passwordResetForm.confirmPassword = "";
+    passwordResetTarget.value = null;
+  }
+});
 const settings = reactive({
   translationCreditPerPage: 1,
   pptCreditPerTask: 10,
@@ -1007,14 +859,23 @@ const matchmakingForm = reactive({
   tarotAiEnabled: false,
 });
 const matchmakingApiHint = ref("未配置");
-const pptRetentionForm = reactive({ maxPerUser: 5, maxTotal: 20 });
-const translationRetentionForm = reactive({ maxPerUser: 5, maxTotal: 20 });
-const imageRetentionForm = reactive({ maxPerUser: 5, maxTotal: 20 });
-const presentationImageRetentionForm = reactive({
-  maxPerUser: 20,
-  maxTotal: 100,
-});
-const matchmakingRetentionForm = reactive({ maxPerUser: 20, maxTotal: 200 });
+const retention = reactive([
+  { key: "pptRetention", title: "PPT 生成", unit: "条" },
+  { key: "translationRetention", title: "文献翻译", unit: "条" },
+  { key: "imageRetention", title: "GPT 生图", unit: "条" },
+  { key: "presentationImageRetention", title: "演示生图素材", unit: "张" },
+  { key: "matchmakingRetention", title: "占卜报告", unit: "份" },
+]);
+const changedRetention = computed(() => retention.filter(item => item.saved &&
+  (item.maxPerUser !== item.saved.maxPerUser || item.maxTotal !== item.saved.maxTotal)));
+function applyRetention(data) {
+  for (const item of retention) {
+    const saved = data?.[item.key];
+    if (!saved || !Number.isInteger(saved.maxPerUser) || !Number.isInteger(saved.maxTotal)) continue;
+    item.saved = { maxPerUser: saved.maxPerUser, maxTotal: saved.maxTotal };
+    Object.assign(item, item.saved);
+  }
+}
 const rankingForm = reactive({
   enabled: true,
   refreshIntervalHours: 24,
@@ -1040,24 +901,24 @@ const providerCards = [
 ];
 const statCards = computed(() => [
   {
-    label: "用户总数",
+    label: "注册账号", icon: PeopleOutline, target: "users-panel",
     value: formatAdminNumber(stats.users),
     hint: `${formatAdminNumber(stats.activeUsers)} 个账户正常`,
   },
   {
-    label: "可用邀请码",
+    label: "可用邀请码", icon: TicketOutline, target: "invites-panel",
     value: formatAdminNumber(stats.activeInvites),
     hint: "未撤销、未用尽且未过期",
   },
   {
-    label: "已发放额度",
+    label: "累计入账", icon: WalletOutline, target: "transactions-panel", filter: "incoming",
     value: formatAdminNumber(stats.creditsIssued),
-    hint: "邀请码和管理员调整",
+    hint: "含签到、赠送和退款",
   },
   {
-    label: "已消耗额度",
+    label: "累计扣费", icon: ReceiptOutline, target: "transactions-panel", filter: "SPEND",
     value: formatAdminNumber(stats.creditsSpent),
-    hint: "翻译、PPT 与生图任务",
+    hint: "未扣除后续返还",
   },
 ]);
 
@@ -1065,29 +926,47 @@ function formatAdminNumber(value) {
   return new Intl.NumberFormat("zh-CN").format(Number(value || 0));
 }
 
-onMounted(async () => {
-  await auth.refresh().catch(() => {});
-  if (auth.isRoot) {
-    await loadDashboard();
-    await loadGuestbook(1);
-  }
+onMounted(() => { if (auth.isRoot) loadDashboard(); });
+watch([panel, () => Boolean(loadedAt.value)], ([id, ready]) => {
+  if (id === "community-panel" && ready) loadGuestbook(1);
+  else guestbookRead.cancel();
 });
 async function loadDashboard() {
+  if (lifetime.signal.aborted || !auth.isRoot) return;
+  const signal = dashboardRead.begin();
+  loading.value = true;
+  readFailed.value = false;
+  errorMsg.value = "";
   try {
-    const res = await getAdminAccounts();
-    const d = res.data || {};
-    users.value = d.users || [];
+    const res = await getAdminAccounts(signal);
+    if (signal.aborted) return;
+    const d = res.data;
+    if (!d?.settings || !d.apiSettings || !d.users) throw new Error("后台数据不完整，请重试");
+    users.value = d.users;
     invites.value = d.invites || [];
     trialCodes.value = d.matchmakingTrialCodes || [];
     transactions.value = d.transactions || [];
-    Object.assign(settings, d.settings || {});
     Object.assign(stats, d.stats || {});
-    applyApiSettings(d.apiSettings);
+    // Account actions must not overwrite unsaved drafts in other panels.
+    if (!loadedAt.value) {
+      savedQuota.value = { ...d.settings };
+      Object.assign(settings, d.settings);
+      for (const { key } of visibilityItems) {
+        visibilityForm[key] = d.apiSettings.visibility?.[key] || auth.visibility[key] || visibilityForm[key];
+      }
+      applyApiSettings(d.apiSettings);
+    }
+    loadedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   } catch (e) {
+    if (signal.aborted) return;
+    readFailed.value = true;
     errorMsg.value = e.message || "后台数据加载失败";
+  } finally {
+    if (!signal.aborted) loading.value = false;
   }
 }
-function applyApiSettings(d = {}) {
+
+function applyCommonProviders(d) {
   for (const k of ["llm", "research", "babeldoc", "zotero"])
     if (d[k]) {
       apiForm[k].baseUrl = d[k].baseUrl || "";
@@ -1100,17 +979,14 @@ function applyApiSettings(d = {}) {
     }
   if (d.llm?.protocol)
     apiForm.llm.protocol = String(d.llm.protocol).toLowerCase();
+}
+
+function applyApiSettings(d = {}) {
+  applyCommonProviders(d);
   applyMatchmakingSettings(d.matchmaking);
   applyAnnouncement(d.announcement);
   if (d.githubRanking) Object.assign(rankingForm, d.githubRanking);
-  if (d.pptRetention) Object.assign(pptRetentionForm, d.pptRetention);
-  if (d.translationRetention)
-    Object.assign(translationRetentionForm, d.translationRetention);
-  if (d.imageRetention) Object.assign(imageRetentionForm, d.imageRetention);
-  if (d.presentationImageRetention)
-    Object.assign(presentationImageRetentionForm, d.presentationImageRetention);
-  if (d.matchmakingRetention)
-    Object.assign(matchmakingRetentionForm, d.matchmakingRetention);
+  applyRetention(d);
   applyCodexPptSettings(d.codexPpt);
   applyImageGenerationSettings(d.imageGeneration);
 }
@@ -1125,7 +1001,7 @@ function applyMatchmakingSettings(setting) {
 }
 async function saveMatchmakingSettings() {
   try {
-    const result = await updateAdminApiSettings({ matchmaking: matchmakingForm });
+    const result = await writeSettings({ matchmaking: matchmakingForm });
     applyMatchmakingSettings(result.data?.matchmaking);
     message.success("月下占卜模型配置已保存");
   } catch (e) {
@@ -1137,7 +1013,7 @@ async function testMatchmakingConnection() {
   testResults.matchmaking = { type: "info", text: "正在测试…" };
   try {
     const result =
-      (await testAdminApiSettings("matchmaking", matchmakingForm)).data || {};
+      (await testConnection("matchmaking", matchmakingForm)).data || {};
     testResults.matchmaking = { type: "success", text: result.message || "连接成功", latencyMs: result.latencyMs };
   } catch (e) {
     testResults.matchmaking = { type: "error", text: e.message || "连接失败" };
@@ -1147,10 +1023,7 @@ async function testMatchmakingConnection() {
 }
 async function saveApiSettings() {
   try {
-    applyApiSettings(
-      (await updateAdminApiSettings({ ...apiForm, githubRanking: rankingForm }))
-        .data,
-    );
+    applyCommonProviders((await writeSettings({ ...apiForm })).data || {});
     message.success("API 配置已保存");
   } catch (e) {
     errorMsg.value = e.message || "API 配置保存失败";
@@ -1161,7 +1034,7 @@ async function testApiConnection(provider) {
   testResults[provider] = { type: "info", text: "正在测试…" };
   try {
     const result =
-      (await testAdminApiSettings(provider, apiForm[provider])).data || {};
+      (await testConnection(provider, apiForm[provider])).data || {};
     testResults[provider] = {
       type: "success",
       text: result.message || "连接成功",
@@ -1174,34 +1047,58 @@ async function testApiConnection(provider) {
   }
 }
 async function saveSettings() {
+  if (savingQuota.value) return;
+  const reading = panel.value === "matchmaking-billing-panel";
+  const submitted = reading ? { ...savedQuota.value } : { ...settings };
+  submitted.matchmakingCreditPerReport = (reading ? settings : savedQuota.value).matchmakingCreditPerReport;
+  savingQuota.value = true;
   try {
-    Object.assign(settings, (await updateQuotaSettings(settings)).data || {});
+    const updated = (await updateQuotaSettings(submitted, sessionSignal)).data;
+    if (lifetime.signal.aborted) return;
+    savedQuota.value = { ...updated };
+    for (const [key, value] of Object.entries(updated)) {
+      if ((key === "matchmakingCreditPerReport") === reading && settings[key] === submitted[key]) settings[key] = value;
+    }
     message.success("计费规则已保存");
   } catch (e) {
     errorMsg.value = e.message || "保存失败";
-  }
+  } finally { savingQuota.value = false; }
 }
 async function createInvite() {
+  const expiry = inviteForm.expiresAt ? new Date(inviteForm.expiresAt) : null;
+  if (expiry && (!Number.isFinite(expiry.getTime()) || expiry <= new Date())) {
+    errorMsg.value = "过期时间需要晚于当前时间";
+    return;
+  }
+  if (!Number.isInteger(inviteForm.credits) || !Number.isInteger(inviteForm.maxUses)) {
+    errorMsg.value = "请填写赠送积分和最大使用次数";
+    return;
+  }
   try {
-    const code = (await createInviteCode(inviteForm)).data.code;
-    await navigator.clipboard?.writeText(code).catch(() => {});
-    message.success(`邀请码 ${code} 已生成`);
+    const data = { ...inviteForm, expiresAt: expiry?.toISOString() || "" };
+    const code = (await createInviteCode(data, sessionSignal)).data.code;
+    if (sessionSignal.aborted) return;
+    await copyCode(code, true);
     inviteForm.code = "";
     inviteForm.expiresAt = "";
     await loadDashboard();
   } catch (e) {
-    errorMsg.value = e.message || "邀请码生成失败";
+    errorMsg.value = e.name === "AbortError" ? "生成结果待确认，请刷新后查看邀请码管理" : e.message || "邀请码生成失败";
   }
 }
-async function copyTrialCode(code) {
+async function copyCode(code, created = false) {
   if (!code) return;
-  await navigator.clipboard?.writeText(code).catch(() => {});
-  message.success("邀请码已复制");
+  try {
+    await navigator.clipboard.writeText(code);
+    if (!sessionSignal.aborted) message.success(created ? "邀请码已生成并复制" : "邀请码已复制");
+  } catch {
+    if (!sessionSignal.aborted) message.warning(created ? "已生成。浏览器未允许复制，请到邀请码管理中手动复制" : "浏览器未允许复制，请选中邀请码手动复制");
+  }
 }
 async function toggleTrialCode(code) {
   try {
     const expiresAt = code.expiresAt ? new Date(code.expiresAt).toISOString() : "";
-    const result = await updateMatchmakingTrialCode(code.id, !code.enabled, expiresAt);
+    const result = await updateMatchmakingTrialCode(code.id, !code.enabled, expiresAt, sessionSignal);
     trialCodes.value = result.data || [];
   } catch (e) {
     errorMsg.value = e.message || "内测邀请码状态更新失败";
@@ -1219,6 +1116,7 @@ async function toggleInvite(i) {
       i.id,
       !i.enabled,
       i.expires_at ? new Date(i.expires_at).toISOString() : "",
+      sessionSignal,
     );
     await loadDashboard();
   } catch (e) {
@@ -1226,33 +1124,13 @@ async function toggleInvite(i) {
   }
 }
 async function deleteInvite(i) {
-  if (!window.confirm(`确定删除未使用的邀请码 ${i.code} 吗？此操作不可恢复。`))
-    return;
+  if (i.used_count !== 0 || !await confirmAction("删除这枚邀请码？", "未使用的邀请码将永久失效。", "确认删除") || lifetime.signal.aborted) return;
   try {
-    await deleteInviteCode(i.id);
+    await deleteInviteCode(i.id, sessionSignal);
     message.success("邀请码已删除");
     await loadDashboard();
   } catch (e) {
     errorMsg.value = e.message || "邀请码删除失败";
-  }
-}
-async function toggleUser(u) {
-  try {
-    await updateAdminUserStatus(u.id, !u.enabled);
-    await loadDashboard();
-  } catch (e) {
-    errorMsg.value = e.message || "用户状态更新失败";
-  }
-}
-async function adjustCredits(id) {
-  const amount = Number(adjustForms[id] || 0);
-  if (!amount) return;
-  try {
-    await adjustUserCredits({ userId: id, amount, note: "root 后台调整" });
-    adjustForms[id] = 0;
-    await loadDashboard();
-  } catch (e) {
-    errorMsg.value = e.message || "额度调整失败";
   }
 }
 function openPasswordReset(user) {
@@ -1264,7 +1142,7 @@ function openPasswordReset(user) {
 }
 async function resetPassword() {
   const user = passwordResetTarget.value;
-  if (!user) return;
+  if (!user || passwordResetSubmitting.value) return;
   if (passwordResetForm.password.length < 10) {
     passwordResetError.value = "新密码至少 10 位";
     return;
@@ -1276,7 +1154,7 @@ async function resetPassword() {
   passwordResetSubmitting.value = true;
   passwordResetError.value = "";
   try {
-    await resetAdminUserPassword(user.id, passwordResetForm.password);
+    await resetAdminUserPassword(user.id, passwordResetForm.password, sessionSignal);
     passwordResetModalOpen.value = false;
     message.success("密码已重置，已退出该账户的所有登录会话");
     if (auth.user?.id === user.id) await auth.refresh();
@@ -1294,28 +1172,24 @@ function inviteStatus(i) {
 }
 
 async function loadGuestbook(nextPage = 1) {
+  if (lifetime.signal.aborted) return;
+  const signal = guestbookRead.begin();
   try {
     const data =
-      (await getAdminGuestbookEntries(guestbookType.value, nextPage)).data ||
-      {};
+      (await getAdminGuestbookEntries(guestbookType.value, nextPage, signal)).data || {};
+    if (signal.aborted) return;
     guestbookEntries.value = data.items || [];
     guestbookPage.value = Number(data.page || nextPage);
     guestbookTotalPages.value = Number(data.totalPages || 1);
   } catch (e) {
-    errorMsg.value = e.message || "留言加载失败";
+    if (!signal.aborted) errorMsg.value = e.message || "留言加载失败";
   }
 }
 async function deleteGuestbook(entry) {
-  if (
-    !window.confirm(
-      entry.parentId
-        ? "确定删除这条回复吗？"
-        : "确定删除这条留言及其全部回复、点赞和通知吗？此操作不可恢复。",
-    )
-  )
-    return;
+  const detail = entry.parentId ? "删除后无法恢复。" : "回复、点赞和相关通知也会删除，无法恢复。";
+  if (!await confirmAction(entry.parentId ? "删除这条回复？" : "删除这条留言？", detail, "确认删除") || lifetime.signal.aborted) return;
   try {
-    await deleteAdminGuestbookEntry(entry.id);
+    await deleteAdminGuestbookEntry(entry.id, sessionSignal);
     message.success("留言已删除");
     await loadGuestbook(
       guestbookEntries.value.length === 1
@@ -1346,7 +1220,7 @@ function formatGuestbookDate(value) {
 async function refreshGithubRanking() {
   rankingRefreshLoading.value = true;
   try {
-    const res = await requestGithubRankingRefresh();
+    const res = await requestGithubRankingRefresh(sessionSignal);
     const data = res.data || {};
     message.info(data.message || res.message || "排行榜刷新请求已提交");
   } catch (e) {
@@ -1355,70 +1229,50 @@ async function refreshGithubRanking() {
     rankingRefreshLoading.value = false;
   }
 }
-watch(
-  () => auth.visibility,
-  (value) => {
-    Object.assign(visibilityForm, value || {});
-  },
-  { deep: true },
-);
 function applyAnnouncement(value) {
   if (value) Object.assign(announcementForm, value);
 }
 async function saveAnnouncement() {
-  announcementSaving.value = true;
   try {
-    const data = (await updateAdminApiSettings({ announcement: { ...announcementForm } })).data || {};
-    applyApiSettings(data);
+    const data = (await writeSettings({ announcement: { ...announcementForm } })).data || {};
+    applyAnnouncement(data.announcement);
     auth.announcement = { ...auth.announcement, ...(data.announcement || announcementForm) };
     message.success(announcementForm.enabled ? "公告已发布" : "公告已保存（未显示）");
   } catch (e) {
     errorMsg.value = e.message || "公告保存失败";
-  } finally {
-    announcementSaving.value = false;
   }
 }
 async function saveVisibility() {
   try {
-    await updateAdminApiSettings({ visibility: visibilityForm });
+    await writeSettings({ visibility: visibilityForm });
     auth.visibility = { ...auth.visibility, ...visibilityForm };
-    message.success("节目可见范围已保存");
+    message.success("栏目可见范围已保存");
   } catch (e) {
     errorMsg.value = e.message || "可见范围保存失败";
   }
 }
 async function saveGithubRankingSettings() {
   try {
-    applyApiSettings(
-      (await updateAdminApiSettings({ githubRanking: rankingForm })).data,
-    );
+    const result = await writeSettings({ githubRanking: rankingForm });
+    if (result.data?.githubRanking) Object.assign(rankingForm, result.data.githubRanking);
     message.success("排行榜配置已保存");
   } catch (e) {
     errorMsg.value = e.message || "排行榜配置保存失败";
   }
 }
-async function savePptRetention() {
+async function saveRetention() {
+  const changes = changedRetention.value;
+  if (!changes.length) return;
+  if (changes.some(item => !Number.isInteger(item.maxPerUser) || !Number.isInteger(item.maxTotal))) {
+    errorMsg.value = "请填写要保存的两项保留上限";
+    return;
+  }
+  const data = Object.fromEntries(changes.map(({ key, maxPerUser, maxTotal }) => [key, { maxPerUser, maxTotal }]));
+  const details = changes.map(item => item.title + "（每人 " + item.maxPerUser + "，全站 " + item.maxTotal + "）").join("、");
+  if (!await confirmAction("应用新的保留上限？", details + "。超限历史文件可能被永久删除，无法恢复。", "确认保存", "返回") || sessionSignal.aborted) return;
   try {
-    const result = await updateAdminApiSettings({
-      pptRetention: pptRetentionForm,
-      translationRetention: translationRetentionForm,
-      imageRetention: imageRetentionForm,
-      presentationImageRetention: presentationImageRetentionForm,
-      matchmakingRetention: matchmakingRetentionForm,
-    });
-    if (result.data?.pptRetention)
-      Object.assign(pptRetentionForm, result.data.pptRetention);
-    if (result.data?.translationRetention)
-      Object.assign(translationRetentionForm, result.data.translationRetention);
-    if (result.data?.imageRetention)
-      Object.assign(imageRetentionForm, result.data.imageRetention);
-    if (result.data?.presentationImageRetention)
-      Object.assign(
-        presentationImageRetentionForm,
-        result.data.presentationImageRetention,
-      );
-    if (result.data?.matchmakingRetention)
-      Object.assign(matchmakingRetentionForm, result.data.matchmakingRetention);
+    const result = await writeSettings(data);
+    applyRetention(result.data);
     message.success("任务文件保留配置已保存");
   } catch (e) {
     errorMsg.value = e.message || "任务文件保留配置保存失败";
@@ -1448,7 +1302,7 @@ async function testCodexPptConnection() {
   testResults.codexPpt = { type: "info", text: "正在启动临时 CLI…" };
   try {
     const result =
-      (await testAdminApiSettings("codexPpt", codexPptForm)).data || {};
+      (await testConnection("codexPpt", codexPptForm)).data || {};
     testResults.codexPpt = {
       type: "success",
       text: result.message || "连接成功",
@@ -1462,7 +1316,7 @@ async function testCodexPptConnection() {
 }
 async function saveCodexPptSettings() {
   try {
-    const result = await updateAdminApiSettings({ codexPpt: codexPptForm });
+    const result = await writeSettings({ codexPpt: codexPptForm });
     applyCodexPptSettings(result.data?.codexPpt);
     message.success("Codex 演示配置已保存");
   } catch (e) {
@@ -1498,7 +1352,7 @@ async function testImageGenerationConnection() {
   testResults.imageGeneration = { type: "info", text: "正在测试…" };
   try {
     const result =
-      (await testAdminApiSettings("imageGeneration", imageGenerationForm))
+      (await testConnection("imageGeneration", imageGenerationForm))
         .data || {};
     testResults.imageGeneration = {
       type: "success",
@@ -1516,7 +1370,7 @@ async function testImageGenerationConnection() {
 }
 async function saveImageGenerationSettings() {
   try {
-    const result = await updateAdminApiSettings({
+    const result = await writeSettings({
       imageGeneration: imageGenerationForm,
     });
     applyImageGenerationSettings(result.data?.imageGeneration);
@@ -1526,1187 +1380,4 @@ async function saveImageGenerationSettings() {
   }
 }
 </script>
-<style scoped lang="scss">
-.admin-page {
-  min-height: 100vh;
-  padding: 40px 20px 72px;
-  background: var(--desk-bg);
-  color: var(--desk-text);
-}
-.admin-shell {
-  max-width: 1280px;
-  margin: auto;
-  display: grid;
-  gap: 18px;
-}
-.admin-header,
-.admin-panel,
-.stat-card {
-  background: var(--desk-surface);
-  border: 1px solid var(--desk-border);
-  border-radius: 14px;
-  box-shadow: 0 6px 22px #1626330b;
-}
-.admin-header {
-  padding: 28px 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.admin-header h1 {
-  margin: 5px 0 8px;
-  font-size: 30px;
-}
-.admin-header p,
-.panel-desc,
-.muted {
-  color: var(--desk-muted);
-}
-.eyebrow {
-  color: #7b8b99;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-}
-.admin-panel {
-  padding: 22px;
-  min-width: 0;
-}
-.panel-title,
-.provider-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.panel-title h2 {
-  margin: 3px 0 0;
-  font-size: 18px;
-}
-.panel-desc {
-  margin: 10px 0 18px;
-  font-size: 13px;
-  line-height: 1.65;
-}
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-.stat-card {
-  padding: 17px 19px;
-  min-width: 0;
-}
-.stat-card span,
-.stat-card small {
-  display: block;
-  color: #71808c;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.stat-card strong {
-  display: block;
-  margin: 6px 0 3px;
-  font-size: 27px;
-}
-.provider-grid,
-.content-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-.content-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.provider-card {
-  padding: 16px;
-  border: 1px solid var(--desk-border);
-  border-radius: 11px;
-  background: var(--desk-surface);
-  min-width: 0;
-}
-.provider-head {
-  align-items: flex-start;
-  margin-bottom: 14px;
-}
-.provider-head h3 {
-  margin: 0 0 4px;
-  font-size: 15px;
-}
-.provider-head span {
-  color: var(--desk-subtle);
-  font-size: 12px;
-  line-height: 1.55;
-}
-.field-gap {
-  margin-top: 9px;
-}
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px;
-  margin: 14px 0 16px;
-}
-.form-grid label {
-  display: grid;
-  gap: 6px;
-  color: var(--desk-muted);
-  font-size: 12px;
-  font-weight: 600;
-  min-width: 0;
-}
-.table-wrap {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--desk-soft);
-  border-radius: 8px;
-}
-table {
-  width: 100%;
-  min-width: 560px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-th,
-td {
-  padding: 12px 10px;
-  border-bottom: 1px solid var(--desk-soft);
-  text-align: left;
-  white-space: nowrap;
-}
-th {
-  color: #7a8791;
-  font-size: 11px;
-}
-code {
-  padding: 4px 7px;
-  border-radius: 5px;
-  color: #315e78;
-  background: #edf5f8;
-}
-.primary,
-.ghost,
-.small {
-  border: 0;
-  border-radius: 7px;
-  padding: 9px 14px;
-  cursor: pointer;
-  min-height: 38px;
-}
-.primary {
-  color: #fff;
-  background: var(--desk-accent);
-}
-.ghost {
-  background: var(--desk-soft);
-  color: #3a4a55;
-}
-.small {
-  padding: 5px 9px;
-  background: var(--desk-soft);
-  margin-right: 5px;
-}
-.small:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-.danger {
-  color: #a12d2d;
-}
-.wide {
-  width: 100%;
-}
-@media (max-width: 900px) {
-  .stat-grid,
-  .provider-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .content-grid {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 600px) {
-  .admin-page {
-    padding: 16px 10px 48px;
-  }
-  .admin-shell {
-    gap: 12px;
-  }
-  .admin-header {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 20px 18px;
-  }
-  .admin-header h1 {
-    font-size: 25px;
-    line-height: 1.25;
-  }
-  .admin-header .ghost {
-    width: 100%;
-  }
-  .panel-title {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .panel-title > .primary {
-    width: 100%;
-  }
-  .panel-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .panel-actions button {
-    width: 100%;
-    margin: 0;
-  }
-  .muted {
-    font-size: 12px;
-  }
-  .stat-grid,
-  .provider-grid,
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-  .admin-panel {
-    padding: 16px;
-  }
-  .provider-card {
-    padding: 14px;
-  }
-  .provider-head {
-    gap: 10px;
-  }
-  .provider-head .n-tag {
-    flex-shrink: 0;
-  }
-  .primary,
-  .ghost {
-    min-height: 44px;
-  }
-  .small {
-    min-height: 38px;
-  }
-  .table-wrap {
-    margin: 0 -2px;
-  }
-  .table-wrap::after {
-    content: "左右滑动查看完整数据";
-    display: block;
-    padding: 7px 10px;
-    color: var(--desk-subtle);
-    font-size: 11px;
-    background: var(--desk-surface);
-  }
-  .visibility-grid {
-    grid-template-columns: 1fr;
-  }
-  .retention-grid {
-    grid-template-columns: 1fr;
-  }
-  .provider-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .provider-actions .small {
-    width: 100%;
-    margin: 0;
-  }
-  .test-result {
-    overflow-wrap: anywhere;
-  }
-  .form-grid :deep(.n-input-number) {
-    width: 100%;
-  }
-}
-.visibility-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-top: 14px;
-}
-.visibility-grid label {
-  display: grid;
-  gap: 6px;
-  color: var(--desk-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.visibility-grid select {
-  padding: 9px;
-  border: 1px solid #d9e1e6;
-  border-radius: 6px;
-  background: var(--desk-surface);
-  color: #34434d;
-}
-.provider-protocol {
-  display: grid;
-  gap: 6px;
-  color: var(--desk-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.provider-protocol select {
-  padding: 9px;
-  border: 1px solid #d9e1e6;
-  border-radius: 6px;
-  background: var(--desk-surface);
-  color: #34434d;
-}
-.provider-protocol span {
-  color: #87939c;
-  font-size: 11px;
-  font-weight: 400;
-}
-.retention-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.retention-grid > div {
-  display: grid;
-  gap: 12px;
-  padding: 15px;
-  border: 1px solid var(--desk-border);
-  border-radius: 11px;
-  background: var(--desk-surface);
-}
-.retention-grid h3 {
-  margin: 0;
-  font-size: 15px;
-}
-.retention-grid label {
-  display: grid;
-  gap: 6px;
-  color: var(--desk-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.provider-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  margin-top: 10px;
-}
-.provider-actions .small {
-  margin-right: 0;
-}
-.small:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-.test-result {
-  font-size: 12px;
-}
-.test-result.success {
-  color: #328464;
-}
-.test-result.error {
-  color: #b34a4a;
-}
-.test-result.info {
-  color: var(--desk-muted);
-}
-.test-result em {
-  font-style: normal;
-  color: #87939c;
-}
-.audit-table-wrap {
-  max-height: 360px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-color: #98a8b5 var(--desk-soft);
-}
-.audit-table-wrap:focus-visible {
-  outline: 3px solid #b9d1e3;
-  outline-offset: 2px;
-}
-.audit-table-wrap thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--desk-surface);
-  box-shadow: 0 1px 0 #dfe6eb;
-}
-.audit-table-wrap::-webkit-scrollbar {
-  width: 12px;
-}
-.audit-table-wrap::-webkit-scrollbar-track {
-  background: var(--desk-soft);
-  border-left: 1px solid #e0e6ea;
-}
-.audit-table-wrap::-webkit-scrollbar-thumb {
-  background: #98a8b5;
-  border: 3px solid var(--desk-soft);
-  border-radius: 999px;
-}
-.audit-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: #718391;
-}
-@media (max-width: 600px) {
-  .retention-grid {
-    grid-template-columns: 1fr;
-  }
-  .audit-table-wrap {
-    max-height: 320px;
-  }
-}
-.retention-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-@media (max-width: 900px) {
-  .retention-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.guestbook-content {
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pagination-controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-  font-size: 13px;
-}
-@media (max-width: 600px) {
-  .guestbook-content {
-    max-width: 180px;
-  }
-  .pagination-controls {
-    justify-content: center;
-  }
-  .pagination-controls .small {
-    min-height: 44px;
-  }
-}
-/* Desktop control-center pass: keep the existing controls, but give them a clear
-   reading order and a stable navigation rail. */
-.admin-page {
-  min-height: calc(100vh - 80px);
-  padding: 30px clamp(18px, 3vw, 48px) 80px;
-  background:
-    linear-gradient(180deg, #f6f7f8 0%, #f1f3f4 100%);
-  color: #1f2b33;
-}
-
-.admin-shell {
-  max-width: 1480px;
-  gap: 22px;
-}
-
-.admin-shell > *,
-.admin-workspace,
-.admin-content,
-.admin-index,
-.admin-panel {
-  min-width: 0;
-}
-
-.admin-header,
-.admin-overview,
-.admin-panel,
-.stat-card,
-.admin-index {
-  border-color: #dfe5e9;
-}
-
-.admin-header {
-  position: relative;
-  overflow: hidden;
-  min-width: 0;
-  padding: 30px 34px;
-  border-radius: 18px;
-  box-shadow: 0 12px 32px rgba(31, 43, 51, 0.06);
-}
-
-.admin-header::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 5px;
-  background: var(--desk-accent);
-  content: "";
-}
-
-.admin-header__copy,
-.admin-header__actions {
-  position: relative;
-  min-width: 0;
-  z-index: 1;
-}
-
-.admin-header__eyebrow,
-.admin-header__actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.admin-header__eyebrow .eyebrow {
-  color: #6c7e89;
-}
-
-.admin-live,
-.admin-role {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #587365;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.admin-live i,
-.admin-index__note-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #5c9a73;
-  box-shadow: 0 0 0 4px rgba(92, 154, 115, 0.12);
-}
-
-.admin-role {
-  padding: 8px 11px;
-  border: 1px solid #e3e8eb;
-  border-radius: 999px;
-  color: #63737d;
-  background: #f7f9fa;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-.admin-header h1 {
-  margin: 10px 0 7px;
-  color: #19252d;
-  font-size: clamp(28px, 3vw, 38px);
-  font-weight: 700;
-  letter-spacing: -0.045em;
-}
-
-.admin-header p,
-.panel-desc,
-.muted {
-  color: #72818b;
-}
-
-.admin-header p {
-  margin: 0;
-  font-size: 14px;
-}
-
-.admin-overview {
-  padding: 2px 2px 0;
-}
-
-.admin-overview__heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 20px;
-  margin: 0 2px 12px;
-}
-
-.admin-overview__heading h2 {
-  margin: 4px 0 0;
-  color: #27343d;
-  font-size: 19px;
-}
-
-.admin-overview__heading p {
-  margin: 0 0 2px;
-  color: #84919a;
-  font-size: 12px;
-}
-
-.admin-workspace {
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  align-items: start;
-  gap: 22px;
-}
-
-.admin-index {
-  position: sticky;
-  top: 104px;
-  display: grid;
-  gap: 18px;
-  padding: 18px 14px;
-  border: 1px solid;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.76);
-  box-shadow: 0 8px 24px rgba(31, 43, 51, 0.045);
-}
-
-.admin-index__heading {
-  display: grid;
-  gap: 5px;
-  padding: 2px 8px 12px;
-  border-bottom: 1px solid var(--desk-soft);
-}
-
-.admin-index__heading strong {
-  color: #26343d;
-  font-size: 15px;
-}
-
-.admin-index nav {
-  display: grid;
-  gap: 2px;
-}
-
-.admin-index nav p {
-  margin: 12px 8px 4px;
-  color: #95a0a7;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-}
-
-.admin-index nav p:first-child {
-  margin-top: 0;
-}
-
-.admin-index nav a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 36px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  color: #576873;
-  font-size: 13px;
-  text-decoration: none;
-  transition: color 0.2s ease, background 0.2s ease;
-}
-
-.admin-index nav a:hover,
-.admin-index nav a:focus-visible {
-  color: #a12e25;
-  background: #fff4f1;
-  outline: none;
-}
-
-.admin-index nav a span {
-  color: #a7b0b5;
-  font: 10px/1 Roboto, sans-serif;
-}
-
-.admin-index__note {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 11px 9px 2px;
-  border-top: 1px solid var(--desk-soft);
-}
-
-.admin-index__note-dot {
-  flex: 0 0 auto;
-  margin-top: 5px;
-  width: 6px;
-  height: 6px;
-  box-shadow: none;
-}
-
-.admin-index__note p {
-  margin: 0;
-  color: #8a969d;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.admin-content {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-}
-
-.admin-panel,
-.stat-card {
-  border-radius: 14px;
-  box-shadow: 0 7px 22px rgba(31, 43, 51, 0.045);
-}
-
-.admin-panel {
-  padding: 24px;
-  scroll-margin-top: 104px;
-}
-
-.panel-title {
-  align-items: flex-start;
-}
-
-.panel-title h2 {
-  color: #26343d;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-}
-
-.panel-desc {
-  max-width: 850px;
-  margin: 10px 0 20px;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.stat-grid {
-  gap: 12px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.stat-card {
-  position: relative;
-  overflow: hidden;
-  padding: 18px 20px;
-  background: var(--desk-surface);
-}
-
-.stat-card::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 38px;
-  height: 3px;
-  background: var(--desk-accent);
-  content: "";
-  opacity: 0.7;
-}
-
-.stat-card span,
-.stat-card small {
-  color: #788790;
-}
-
-.stat-card strong {
-  margin: 7px 0 4px;
-  color: #22313a;
-  font-size: 28px;
-  letter-spacing: -0.035em;
-}
-
-.provider-grid,
-.content-grid {
-  gap: 16px;
-}
-
-.provider-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.provider-card,
-.retention-grid > div {
-  border-color: #e4eaed;
-  border-radius: 12px;
-  background: #f8fafb;
-}
-
-.provider-card {
-  padding: 18px;
-}
-
-.provider-head {
-  margin-bottom: 16px;
-}
-
-.provider-head h3,
-.retention-grid h3 {
-  color: #2d3b44;
-}
-
-.provider-head span,
-.field-help,
-.provider-protocol span {
-  color: #829099;
-}
-.feature-switch {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 13px;
-  color: var(--desk-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.feature-switch input {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  accent-color: #5a7f8d;
-}
-.feature-switch small {
-  color: #829099;
-  font-weight: 400;
-}
-
-.field-gap {
-  margin-top: 10px;
-}
-
-.form-grid {
-  gap: 14px;
-  margin: 16px 0 18px;
-}
-
-.form-grid label,
-.visibility-grid label,
-.retention-grid label,
-.provider-protocol {
-  color: #62727c;
-}
-
-.visibility-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.announcement-form {
-  display: grid;
-  gap: 12px;
-  max-width: 640px;
-  margin-top: 16px;
-}
-.announcement-form > label:not(.feature-switch) {
-  display: grid;
-  gap: 6px;
-  color: #62727c;
-  font-size: 12px;
-  font-weight: 600;
-}
-.announcement-form .feature-switch {
-  margin: 0;
-}
-.announcement-form select {
-  max-width: 240px;
-  border: 1px solid #d7e0e4;
-}
-
-.visibility-grid select,
-.announcement-form select,
-.provider-protocol select,
-.form-grid select {
-  min-height: 40px;
-  padding: 8px 10px;
-  border-color: #d7e0e4;
-  border-radius: 8px;
-  color: #33434d;
-  background: var(--desk-surface);
-}
-
-.retention-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.retention-grid > div {
-  padding: 16px;
-}
-
-.retention-grid label {
-  font-size: 12px;
-}
-
-.table-wrap {
-  border-color: #e4eaed;
-  border-radius: 10px;
-  background: var(--desk-surface);
-}
-
-table {
-  font-size: 13px;
-}
-
-th,
-td {
-  padding: 13px 12px;
-  border-bottom-color: #edf1f3;
-}
-
-th {
-  color: #81909a;
-  background: var(--desk-surface);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-td {
-  color: #43545e;
-}
-
-code {
-  border: 1px solid #e0e9ed;
-  border-radius: 6px;
-  color: #315e78;
-  background: #f1f7f9;
-}
-
-.primary,
-.ghost,
-.small {
-  border-radius: 8px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-}
-
-.primary {
-  background: var(--desk-accent);
-  box-shadow: 0 5px 12px rgba(184, 49, 38, 0.16);
-}
-
-.primary:hover,
-.primary:focus-visible {
-  background: #9f2a20;
-  box-shadow: 0 7px 16px rgba(184, 49, 38, 0.2);
-  transform: translateY(-1px);
-}
-
-.ghost,
-.small {
-  border: 1px solid #dfe6ea;
-  background: #f4f7f8;
-  color: #4b5d67;
-}
-
-.ghost:hover,
-.small:hover {
-  border-color: #cdd9de;
-  background: #eaf0f2;
-}
-
-.small {
-  min-height: 36px;
-  padding: 6px 10px;
-}
-
-.danger {
-  color: #a12d2d;
-}
-
-.provider-actions {
-  min-height: 32px;
-  margin-top: 12px;
-}
-
-.test-result {
-  line-height: 1.45;
-}
-
-.billing-grid > .admin-panel,
-.account-grid > .admin-panel {
-  min-width: 0;
-}
-
-.account-grid {
-  grid-template-columns: 1fr;
-}
-
-.guestbook-content {
-  max-width: 360px;
-  white-space: normal;
-  line-height: 1.5;
-}
-
-.user-table-wrap {
-  max-height: 430px;
-}
-
-.credit-adjust-input {
-  width: 108px;
-}
-
-.user-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.password-reset-form {
-  display: grid;
-  gap: 12px;
-}
-
-.password-reset-form p {
-  margin: 0;
-  color: var(--desk-muted);
-  line-height: 1.6;
-}
-
-.password-reset-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.pagination-controls {
-  margin-top: 16px;
-}
-
-@media (max-width: 1180px) {
-  .admin-workspace {
-    grid-template-columns: 196px minmax(0, 1fr);
-    gap: 16px;
-  }
-
-  .visibility-grid,
-  .retention-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1000px) {
-  .admin-workspace {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-index {
-    position: static;
-    display: block;
-    padding: 14px;
-  }
-
-  .admin-index__heading,
-  .admin-index__note,
-  .admin-index nav p {
-    display: none;
-  }
-
-  .admin-index nav {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-
-  .admin-index nav a {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
-
-  .admin-index nav a span {
-    display: none;
-  }
-}
-
-@media (max-width: 860px) {
-  .stat-grid,
-  .provider-grid,
-  .visibility-grid,
-  .retention-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .content-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 600px) {
-  .admin-page {
-    padding: 16px 10px 52px;
-  }
-
-  .admin-shell {
-    gap: 14px;
-  }
-
-  .admin-header {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 22px 20px;
-  }
-
-  .admin-header__copy,
-  .admin-header__actions {
-    width: 100%;
-  }
-
-  .admin-header__actions {
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-
-  .admin-header__actions .ghost {
-    flex: 1 1 140px;
-    min-height: 40px;
-    width: auto;
-  }
-
-  .admin-overview__heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .admin-panel {
-    padding: 17px;
-  }
-
-  .panel-title,
-  .admin-overview__heading {
-    align-items: stretch;
-  }
-
-  .panel-title {
-    flex-direction: column;
-  }
-
-  .panel-title > .primary,
-  .panel-actions,
-  .panel-actions button {
-    width: 100%;
-  }
-
-  .panel-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .stat-grid,
-  .provider-grid,
-  .visibility-grid,
-  .retention-grid,
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .provider-card,
-  .retention-grid > div {
-    padding: 14px;
-  }
-
-  .table-wrap {
-    margin: 0 -2px;
-  }
-
-  .table-wrap::after {
-    display: block;
-    padding: 7px 10px;
-    color: var(--desk-subtle);
-    background: var(--desk-surface);
-    content: "左右滑动查看完整数据";
-    font-size: 11px;
-  }
-
-  .audit-table-wrap {
-    max-height: 320px;
-  }
-
-  .provider-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .provider-actions .small {
-    width: 100%;
-  }
-}
-</style>
+<style scoped lang="scss" src="./admin.scss"></style>

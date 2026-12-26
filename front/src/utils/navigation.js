@@ -1,34 +1,67 @@
-const DESKTOP_PRIMARY_KEYS = new Set([
-  'Translate',
-  'ImageGenerate',
-  'Matchmaking',
-  'News',
-  'Guestbook'
-])
+import { routeAccessDecision } from './routeAccess.js'
 
-const MENU_PATHS = Object.freeze({
-  Publications: '/publications',
-  Translate: '/translate',
-  Contact: '/contact',
-  ImageGenerate: '/image-generate',
-  Matchmaking: '/tarot-reading',
-  MoonlitCollection: '/moonlit-collection',
-  MoonlitDraw: '/moonlit-draw',
-  News: '/news',
-  Guestbook: '/guestbook',
-  DownloadApp: '/download-app',
-  Admin: '/admin'
-})
+export const tools = [
+  { key: 'Translate', path: '/translate', title: '论文翻译', description: '保留原文排版，生成双语 PDF', group: '研究', aliases: '翻译 图片 OCR 译文 translate' },
+  { key: 'Publications', path: '/publications', title: '文献库', description: '浏览分组、阅读论文和导出引用', group: '研究', aliases: 'Zotero 文献检索 PDF BibTeX RIS 文献夹 引用 去重 题录' },
+  { key: 'Contact', path: '/contact', title: 'PPT 生成', description: '用资料制作演示文稿或幻灯片', group: '创作', aliases: 'PPTX HTML 演示文稿 答辩 slides' },
+  { key: 'ImageGenerate', path: '/image-generate', title: 'GPT 生图', description: '从文字生成图片，或编辑参考图', group: '创作', aliases: 'AI 绘画 图像 image 文生图' },
+  { key: 'Excerpt', path: '/excerpt', title: '摘录整理', description: '本地提取 PDF 文字，整理段落', group: '研究', aliases: '复制 排版 文本清理 断行 断词 阅读 取文 连字符 text', local: true },
+  { key: 'Focus', path: '/focus', title: '专注列车', description: '留一段不被打扰的时间', group: '休闲', aliases: '计时器 番茄钟 专注 自习室 海浪 雨声 车窗 明信片 focus pomodoro', local: true },
+  { key: 'Matchmaking', path: '/tarot-reading', title: '月下占卜', description: '选一副牌阵，看看此刻的牌意', group: '月下', aliases: '塔罗 解读 运势 tarot' },
+  { key: 'MoonlitCollection', path: '/moonlit-collection', title: '月下收藏库', description: '翻阅 22 张牌的 110 种主题', group: '月下', aliases: '图鉴 闪卡 塔罗 收藏' },
+  { key: 'MoonlitDraw', path: '/moonlit-draw', title: '月下抽卡', description: '用积分抽取主题卡', group: '月下', login: true },
+  { key: 'News', path: '/news', title: 'GitHub 项目', description: '发现开源项目，查看周榜和月榜', group: '社区', aliases: '开源 代码 排行榜 star 仓库' },
+  { key: 'Guestbook', path: '/guestbook', title: '留言板', description: '提建议、交流和回复留言', group: '社区', aliases: '评论 反馈' },
+  { key: 'Tasks', path: '/tasks', title: '我的任务', description: '查看翻译、演示和生图进度', group: '个人', login: true, aliases: '最近 历史 下载 结果 工作记录' },
+  { key: 'DownloadApp', path: '/download-app', title: '下载 App', group: '个人', aliases: '安卓 Android' },
+  { key: 'Admin', path: '/admin', title: '管理后台', group: '个人', aliases: '管理 用户 邀请码' }
+]
+
+const byKey = new Map(tools.map(tool => [tool.key, tool]))
 
 export function resolveMenuPath(key) {
-  return MENU_PATHS[key] || ''
+  return byKey.get(key)?.path || ''
 }
 
-export function buildDesktopMenuOptions(items) {
-  const primary = items.filter(item => DESKTOP_PRIMARY_KEYS.has(item.key))
-  const admin = items.filter(item => item.key === 'Admin')
-  const secondary = items.filter(item => !DESKTOP_PRIMARY_KEYS.has(item.key) && item.key !== 'Admin')
-  return secondary.length
-    ? [...primary, ...admin, { label: '更多', key: 'More', children: secondary }]
-    : [...primary, ...admin]
+export function visibleTools(auth, androidWeb = false) {
+  return tools.flatMap(tool => {
+    const key = tool.key
+    if (auth.isPaused(key)) return []
+    if (key === 'DownloadApp' && !(androidWeb && auth.isLoggedIn)) return []
+    if (auth.isMatchmakingTrial && (tool.login || tool.local || key === 'DownloadApp')) return []
+    const level = auth.visibility[key] || (tool.login ? 'USER' : 'PUBLIC')
+    if (level === 'ROOT' && !auth.isRoot) return []
+    const decision = routeAccessDecision({
+      visibility: key, level, trialEntry: key === 'Matchmaking',
+      isLoggedIn: auth.isLoggedIn, isRoot: auth.isRoot, isMatchmakingTrial: auth.isMatchmakingTrial
+    })
+    if (decision === 'forbidden') return []
+    return [{ ...tool, needsLogin: decision === 'login' }]
+  })
+}
+
+const journeys = [
+  ['aurora', '极光海岸', '极光 星空 北极光 aurora', '看流动的光带和海面倒影'],
+  ['night', '星夜车窗', '星夜 星光 银河 夜景', '沿着夜空画一条星轨'],
+  ['sunset', '黄昏车窗', '黄昏 日落 夕阳 萤火', '在夕阳下唤起萤火'],
+  ['rain', '雨天车窗', '下雨 雨景 雨天 雨滴', '伸手擦开窗上的雾气'],
+  ['', '车窗漫游', '车窗 明信片 看风景 沉浸', '拍下眼前的景色，做一张明信片'],
+]
+
+export function findTools(items, query) {
+  const text = query.normalize('NFKC').trim().toLowerCase()
+  if (!text) return items
+  const parts = text.split(/\s+/)
+  const station = items.find(item => item.key === 'Focus')
+  // Inherit the same visibility and pause rules as the regular timer.
+  const scenes = station ? journeys.flatMap(([sky, title, keywords, description]) => {
+    const words = [title, keywords, '车窗 风景'].join(' ')
+    if (!parts.every(word => words.includes(word))) return []
+    return [{ ...station, title, description, group: '风景', path: station.path + '?window=1' + (sky ? '&sky=' + sky : '') }]
+  }) : []
+  const results = items.filter(item => {
+    const words = [item.title, item.aliases, item.description, item.group].join(' ').toLowerCase()
+    return parts.every(word => words.includes(word))
+  })
+  return scenes.concat(results)
 }

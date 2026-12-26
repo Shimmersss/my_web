@@ -1,12 +1,12 @@
 <template>
   <div class="open-source-page">
-    <section class="section">
+    <section class="section news-content">
       <div class="container">
         <div class="page-head">
           <div>
             <p class="eyebrow">GitHub Open Source</p>
-            <h1>GitHub 项目开源</h1>
-            <p>展示指定项目，并自动同步全 GitHub 新项目周榜/月榜与 AI 项目总结。</p>
+            <h1>GitHub 项目</h1>
+            <p>浏览精选项目，发现最近一周或一个月里受关注的新仓库。</p>
           </div>
           <div class="page-actions">
             <n-button
@@ -56,7 +56,7 @@
           <div class="ranking-head">
             <div>
               <p class="ranking-eyebrow">Global GitHub Radar</p>
-              <h2 id="ranking-title">全 GitHub Stars 排行榜</h2>
+              <h2 id="ranking-title">新项目星标榜</h2>
               <p>按本周 / 本月新建的公开仓库统计，记录当前周期 stars 最高项目。</p>
             </div>
             <div class="ranking-actions">
@@ -255,7 +255,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NAlert,
@@ -281,12 +281,15 @@ import {
   TimeOutline,
   DocumentTextOutline
 } from '@vicons/ionicons5'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { embeddedMarkdown } from '@/utils/embeddedMarkdown'
+import { requestChannel } from '@/utils/requestChannel'
 import { getGithubProjectReadme, getGithubProjects, getGithubRankings, loginGithubProjectsAdmin, saveGithubProjects } from '@/api'
 import { defaultGithubProjects, githubProjectFallback } from '@/config/githubProjects'
 
 const message = useMessage()
+const lifetime = new AbortController()
+const readmes = requestChannel(lifetime.signal)
+const rankings = requestChannel(lifetime.signal)
 const loading = ref(false)
 const configLoading = ref(false)
 const error = ref('')
@@ -297,7 +300,9 @@ const projects = ref(buildFallbackProjects())
 const adminVisible = ref(false)
 const adminLoading = ref(false)
 const adminKeyInput = ref('')
-const adminKey = ref(localStorage.getItem('githubProjectsAdminKey') || '')
+// Do not leave the management credential on a shared browser after closing this page.
+const adminKey = ref('')
+try { localStorage.removeItem('githubProjectsAdminKey') } catch { /* Storage can be unavailable. */ }
 const editableProjects = ref([])
 const readmeVisible = ref(false)
 const readmeLoading = ref(false)
@@ -393,20 +398,28 @@ async function loadProjects() {
   }
 }
 
+watch(readmeVisible, open => {
+  if (open) return
+  readmes.cancel()
+  readmeLoading.value = false
+  readmeHtml.value = ''
+})
+
 async function openReadme(project) {
+  const signal = readmes.begin()
   readmeProject.value = project
   readmeVisible.value = true
   readmeLoading.value = true
   readmeError.value = ''
   readmeHtml.value = ''
   try {
-    const markdown = await getGithubProjectReadme(project.full_name)
-    const html = marked.parse(markdown, { breaks: true, gfm: true })
-    readmeHtml.value = DOMPurify.sanitize(html)
+    const markdown = await getGithubProjectReadme(project.full_name, signal)
+    if (signal.aborted) return
+    readmeHtml.value = embeddedMarkdown(markdown, 'https://github.com/' + project.full_name + '/blob/HEAD/')
   } catch (e) {
-    readmeError.value = e.message || '无法读取 README.md'
+    if (!signal.aborted) readmeError.value = e.message || '无法读取 README.md'
   } finally {
-    readmeLoading.value = false
+    if (!signal.aborted) readmeLoading.value = false
   }
 }
 
@@ -414,7 +427,8 @@ async function loadProjectConfigs() {
   if (configLoading.value) return
   configLoading.value = true
   try {
-    const res = await getGithubProjects()
+    const res = await getGithubProjects(lifetime.signal)
+    if (lifetime.signal.aborted) return
     if (res.code === 200 && Array.isArray(res.data)) {
       projectConfigs.value = res.data
     }
@@ -426,29 +440,32 @@ async function loadProjectConfigs() {
 }
 
 async function loadRankings() {
+  const signal = rankings.begin()
   rankingLoading.value = true
   try {
-    const res = await getGithubRankings()
+    const res = await getGithubRankings({ signal })
+    if (signal.aborted) return
     if (res.code === 200 && res.data) rankingData.value = res.data
   } catch (e) {
     // 榜单失败不影响指定项目展示，下一次定时刷新继续尝试。
-    console.warn('GitHub 排行榜读取失败:', e)
+    if (!signal.aborted) console.warn('GitHub 排行榜读取失败:', e)
   } finally {
-    rankingLoading.value = false
+    if (!signal.aborted) rankingLoading.value = false
   }
 }
 
 async function loginAdmin() {
   adminLoading.value = true
   try {
-    const res = await loginGithubProjectsAdmin(adminKeyInput.value)
+    const res = await loginGithubProjectsAdmin(adminKeyInput.value, lifetime.signal)
+    if (lifetime.signal.aborted) return
     if (res.code !== 200) throw new Error(res.message || '管理员密钥错误')
     adminKey.value = res.data.token
-    localStorage.setItem('githubProjectsAdminKey', adminKey.value)
+    adminKeyInput.value = ''
     editableProjects.value = projectConfigs.value.map(item => ({ ...item }))
     message.success('已进入后台模式')
   } catch (e) {
-    message.error(e.message || '登录失败')
+    if (!lifetime.signal.aborted) message.error(e.message || '登录失败')
   } finally {
     adminLoading.value = false
   }
@@ -457,7 +474,6 @@ async function loginAdmin() {
 function logoutAdmin() {
   adminKey.value = ''
   adminKeyInput.value = ''
-  localStorage.removeItem('githubProjectsAdminKey')
 }
 
 function addProject() {
@@ -492,14 +508,15 @@ async function saveAdminProjects() {
       category: item.category,
       featured: Boolean(item.featured)
     })).filter(item => item.repo)
-    const res = await saveGithubProjects(payload, adminKey.value)
+    const res = await saveGithubProjects(payload, adminKey.value, lifetime.signal)
+    if (lifetime.signal.aborted) return
     if (res.code !== 200) throw new Error(res.message || '保存失败')
     projectConfigs.value = res.data
     editableProjects.value = res.data.map(item => ({ ...item }))
     message.success('开源项目展示列表已保存')
     await loadProjects()
   } catch (e) {
-    message.error(e.message || '保存失败')
+    if (!lifetime.signal.aborted) message.error(e.message || '保存失败')
   } finally {
     adminLoading.value = false
   }
@@ -532,6 +549,7 @@ function formatDateTime(value) {
 
 onMounted(async () => {
   await Promise.all([loadProjects(), loadRankings()])
+  if (lifetime.signal.aborted) return
   editableProjects.value = projectConfigs.value.map(item => ({ ...item }))
   rankingRefreshTimer = window.setInterval(() => loadRankings(), 10 * 60 * 1000)
   document.addEventListener('visibilitychange', handleRankingVisibility)
@@ -542,6 +560,7 @@ function handleRankingVisibility() {
 }
 
 onBeforeUnmount(() => {
+  lifetime.abort()
   if (rankingRefreshTimer) window.clearInterval(rankingRefreshTimer)
   document.removeEventListener('visibilitychange', handleRankingVisibility)
 })
@@ -550,6 +569,7 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 @use '@/assets/styles/variables' as *;
 
+.news-content { padding-top: 0; }
 .open-source-page {
   min-height: 100vh;
   background: var(--desk-bg);
@@ -567,12 +587,12 @@ onBeforeUnmount(() => {
     font-family: Georgia, 'Noto Serif SC', 'Songti SC', serif;
     font-size: 40px;
     margin: 4px 0 8px;
-    color: $text-color;
+    color: var(--desk-text);
   }
 
   p {
     margin: 0;
-    color: $text-color-secondary;
+    color: var(--desk-muted);
     line-height: 1.7;
   }
 
@@ -609,7 +629,7 @@ onBeforeUnmount(() => {
 }
 
 .ranking-panel {
-  background: var(--desk-text);
+  background: #202c37;
   color: #f8f4ea;
   border: 1px solid var(--desk-text);
   border-radius: 2px;
@@ -687,7 +707,7 @@ onBeforeUnmount(() => {
   }
 
   &.active {
-    color: var(--desk-text);
+    color: #202c37;
     background: #edb35a;
     border-color: #edb35a;
   }
@@ -713,12 +733,12 @@ onBeforeUnmount(() => {
       margin: 4px 0 6px;
       font-family: Georgia, 'Noto Serif SC', 'Songti SC', serif;
       font-size: 28px;
-      color: $text-color;
+      color: var(--desk-text);
     }
 
     p:last-child {
       margin: 0;
-      color: $text-color-secondary;
+      color: var(--desk-muted);
       line-height: 1.6;
     }
   }
@@ -857,14 +877,14 @@ onBeforeUnmount(() => {
 
   p {
     margin: 0 0 2px;
-    color: $text-color-light;
+    color: var(--desk-subtle);
     font-size: 13px;
   }
 
   h3 {
     margin: 0;
     font-size: 22px;
-    color: $text-color;
+    color: var(--desk-text);
     overflow-wrap: anywhere;
     cursor: pointer;
 
@@ -886,13 +906,13 @@ onBeforeUnmount(() => {
 
 .description {
   margin: 0 0 $spacing-sm;
-  color: $text-color;
+  color: var(--desk-text);
   line-height: 1.65;
 }
 
 .highlight {
   margin: 0 0 $spacing-md;
-  color: $text-color-secondary;
+  color: var(--desk-muted);
   line-height: 1.65;
   font-size: 14px;
 }
@@ -908,7 +928,7 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 6px;
     min-width: 0;
-    color: $text-color-secondary;
+    color: var(--desk-muted);
     font-size: 14px;
   }
 }
@@ -1072,7 +1092,7 @@ onBeforeUnmount(() => {
 
     span {
       font-size: 13px;
-      color: $text-color-secondary;
+      color: var(--desk-muted);
       font-weight: 600;
     }
 
@@ -1104,7 +1124,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 768px) {
-  .open-source-page {
+  .news-content { padding-top: 0; }
+.open-source-page {
     overflow-x: hidden;
     padding: 22px 0 40px;
   }

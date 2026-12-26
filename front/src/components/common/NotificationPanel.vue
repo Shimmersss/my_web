@@ -1,36 +1,58 @@
 <template>
-  <n-popover v-model:show="open" trigger="click" placement="bottom-end" :show-arrow="false" class="notification-popover" @update:show="handleOpen">
-    <template #trigger>
+  <n-badge v-if="compact" :value="badgeValue" :show="auth.unreadNotifications > 0" :offset="[-2, 3]">
+    <n-button text circle class="notification-trigger" aria-label="查看站内通知" @click="open = true">
+      <n-icon size="21"><NotificationsOutline /></n-icon>
+    </n-button>
+  </n-badge>
+  <component :is="compact ? NModal : NPopover" v-model:show="open"
+    v-bind="compact ? {} : { trigger: 'click', placement: 'bottom-end', showArrow: false }">
+    <template v-if="!compact" #trigger>
       <n-badge :value="badgeValue" :max="99" :show="auth.unreadNotifications > 0" :offset="[-2, 3]">
         <n-button text circle class="notification-trigger" aria-label="查看站内通知">
           <n-icon size="21"><NotificationsOutline /></n-icon>
         </n-button>
       </n-badge>
     </template>
-    <section class="notification-panel" aria-label="站内通知">
-      <header><div><strong>站内通知</strong><small v-if="auth.unreadNotifications">{{ auth.unreadNotifications }} 条未读</small></div><n-button v-if="auth.unreadNotifications" text type="primary" :loading="markingAll" @click="markAll">全部已读</n-button></header>
+    <section class="notification-panel" :class="{ compact }" aria-label="站内通知">
+      <header>
+        <div><strong>站内通知</strong><small v-if="auth.unreadNotifications">{{ auth.unreadNotifications }} 条未读</small></div>
+        <n-button v-if="auth.unreadNotifications" text type="primary" :loading="markingAll" :disabled="loading || loadingMore || visiting" @click="markAll">全部已读</n-button>
+        <n-button v-if="compact" text circle aria-label="关闭通知" @click="open = false"><n-icon size="23"><CloseOutline /></n-icon></n-button>
+      </header>
+      <p v-if="error" role="alert" class="notice-error">{{ error }} <n-button text type="primary" @click="load(1)">重试</n-button></p>
       <n-spin :show="loading">
         <div v-if="items.length" class="notification-list">
-          <button v-for="item in items" :key="item.id" type="button" class="notification-item" :class="{ unread: !item.readAt }" @click="openNotification(item)">
+          <button v-for="item in items" :key="item.id" type="button" :disabled="markingAll || visiting || loading" class="notification-item" :class="{ unread: !item.readAt }" @click="openNotification(item)">
             <span class="notification-kind">{{ item.type === 'REPLY' ? '回复' : '点赞' }}</span>
             <span class="notification-copy"><strong>{{ item.actorUsername }}</strong>{{ item.type === 'REPLY' ? ' 回复了你的留言' : ' 点赞了你的留言' }}<small>{{ relativeTime(item.createdAt) }}</small></span>
           </button>
         </div>
-        <p v-else class="notification-empty">暂无通知</p>
+        <p v-else-if="!error && !loading" class="notification-empty">暂无通知</p>
       </n-spin>
-      <n-button v-if="page < totalPages" block text type="primary" :loading="loadingMore" @click="loadMore">加载更多</n-button>
+      <n-button v-if="page < totalPages" :disabled="markingAll || visiting" block text type="primary" :loading="loadingMore" @click="loadMore">加载更多</n-button>
     </section>
-  </n-popover>
+  </component>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { NBadge, NButton, NIcon, NPopover, NSpin } from 'naive-ui'
-import { NotificationsOutline } from '@vicons/ionicons5'
+import { NBadge, NButton, NIcon, NModal, NPopover, NSpin, useMessage } from 'naive-ui'
+import { CloseOutline, NotificationsOutline } from '@vicons/ionicons5'
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 
+import { requestChannel } from '@/utils/requestChannel'
+
+defineProps({ compact: Boolean })
+const emit = defineEmits(['visit'])
+const toast = useMessage()
+const lifetime = new AbortController()
+const { signal } = lifetime
+const reads = requestChannel(signal)
+onBeforeUnmount(() => lifetime.abort())
+const visiting = ref(false)
+const error = ref('')
 const auth = useAuthStore()
 const router = useRouter()
 const open = ref(false)
@@ -42,48 +64,73 @@ const page = ref(1)
 const totalPages = ref(1)
 const badgeValue = computed(() => auth.unreadNotifications > 99 ? '99+' : auth.unreadNotifications)
 
-async function handleOpen(value) {
-  if (!value || !auth.isLoggedIn) return
-  await load(1)
-  await auth.refreshUnreadNotifications().catch(() => {})
-}
+watch(open, value => {
+  if (!value) {
+    reads.cancel()
+    loading.value = loadingMore.value = false
+    return
+  }
+  if (auth.isLoggedIn) {
+    load(1)
+    auth.refreshUnreadNotifications().catch(() => {})
+  }
+})
 
 async function load(nextPage) {
-  if (nextPage === 1) loading.value = true
-  else loadingMore.value = true
+  const read = reads.begin()
+  loading.value = nextPage === 1
+  loadingMore.value = nextPage > 1
+  error.value = ''
   try {
-    const data = (await getNotifications(nextPage)).data || {}
-    items.value = nextPage === 1 ? (data.items || []) : [...items.value, ...(data.items || [])]
-    page.value = Number(data.page || nextPage)
-    totalPages.value = Number(data.totalPages || 1)
+    const data = (await getNotifications(nextPage, read)).data
+    if (read.aborted) return
+    items.value = nextPage === 1 ? data.items : [...items.value, ...data.items]
+    page.value = data.page
+    totalPages.value = data.totalPages
+  } catch {
+    if (!read.aborted) error.value = '通知暂时无法加载。'
   } finally {
-    loading.value = false
-    loadingMore.value = false
+    if (!read.aborted) loading.value = loadingMore.value = false
   }
 }
 
 function loadMore() { return load(page.value + 1) }
 
 async function markAll() {
+  if (markingAll.value || visiting.value) return
   markingAll.value = true
   try {
-    await markAllNotificationsRead()
+    await markAllNotificationsRead(signal)
+    if (signal.aborted) return
     items.value = items.value.map(item => ({ ...item, readAt: new Date().toISOString() }))
-    await auth.refreshUnreadNotifications()
+    auth.refreshUnreadNotifications().catch(() => {})
+  } catch {
+    if (!signal.aborted) toast.warning('暂时无法标记为已读，请重试。')
   } finally { markingAll.value = false }
 }
 
 async function openNotification(item) {
-  if (!item.readAt) {
-    await markNotificationRead(item.id).catch(() => {})
-    item.readAt = new Date().toISOString()
-    await auth.refreshUnreadNotifications().catch(() => {})
-  }
+  if (visiting.value || markingAll.value) return
+  visiting.value = true
+  try {
+    if (!item.readAt) {
+      await markNotificationRead(item.id, signal)
+      if (signal.aborted) return
+      item.readAt = new Date().toISOString()
+      auth.refreshUnreadNotifications().catch(() => {})
+    }
+  } catch {
+    if (!signal.aborted) toast.warning('暂时无法标记为已读，仍可查看留言。')
+  } finally { visiting.value = false }
+  if (signal.aborted) return
   open.value = false
+  emit('visit')
   await router.push({ path: '/guestbook', query: { entry: item.entryId } })
 }
 
 function relativeTime(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return ''
+
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000))
   if (seconds < 60) return '刚刚'
   if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`
@@ -92,9 +139,32 @@ function relativeTime(value) {
 }
 </script>
 
-<style scoped lang="scss">
-.notification-panel { width:min(380px, calc(100vw - 24px)); max-height:min(560px, calc(100vh - 100px)); display:grid; gap:8px; }
-.notification-panel header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:8px; border-bottom:1px solid #e4ddd1; }
-.notification-panel header div { display:grid; gap:2px; }.notification-panel header strong { font-size:16px; }.notification-panel header small { color:#81786d; font-size:12px; }
-.notification-list { max-height:400px; overflow:auto; display:grid; }.notification-item { border:0; border-bottom:1px solid #eee7dc; background:transparent; color:#36332d; text-align:left; display:grid; grid-template-columns:38px 1fr; gap:10px; padding:12px 4px; cursor:pointer; }.notification-item:hover,.notification-item:focus-visible { background:#f7f2e9; outline:none; }.notification-item.unread { background:#fff7ed; }.notification-kind { align-self:start; color:#a13327; font-size:12px; font-weight:700; }.notification-copy { display:grid; gap:2px; font-size:13px; line-height:1.5; }.notification-copy strong { margin-right:3px; }.notification-copy small { color:#8d8376; font-size:11px; }.notification-empty { color:#82796d; text-align:center; padding:26px 0; margin:0; }
+<style scoped>
+.notification-panel {
+  width: min(340px, calc(100vw - 54px));
+  max-height: min(520px, calc(100dvh - 145px));
+  display: grid; gap: 8px; overflow: auto; color: var(--desk-text);
+}
+.notification-panel.compact {
+  width: min(360px, calc(100vw - 28px));
+  max-height: calc(100dvh - 52px);
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--desk-surface);
+}
+.compact header div { margin-right: auto; }
+.compact header .n-button { min-width: 32px; min-height: 38px; }
+.notification-trigger { width: 38px; height: 40px; }
+.notification-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 12px; border-bottom: 1px solid var(--desk-border); }
+.notification-panel header div { display: grid; gap: 2px; }
+.notification-panel header strong { font-size: 16px; }
+.notification-panel small { color: var(--desk-muted); font-size: 12px; }
+.notification-list { max-height: min(370px, calc(100dvh - 255px)); min-height: 80px; overflow: auto; display: grid; gap: 4px; }
+.compact .notification-list { max-height: calc(100dvh - 228px); }
+.notification-item { border: 0; border-radius: 10px; background: transparent; color: var(--desk-text); text-align: left; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 4px; padding: 12px; cursor: pointer; }
+.notification-item.unread { background: var(--desk-tint); }
+.notification-item:hover, .notification-item:focus-visible { box-shadow: inset 0 0 0 1px var(--desk-accent); }
+.notification-kind { color: var(--desk-accent); font-size: 13px; font-weight: 700; }
+.notification-copy { display: grid; gap: 2px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.notification-empty, .notice-error { color: var(--desk-muted); text-align: center; padding: 26px 0; margin: 0; }
 </style>

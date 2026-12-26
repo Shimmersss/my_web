@@ -17,6 +17,24 @@ const routes = [
     meta: { title: '首页' }
   },
   {
+    path: '/tasks',
+    name: 'Tasks',
+    component: () => import('@/views/Tasks/index.vue'),
+    meta: { title: '我的任务', requiresLogin: true, regularOnly: true }
+  },
+  {
+    path: '/excerpt',
+    name: 'Excerpt',
+    component: () => import('@/views/Excerpt/index.vue'),
+    meta: { title: '摘录整理', regularOnly: true }
+  },
+  {
+    path: '/focus',
+    name: 'Focus',
+    component: () => import('@/views/Focus/index.vue'),
+    meta: { title: '专注列车', regularOnly: true }
+  },
+  {
     path: '/news',
     name: 'News',
     component: () => import('@/views/News/index.vue'),
@@ -101,19 +119,25 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (from.name === 'Admin' && to.name === 'Admin') return false
+    if (to.hash === '#quick-access') return { el: to.hash }
     return { top: 0 }
   }
 })
 
 router.beforeEach(async (to, from, next) => {
-  document.title = `${to.meta.title} - 研究工具台`
-  if (to.meta.requiresLogin || to.meta.mobileWebOnly) {
+  if (to.meta.requiresLogin || to.meta.mobileWebOnly || to.meta.regularOnly) {
     const auth = useAuthStore()
     if (!auth.user) await auth.refresh().catch(() => {})
-    if (!auth.isLoggedIn) {
-      auth.requestLogin(to.fullPath)
+    if (to.meta.regularOnly && auth.isMatchmakingTrial) {
+      auth.requestPermissionDenied()
       return next('/')
+    }
+    if (to.meta.requiresLogin && !auth.isLoggedIn) {
+      auth.requestLogin(to.fullPath)
+      return next(from.name ? false : '/')
     }
     if (to.meta.mobileWebOnly && !isAndroidMobileWeb()) return next('/')
   }
@@ -133,6 +157,7 @@ router.beforeEach(async (to, from, next) => {
     })
     if (decision === 'login') {
       auth.requestLogin(to.fullPath)
+      if (from.name) return next(false)
       return next(visibility === 'Matchmaking' ? '/tarot-reading' : '/')
     }
     if (decision === 'forbidden') {

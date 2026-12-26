@@ -1,7 +1,7 @@
 <template>
   <transition name="fade">
     <button v-if="show" class="scroll-to-top" type="button" aria-label="返回页面顶部" @click="handleClick">
-      <n-icon size="24" color="#fff">
+      <n-icon size="20">
         <ChevronUpOutline />
       </n-icon>
     </button>
@@ -23,33 +23,11 @@ const handleClick = scrollToTop
 @use '@/assets/styles/variables' as *;
 
 .scroll-to-top {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  position: fixed;
-  bottom: $spacing-xl;
-  right: $spacing-xl;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #1890ff 0%, #722ed1 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: $shadow-lg;
-  transition: all $transition-base;
-  z-index: 999;
-
-  &:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 40px rgba(24, 144, 255, 0.5);
-  }
-
-  &:focus-visible {
-    outline: 3px solid rgba(24, 144, 255, 0.35);
-    outline-offset: 4px;
-  }
+  cursor: pointer; display: grid; place-items: center; border: 1px solid var(--desk-border);
+  position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); right: 14px;
+  color: var(--desk-text); background: var(--desk-glass); width: 42px; height: 42px;
+  border-radius: 50%; z-index: 30; box-shadow: var(--desk-shadow-raised);
+  &:hover { color: var(--desk-accent); }
 }
 
 .fade-enter-active,

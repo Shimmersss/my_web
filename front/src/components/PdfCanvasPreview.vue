@@ -1,11 +1,11 @@
 <template>
-  <div ref="shellRef" class="pdf-canvas-preview" :class="{ source }">
+  <div ref="shellRef" class="pdf-canvas-preview" :class="{ source, presentation }">
     <div v-if="loading" class="preview-state">正在渲染 PDF...</div>
     <n-alert v-else-if="error" type="warning" title="PDF 预览暂不可用">
       {{ error }}
     </n-alert>
     <template v-else>
-      <div class="preview-controls" role="group" aria-label="PDF 分页">
+      <div v-if="!presentation" class="preview-controls" role="group" aria-label="PDF 分页">
         <n-button size="small" :disabled="pageNumber <= 1" @click="showPage(pageNumber - 1)">上一页</n-button>
         <label>
           <input type="number" min="1" :max="pageCount" :value="pageNumber" inputmode="numeric"
@@ -35,6 +35,7 @@ const pdfAssets = new URL(import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : '/
 const emit = defineEmits(['page', 'unavailable'])
 const props = defineProps({
   source: Boolean,
+  presentation: Boolean,
   zoom: { type: Number, default: 1 },
   file: {
     type: Blob,
@@ -94,7 +95,10 @@ async function renderPage(keepCenter = false) {
 
   const baseViewport = page.getViewport({ scale: 1 })
   const zoom = Math.min(3, Math.max(1, props.zoom || 1))
-  const availableWidth = Math.round(Math.max(120, Math.min(shellRef.value.clientWidth - 24, 1100)) * zoom)
+  const fitWidth = props.presentation
+    ? Math.min(1100, Math.max(160, window.innerHeight * .54) * baseViewport.width / baseViewport.height)
+    : 1100
+  const availableWidth = Math.round(Math.max(props.presentation ? 1 : 120, Math.min(shellRef.value.clientWidth - 24, fitWidth)) * zoom)
   const cssScale = availableWidth / baseViewport.width
   const height = baseViewport.height * cssScale
   const outputScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6000000 / (availableWidth * height)), 8192 / height)
@@ -143,6 +147,7 @@ async function showPage(nextPage) {
   const document = pdfDocument
   emit('page', {
     number: requested,
+    count: pageCount.value,
     text: async () => (await document.getPage(requested)).getTextContent()
   })
   rendering.value = true
@@ -150,7 +155,10 @@ async function showPage(nextPage) {
   try {
     await renderPage()
   } catch {
-    if (generation === loadGeneration && pageNumber.value === requested) error.value = '当前页渲染失败，请重新打开预览。'
+    if (generation === loadGeneration && pageNumber.value === requested) {
+      error.value = '当前页渲染失败，请重新打开预览。'
+      if (props.presentation) emit('unavailable')
+    }
   } finally {
     if (generation === loadGeneration && pageNumber.value === requested) rendering.value = false
   }
@@ -263,6 +271,12 @@ onBeforeUnmount(() => {
 .preview-controls input::-webkit-inner-spin-button { appearance: none; }
 .source .canvas-shell { min-height: 0; max-height: min(58vh, 570px); }
 .source .preview-state { min-height: 175px; }
+.presentation .canvas-shell { min-height: 0; max-height: max(240px, 66svh); }
+.presentation .paper-frame:not(.magnified) { width: 100%; }
+.presentation .paper-frame:not(.magnified) canvas {
+  width: auto !important; max-width: 100%; max-height: var(--slide-height, 54svh);
+}
+.presentation .preview-state { min-height: 140px; }
 .canvas-shell[aria-busy="true"] canvas { opacity: .45; }
 @media (max-width: 420px) {
   .preview-controls { padding-inline: 4px; }

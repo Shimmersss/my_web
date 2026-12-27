@@ -23,6 +23,7 @@
           <label for="shimmer-register-invite">邀请码</label>
           <n-input v-model:value="authForm.inviteCode" :input-props="inviteInputProps" size="large" placeholder="输入邀请码" />
         </div>
+        <n-alert v-if="hasLocalDraft" type="warning">切换身份会清空本页临时内容。需要保留时，请先关闭弹窗并保存。</n-alert>
         <n-alert v-if="authError" type="error" :title="authError" role="alert" />
         <n-button attr-type="submit" size="large" block type="primary" :loading="authSubmitting">
           {{ authMode === 'login' ? '登录' : '注册' }}
@@ -69,12 +70,15 @@ import day from '@/assets/images/station/day.webp'
 import night from '@/assets/images/station/night.webp'
 import ToolSearch from './ToolSearch.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useConfirmation } from '@/composables/useConfirmation'
+import { hasLocalDraft } from '@/composables/useLocalDraft'
 
 const theme = useThemeStore()
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const message = useMessage()
+const confirm = useConfirmation()
 const authModalOpen = ref(false)
 const authMode = ref('login')
 const authSubmitting = ref(false)
@@ -216,6 +220,7 @@ async function submitPasswordChange() {
 }
 
 async function handleLogout() {
+  if (hasLocalDraft.value && !await confirm('退出登录？', '本页还留有临时内容，退出后会清空。', '退出登录', '继续使用')) return
   try {
     await auth.logout()
     message.success('已退出')

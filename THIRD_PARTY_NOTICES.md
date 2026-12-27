@@ -35,6 +35,14 @@ This project is built on many open-source projects, public datasets and online s
 | [Naive UI](https://www.naiveui.com/) | 2.44.1 | MIT |
 | [@vicons/ionicons5](https://github.com/07akioni/xicons)（[Ionicons](https://ionic.io/ionicons)） | 0.12.0 | MIT |
 | [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 4.10.38 | Apache-2.0 |
+| [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) | 6.0.4 | MIT |
+| [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) | 5.4.2 | MIT |
+| [wavesurfer.js](https://github.com/katspaugh/wavesurfer.js) | 8.1.7 | BSD-3-Clause |
+| [Matter.js](https://github.com/liabru/matter-js) | 0.20.0 | MIT |
+| [Headbreaker](https://github.com/flbulgarelli/headbreaker) | 3.0.0 | ISC |
+| [Astronomy Engine](https://github.com/cosinekitty/astronomy) | 2.1.19 | MIT |
+| [chess.js](https://github.com/jhlywa/chess.js) | 1.4.0 | BSD-2-Clause |
+| [simplex-noise.js](https://github.com/jwagner/simplex-noise.js) | 4.0.3 | MIT |
 | [Citation.js](https://citation.js.org/) core, plugin-bibtex, plugin-ris / name / date | 0.8.2 / 0.4.2 / 0.5.1 | MIT |
 | [moo](https://github.com/no-context/moo) | 0.5.3 | BSD-3-Clause |
 | [marked](https://marked.js.org/) | 18.0.4 | MIT |
@@ -43,9 +51,9 @@ This project is built on many open-source projects, public datasets and online s
 | [Sass](https://sass-lang.com/) | 1.98.0 | MIT |
 | [unplugin-auto-import](https://github.com/unplugin/unplugin-auto-import) · [unplugin-vue-components](https://github.com/unplugin/unplugin-vue-components) | 0.17.8 · 0.26.0 | MIT |
 
-The browser build includes Citation.js and moo notices under `licenses/bibliography.txt` and the Noto Serif SC license under `licenses/NotoSerifSC-LICENSE.txt`. The heading and reading sample subsets use the bundled Noto Serif SC font. The PDF.js character maps and standard fonts ship alongside their respective notices in `assets/pdfjs-*/`.
+The browser build ships notices for the eight study and leisure tools in `licenses/station-tools.txt`, Citation.js and moo in `licenses/bibliography.txt`, and Noto Serif SC in `licenses/NotoSerifSC-LICENSE.txt`. The heading and reading sample subsets use the bundled Noto Serif SC font. The PDF.js character maps and standard fonts ship alongside their respective notices in `assets/pdfjs-*/`.
 
-本地文献夹的第三方组件许可随构建写入 `licenses/bibliography.txt`。标题与试读手册使用仓库自带的 Noto Serif SC，字体许可见 `licenses/NotoSerifSC-LICENSE.txt`。PDF.js 字符映射及标准字体与各自许可一同放在 `assets/pdfjs-*/`。
+学习与休闲八个工具的第三方组件许可随构建写入 `licenses/station-tools.txt`，本地文献夹的许可写入 `licenses/bibliography.txt`。标题与试读手册使用仓库自带的 Noto Serif SC，字体许可见 `licenses/NotoSerifSC-LICENSE.txt`。PDF.js 字符映射及标准字体与各自许可一同放在 `assets/pdfjs-*/`。
 
 The optional `front/scripts/build-reading-sample.py` script uses ReportLab 4.4.9 (BSD) and fontTools 4.69.1 (MIT) to rebuild the bundled PDF. 这些工具只用于重新生成试读手册。
 
@@ -109,6 +117,10 @@ LibreOffice (MPL-2.0), Poppler `pdftoppm` (GPL-2.0/3.0), Chromium / Google Chrom
 | [AndroidX Core](https://developer.android.com/jetpack/androidx/releases/core) | 1.16.0 | Apache-2.0 |
 
 ## 5. 数据与参考资料 / Data and references
+
+海边天文台使用 David Nash（Astronexus）的 [HYG 4.1](https://github.com/astronexus/HYG-Database/blob/c7f7f883fe678cc7680169a50ccd7dcc49b060ce/hyg/CURRENT/hygdata_v41.csv)。按 HIP 编号与视星等筛选后，精简字段、规范缺失值并排序。[亮星子集](front/src/views/Observatory/hyg.json)保留 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 许可和处理说明，构建副本为 `licenses/hyg.json`。这一数据文件不适用本站代码或美术许可。
+
+The observatory uses David Nash's HYG 4.1 catalogue. The filtered, reduced and sorted star data in `licenses/hyg.json` retains the source attribution, change record and CC BY-SA 4.0 license, separate from the site's code and original art.
 
 | 来源 Source | 版本 Version | 许可 License | 用途 Usage |
 | --- | --- | --- | --- |

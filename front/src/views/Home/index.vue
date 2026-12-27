@@ -75,9 +75,12 @@ function spotlight(event) {
   tile.style.setProperty('--y', (event.clientY - bounds.top) + 'px')
 }
 
+let pinNotice
 function pin(tool) {
-  if (!desk.togglePin(tool.key)) message.info('浏览器无法保存偏好，仅本次访问有效')
-  else message.success(desk.pins.includes(tool.key) ? '已固定到最前' : '已取消固定', { duration: 1200 })
+  pinNotice?.destroy()
+  pinNotice = desk.togglePin(tool.key)
+    ? message.success(desk.pins.includes(tool.key) ? '已固定到最前' : '已取消固定', { duration: 1200 })
+    : message.info('浏览器无法保存偏好，仅本次访问有效')
 }
 </script>
 

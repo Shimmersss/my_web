@@ -24,6 +24,17 @@ assert.deepEqual(findTools(rows, 'ｚｏｔｅｒｏ').map(t => t.key), ['Public
 assert.equal(findTools(rows, 'star')[0].path, '/news')
 assert.equal(findTools(rows, 'ppt').length, 0)
 const trial = visibleTools({ ...guest, isLoggedIn: true, isMatchmakingTrial: true })
+for (const [key, query] of Object.entries({
+  MindMap: '脑图', Recall: 'FSRS', Rehearsal: '提词', PostGame: '邮差', Puzzle: '拼块', Observatory: '观星',
+  Chess: '国际象棋', Island: '沙盘'
+})) {
+  const entry = lookup(rows, key)
+  assert.ok(entry.local && !entry.needsLogin)
+  assert.equal(findTools(rows, query)[0]?.path, entry.path)
+  assert.ok(!lookup(trial, key))
+  assert.ok(!lookup(visibleTools({ ...guest, isPaused: k => k === key }), key))
+  assert.match(router.split("path: '" + entry.path + "'")[1].split('},')[0], /regularOnly: true/)
+}
 for (const key of ['Translate', 'Tasks', 'MoonlitDraw', 'ImageGenerate', 'Admin']) assert.ok(!lookup(trial, key))
 assert.ok(lookup(trial, 'Matchmaking'))
 assert.equal(findTools(trial, '极光').length, 0)

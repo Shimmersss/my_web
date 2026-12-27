@@ -73,6 +73,100 @@
         </g>
       </g>
     </g>
+    <g v-else-if="name === 'MindMap'" stroke="#385458">
+      <path d="M23 38h10q7 0 7-8V21q0-6 7-6h11m-25 23q7 0 7 8v9q0 6 7 6h11M40 38h14" stroke-width="3" />
+      <rect x="7" y="27" width="25" height="22" rx="7" fill="#67b3ac"/>
+      <path d="M14 35h11m-11 6h7" stroke="#fff8dd"/>
+      <g class="book">
+        <rect x="49" y="8" width="23" height="15" rx="5" fill="#f3ac6a"/>
+        <path d="M55 15h11"/>
+      </g>
+      <rect x="50" y="31" width="19" height="14" rx="5" fill="#fcdea2"/>
+      <rect x="49" y="53" width="23" height="15" rx="5" fill="#b8d7c5"/>
+      <path d="M55 60h11"/>
+      <circle cx="40" cy="38" r="3" fill="#fff0c1"/>
+    </g>
+    <g v-else-if="name === 'Recall'" stroke="#31595a">
+      <rect x="11" y="23" width="58" height="39" rx="6" fill="#35716c"/>
+      <rect x="16" y="17" width="48" height="33" rx="4" fill="#f4c077"/>
+      <g class="book">
+        <path d="M18 48V18q0-4 4-4h4V9h19v5h13q4 0 4 4v30Z" fill="#fff4d6"/>
+        <path d="M29 29q0-12 11-10 11-2 11 10l-8 8h-6Z" fill="#ffb28a" stroke="#994935"/>
+        <path d="m34 24 4 10m2-12v12m6-10-4 10" stroke="#bc6947" stroke-width="1.4"/>
+      </g>
+      <path d="M9 42q0-4 4-4h54q4 0 4 4l-3 19q-1 4-5 4H17q-4 0-5-4Z" fill="#7ebcb2"/>
+      <rect x="28" y="46" width="24" height="10" rx="3" fill="#ffe9b3"/>
+      <path d="M35 51h10"/>
+    </g>
+    <g v-else-if="name === 'Rehearsal'" stroke="#653e36">
+      <path d="M38 46v16m5-16v16" stroke-width="3"/>
+      <rect x="22" y="60" width="37" height="6" rx="3" fill="#e99463"/>
+      <path d="M22 30v3a18 18 0 0 0 36 0v-3" stroke-width="3.4"/>
+      <rect x="27" y="7" width="26" height="37" rx="13" fill="#ef9567"/>
+      <path d="M28 19h24v10H28z" fill="#fff2c6"/>
+      <path d="M32 24h16m-14-9h12M35 34h10"/>
+      <path class="flare" d="M10 25v8m6-14v21m49-18v14m6-9v5" stroke="#3b8b89" stroke-width="3"/>
+    </g>
+    <g v-else-if="name === 'PostGame'" stroke="#753e30">
+      <path d="M49 41v24M61 43v22m-17 1h23" stroke-width="4"/>
+      <path d="M26 49V25q0-14 16-14h13q15 0 15 16v22Z" fill="#c9563f"/>
+      <path d="M25 49V25a14 14 0 0 1 28 0v24Z" fill="#f1845f"/>
+      <path fill="#6a433a" d="M31 25h16v6H31Z"/>
+      <path d="M60 29V6h13v9H60" fill="#f9c775"/>
+      <g transform="rotate(-23 23 45)">
+        <g class="slide">
+          <rect x="5" y="34" width="36" height="25" rx="3" fill="#fff1ce"/>
+          <path d="m7 35 16 14 16-14M6 57l12-11m22 11L28 46"/>
+          <circle cx="23" cy="48" r="3.5" fill="#d96641"/>
+        </g>
+      </g>
+    </g>
+    <g v-else-if="name === 'Puzzle'" stroke="#374a5a">
+      <g transform="rotate(-8 39 39)">
+        <path d="M11 12h27v12a6 6 0 1 0 0 8v8H27a6 6 0 1 0-8 0h-8Z" fill="#77b8c9"/>
+        <path d="M11 40h8a6 6 0 1 1 8 0h11v9a6 6 0 1 1 0 8v9H11Z" fill="#8ec3a0"/>
+        <path d="M38 40h9a6 6 0 1 0 8 0h11v26H38v-9a6 6 0 1 0 0-8Z" fill="#ffce7b"/>
+        <g transform="rotate(16 58 20)">
+          <path class="book" d="M45 6h25v26H59a6 6 0 1 1-8 0h-6v-9a6 6 0 1 1 0-8Z" fill="#e9825d"/>
+        </g>
+      </g>
+    </g>
+    <g v-else-if="name === 'Observatory'" stroke="#3e4564">
+      <path d="M41 38 21 66m20-28 20 28M41 38v26" stroke-width="3.5"/>
+      <g transform="rotate(-28 40 34)">
+        <path d="M9 31h19v9H9Z" fill="#949ab9"/>
+        <rect x="19" y="27" width="22" height="16" rx="2" fill="#fbc574"/>
+        <path d="M31 25h36v21H31z" fill="#8896c3"/>
+        <path d="M37 26v19m24-19v19" stroke="#ffe9ab" stroke-width="4"/>
+        <rect x="65" y="22" width="7" height="27" rx="3" fill="#4d5d85"/>
+      </g>
+      <circle cx="41" cy="39" r="6" fill="#ffc47c"/>
+      <path class="flare" d="M22 5q1 10 10 11-9 2-10 12-2-10-10-12 8-1 10-11Z" fill="#ffdc81"/>
+      <path d="M38 7v8m-4-4h8"/>
+    </g>
+    <g v-else-if="name === 'Chess'" stroke="#49392f">
+      <path d="M6 57 23 40h34l17 17v6q0 3-3 3H9q-3 0-3-3Z" fill="#a2644f"/>
+      <path d="M6 57 21 39h38l15 18Z" fill="#fff0cc"/>
+      <path d="M18 43h11l-4 7H13Zm25 0h11l5 7H44Zm-18 7h10v7H21Zm21 0h13l5 7H46Z" fill="#bb8464" stroke="none"/>
+      <path d="M40 48q1-11 7-17t-6-13l-4 9q-6 5-13 0l-7-6L30 8l9-4 2 6q18 4 18 25l-3 13" fill="#2f6267"/>
+      <circle cx="34" cy="17" r="1.5" fill="#fff0cc" stroke="none"/>
+      <path d="M47 18q9 7 7 19" stroke="#a0d8c7"/>
+      <path d="M38 45h20q6 1 5 7H34q0-5 4-7Z" fill="#4c8181"/>
+      <g class="book">
+        <path d="M14 54q1-4 4-6l2-11h9l2 11q4 2 4 6Z" fill="#f9d396"/>
+        <circle cx="24" cy="32" r="8" fill="#ffe5b4"/>
+        <path d="M17 40h14"/>
+      </g>
+    </g>
+    <g v-else-if="name === 'Island'" stroke="#275455">
+      <ellipse cx="40" cy="54" rx="34" ry="13" fill="#78c8cb"/>
+      <path d="M12 53q3-7 12-7 6-7 15-5t10 4q13-1 18 8-6 5-18 4-12 6-37-4Z" fill="#ffdf9f"/>
+      <circle class="flare" cx="56" cy="23" r="12" fill="#ffb665" stroke="#ad5b39"/>
+      <path d="M29 48q11-11 4-26l-4 1q3 12-7 24Z" fill="#c38754"/>
+      <path class="page" d="M32 21Q20 5 9 21q10-3 17 1Q11 22 13 37l17-12q6 0 13 13 5-12-7-15 10-8 16-6Q43 5 34 16q1-10-10-11Z" fill="#72b482"/>
+      <path d="M49 48l6-7 6 7m-12 2h12" fill="#9aaba5"/>
+      <path d="M15 57q4 3 9 2m20 3q8-2 13-1" stroke="#f0ffff"/>
+    </g>
     <g v-else-if="name === 'Focus'" stroke="#543d35">
       <path d="m12 65 14-13h20l17 13m-48-4h42m-34-5h27" stroke-width="3"/>
       <g class="car">

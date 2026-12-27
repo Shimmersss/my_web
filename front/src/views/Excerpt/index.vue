@@ -1,11 +1,12 @@
 <template>
-  <div class="station-width excerpt">
+  <component v-if="practice.view.value" :is="practice.view.value" :seed="practice.seed.value" @return="practice.back" />
+  <div v-else class="station-width excerpt">
     <header class="intro">
       <div>
         <h1 class="station-title">摘录整理</h1>
         <p>粘贴文字，或从 PDF 中摘取几段。自动接回断行，保留段落与列表。</p>
       </div>
-      <span class="privacy"><n-icon size="18"><ShieldCheckmarkOutline /></n-icon>只在本页处理，不上传或保存原文</span>
+      <span class="privacy"><n-icon size="18"><ShieldCheckmarkOutline /></n-icon>原文只在本页处理，复习卡需手动保存</span>
     </header>
     <div class="reader-entry" :class="{ dragging }" @dragover.prevent="dragging = true"
       @dragleave="dragging = false" @drop.prevent="dropFile">
@@ -56,6 +57,9 @@
       </section>
       <section>
         <header><label for="excerpt-output">整理结果</label>
+          <button v-if="result.text" ref="reviewButton" type="button" class="make-card" :disabled="practice.opening.value" @click="toCards">
+            <n-icon size="17"><FileTrayStackedOutline /></n-icon>做复习卡
+          </button>
           <button type="button" :disabled="!result.text" @click="copy"><n-icon size="17"><CopyOutline /></n-icon>复制结果</button>
         </header>
         <textarea id="excerpt-output" ref="output" readonly spellcheck="false" :value="result.text" placeholder="整理后的内容会出现在这里。" />
@@ -68,8 +72,11 @@
 <script setup>
 import { ref, reactive, computed, watch, shallowRef, onBeforeUnmount } from 'vue'
 import { NIcon } from 'naive-ui'
-import { CopyOutline, ShieldCheckmarkOutline, FolderOpenOutline } from '@vicons/ionicons5'
+import { CopyOutline, ShieldCheckmarkOutline, FolderOpenOutline, FileTrayStackedOutline } from '@vicons/ionicons5'
+import { useStudyView } from '@/components/study/useStudyView'
+import { useLeaveCheck } from '@/components/study/useLeaveCheck'
 import { cleanExcerpt } from '@/utils/excerpt'
+import { passageSeed } from '@/utils/recallPassage'
 import handbook from '@/assets/documents/coast-notes.pdf?url'
 
 const raw = ref('')
@@ -77,11 +84,20 @@ const undo = ref('')
 const notice = ref('')
 const source = ref(null)
 const output = ref(null)
+const reviewButton = ref(null)
+const practice = useStudyView()
+function toCards() {
+  const { selectionStart, selectionEnd } = output.value
+  practice.launch(() => import('@/views/Recall/index.vue'), {
+    origin: '摘录', name: '摘录复习', ...passageSeed(output.value.value, selectionStart, selectionEnd)
+  }, reviewButton)
+}
 const sample = '从车窗望出去，海面上\n有两艘小小的白帆。\n\nLight reflects from the surface\nof the ocean. Try joining this sen-\ntence.\n\n• 保留段落\n• 保留列表'
 const options = reactive({ join: true, hyphens: false, spaces: true })
 const result = computed(() => cleanExcerpt(raw.value, options))
 watch(result, () => { notice.value = '' })
 const file = shallowRef(null)
+useLeaveCheck(() => !!(raw.value || file.value), '摘录和整理结果只在本页保留。离开前可先复制结果。')
 const reader = shallowRef(null)
 const picker = ref(null)
 const opening = ref(false)
@@ -187,6 +203,11 @@ async function copy() {
 .panes section { background: var(--desk-surface); border: 1px solid var(--desk-border); border-radius: 20px; box-shadow: var(--desk-shadow); }
 .panes header { padding: 12px 20px; border-bottom: 1px solid var(--desk-border); }
 .panes label { font-weight: 600; font-size: 18px; }
+.make-card { margin-left: auto; }
+@media (max-width: 1010px) {
+  .panes header button { font-size: 14px; gap: 4px; }
+  .panes header label { font-size: 16px; }
+}
 button:not(.station-action) { background: none; color: var(--desk-accent); font: inherit; border: none; cursor: pointer; min-height: 40px; }
 button:disabled { cursor: default; color: var(--desk-muted); }
 textarea { display: block; width: 100%; height: clamp(320px, 46vh, 660px); background: transparent; color: inherit; padding: 20px; border: 0; resize: vertical; font-size: 16px; line-height: 1.95; }

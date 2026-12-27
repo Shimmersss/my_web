@@ -12,7 +12,7 @@ The **original artwork and images** listed below are licensed separately under
 | --- | --- |
 | Images and media under `front/public/tarot/` (`.webp`/`.png`/`.jpg`/`.glb`, …) | The 22 base tarot faces, the 110 Moonlit theme covers, line art, layers and holographic flashcard assets |
 | `output/tarot-progression/` | Tarot theme masters, layered projects, review captures and production notes |
-| `front/src/assets/images/` | Home page and Moonlit illustrations |
+| `front/src/assets/images/` | Station, study, leisure and Moonlit illustrations |
 | App icons in `front/public/icons/` and `android/` | Site and Android app icons |
 | `docs/images/` | README and documentation screenshots |
 
@@ -45,7 +45,7 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 | --- | --- |
 | `front/public/tarot/` 下的图片与媒体（`.webp`/`.png`/`.jpg`/`.glb` 等） | 22 张基础塔罗牌面、110 款月下主题卡封面、线稿、分层与全息闪卡素材 |
 | `output/tarot-progression/` | 塔罗主题母版、分层工程、审查截图与制作记录 |
-| `front/src/assets/images/` | 首页与月下视觉插图 |
+| `front/src/assets/images/` | 小站首页、学习与休闲工具、月下视觉插图 |
 | `front/public/icons/`、`android/` 中的应用图标 | 站点与 Android 应用图标 |
 | `docs/images/` | README 与文档截图 |
 

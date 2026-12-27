@@ -1,6 +1,6 @@
 <template>
   <button type="button" class="script-picker" :disabled="busy || disabled" @click="input.click()">
-    <n-icon :size="18"><DocumentTextOutline /></n-icon>{{ busy ? '读取中…' : title }}
+    <n-icon aria-hidden="true" :size="18"><DocumentTextOutline /></n-icon>{{ busy ? '读取中…' : title }}
   </button>
   <input ref="input" type="file" hidden accept=".txt,text/plain" aria-label="选择讲稿文件" @change="pick" />
 </template>

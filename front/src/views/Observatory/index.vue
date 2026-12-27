@@ -7,10 +7,10 @@
       </div>
       <div class="entrance">
         <a href="#star-book" class="collection" @click.prevent="showBook">
-          <n-icon size="19"><RibbonOutline /></n-icon>星印 {{ collected.length }} / {{ tours.length }}
+          <n-icon aria-hidden="true" size="19"><RibbonOutline /></n-icon>星印 {{ collected.length }} / {{ tours.length }}
         </a>
         <button type="button" class="station-action primary" @click="startTour(tours.find(t => !collected.includes(t.key)) || tours[0])">
-          <n-icon size="19"><SparklesOutline /></n-icon>连星挑战
+          <n-icon aria-hidden="true" size="19"><SparklesOutline /></n-icon>连星挑战
         </button>
       </div>
     </header>
@@ -23,7 +23,7 @@
       </div>
     </div>
     <p class="sky-hint">
-      <n-icon size="17"><CompassOutline /></n-icon>
+      <n-icon aria-hidden="true" size="17"><CompassOutline /></n-icon>
       <span>{{ sky.status === '白昼' ? '白天也保留星点，方便推演位置。' : '' }}圆心是天顶，最外圈是地平线。{{ sky.status === '星夜' ? '星图未计入天气和光污染。' : '' }}</span>
     </p>
 
@@ -40,7 +40,7 @@
             <strong>{{ t.title }}</strong>
             <span>{{ t.city }} · {{ t.members.length }} 颗星</span>
           </div>
-          <n-icon v-if="collected.includes(t.key)" class="done" size="18"><CheckmarkCircle /></n-icon>
+          <n-icon aria-hidden="true" v-if="collected.includes(t.key)" class="done" size="18"><CheckmarkCircle /></n-icon>
         </button>
       </div>
     </section>

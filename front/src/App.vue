@@ -6,8 +6,15 @@
         <AppHeader />
         <ServicePauseNotice />
         <main id="main-content" tabindex="-1">
+          <RouteLoadNotice />
           <router-view v-if="!trialBlocked" :key="viewKey" />
         </main>
+        <dialog v-if="checkingWorkspace" ref="sessionDialog" class="session-check" aria-label="确认当前账号"
+          @cancel.prevent>
+          <p role="status">{{ auth.loading ? '正在确认当前账号…' : '账号状态可能有变化。请联网确认后继续使用本页。' }}</p>
+          <button v-if="!auth.loading" class="station-action primary" type="button"
+            @click="auth.recheckSession">重新确认</button>
+        </dialog>
         <AppFooter />
       </n-dialog-provider>
     </n-message-provider>
@@ -15,7 +22,7 @@
 </template>
 
 <script setup>
-import { computed, watch, watchEffect } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { useFocus } from './stores/focus'
@@ -27,6 +34,7 @@ import {
 } from 'naive-ui'
 import AppHeader from './components/common/AppHeader.vue'
 import AppFooter from './components/common/AppFooter.vue'
+import RouteLoadNotice from './components/common/RouteLoadNotice.vue'
 import ServicePauseNotice from './components/common/ServicePauseNotice.vue'
 import { useThemeStore } from './stores/theme'
 import { zhCN, dateZhCN } from 'naive-ui'
@@ -44,7 +52,10 @@ watch(trialBlocked, blocked => {
 // A protected workspace owns requests, form data and Blob URLs for one session.
 // A new owner or a different deep link must go through a full unmount first.
 const privateViews = ['Contact', 'Translate', 'ImageGenerate', 'Tasks', 'Publications', 'Guestbook', 'Admin']
-const localViews = ['Excerpt', 'MindMap', 'Recall', 'Rehearsal', 'Puzzle', 'Observatory', 'Island']
+const localViews = ['Excerpt', 'MindMap', 'Recall', 'Rehearsal', 'Puzzle', 'Observatory', 'Island', 'Passport']
+const checkingWorkspace = computed(() => auth.sessionPending && localViews.includes(route.name))
+const sessionDialog = ref()
+watch(sessionDialog, dialog => dialog?.showModal(), { flush: 'post' })
 const viewKey = computed(() => {
   const identity = [route.name, auth.user?.id || '']
   if (localViews.includes(route.name)) return identity.join(':')
@@ -109,4 +120,15 @@ html, body, #app {
 #main-content:focus {
   outline: none;
 }
+.session-check {
+  margin: auto;
+  width: min(360px, 90vw);
+  padding: 24px;
+  border: 1px solid var(--desk-border);
+  border-radius: 16px;
+  background: var(--desk-surface);
+  color: var(--desk-text);
+}
+.session-check button { margin-top: 16px; }
+.session-check::backdrop { background: var(--desk-bg, #faf9f5); }
 </style>

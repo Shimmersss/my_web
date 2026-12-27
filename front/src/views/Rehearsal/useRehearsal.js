@@ -78,6 +78,7 @@ export function useRehearsal(sections, changed) {
     run.value = startRun(inScope.value, tick.value)
     phase.value = 'live'
     animate()
+    if (!document.hasFocus()) pauseCapture()
     focusTop()
   }
   function togglePause(because = '') {
@@ -95,6 +96,14 @@ export function useRehearsal(sections, changed) {
     if (document.hidden && mic.asking.value) {
       mic.cancel()
       mic.notice.value = '录音请求已取消，请回到本页后重新开始。'
+    }
+  }
+  // A recorder can stay visible while the user switches windows. Pause the
+  // microphone in that case too. A permission prompt itself may blur the tab,
+  // so only inspect focus when recording has actually started.
+  function pauseCapture() {
+    if (live.value && mic.recording.value && !paused.value) {
+      togglePause('录音窗口已失去焦点，麦克风和计时已暂停。')
     }
   }
   async function finish() {
@@ -129,12 +138,14 @@ export function useRehearsal(sections, changed) {
     }
   }
   onMounted(() => {
+    window.addEventListener('blur', pauseCapture)
     document.addEventListener('visibilitychange', hide)
     document.addEventListener('focusin', pauseForDialog, true)
   })
   onBeforeUnmount(() => {
     disposed = true
     clearInterval(timer)
+    window.removeEventListener('blur', pauseCapture)
     document.removeEventListener('visibilitychange', hide)
     document.removeEventListener('focusin', pauseForDialog, true)
     audio.value = null

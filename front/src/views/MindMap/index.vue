@@ -7,23 +7,23 @@
         <p>点选节点加分支，或粘贴整份大纲。导图只在本页，离开前记得保存。</p>
       </div>
       <div class="actions">
-        <button class="station-action" type="button" @click="showForm('new')"><n-icon><AddOutline /></n-icon>新建</button>
-        <button class="station-action primary" type="button" @click="showForm('outline')"><n-icon><ListOutline /></n-icon>编辑大纲</button>
+        <button class="station-action" type="button" @click="showForm('new')"><n-icon aria-hidden="true"><AddOutline /></n-icon>新建</button>
+        <button class="station-action primary" type="button" @click="showForm('outline')"><n-icon aria-hidden="true"><ListOutline /></n-icon>编辑大纲</button>
       </div>
     </header>
     <section class="workshop" aria-label="导图编辑器">
       <div class="toolbar">
         <div class="actions">
-          <button type="button" :disabled="!past.length" title="撤销" aria-label="撤销" @click="step(-1)"><n-icon><ArrowUndoOutline /></n-icon></button>
-          <button type="button" :disabled="!future.length" title="重做" aria-label="重做" @click="step(1)"><n-icon><ArrowRedoOutline /></n-icon></button>
+          <button type="button" :disabled="!past.length" title="撤销" aria-label="撤销" @click="step(-1)"><n-icon aria-hidden="true"><ArrowUndoOutline /></n-icon></button>
+          <button type="button" :disabled="!future.length" title="重做" aria-label="重做" @click="step(1)"><n-icon aria-hidden="true"><ArrowRedoOutline /></n-icon></button>
           <select v-model="right" aria-label="导图布局">
             <option :value="false">向两侧</option><option :value="true">向右侧</option>
           </select>
         </div>
         <div class="actions">
-          <button type="button" @click="saveOutline"><n-icon><DownloadOutline /></n-icon>保存大纲</button>
+          <button type="button" @click="saveOutline"><n-icon aria-hidden="true"><DownloadOutline /></n-icon>保存大纲</button>
           <button v-if="!native" type="button" :disabled="!ready || drawing" @click="savePicture">
-            <n-icon><ImageOutline /></n-icon>{{ drawing ? '生成中' : '存为图片' }}
+            <n-icon aria-hidden="true"><ImageOutline /></n-icon>{{ drawing ? '生成中' : '存为图片' }}
           </button>
         </div>
       </div>
@@ -32,6 +32,7 @@
           @change="commit" @select="choose" @action="edit" @ready="ready = true" />
         <aside>
           <div class="selection">
+            <span class="selection-name" role="status">第 {{ current.ancestors.length + 1 }} 层，{{ current.node.topic }}</span>
             <div class="detail">
               <label for="map-node">当前节点</label><small>第 {{ current.ancestors.length + 1 }} 层 · 共 {{ rows.length }} 个节点</small>
             </div>
@@ -41,15 +42,15 @@
           </div>
           <div class="node-tools" role="group" aria-label="操作当前节点">
             <button type="button" class="add-node" @click="edit('add')" :disabled="!canAdd">
-              <n-icon><GitBranchOutline /></n-icon>加分支
+              <n-icon aria-hidden="true"><GitBranchOutline /></n-icon>加分支
             </button>
             <button type="button" :disabled="!current.parent || rows.length >= limits.count" @click="edit('sibling')">加同级</button>
-            <button type="button" @click="edit('edit')"><n-icon><CreateOutline /></n-icon>改名</button>
-            <button type="button" :disabled="!current.parent" @click="edit('remove')"><n-icon><TrashOutline /></n-icon>删除</button>
+            <button type="button" @click="edit('edit')"><n-icon aria-hidden="true"><CreateOutline /></n-icon>改名</button>
+            <button type="button" :disabled="!current.parent" @click="edit('remove')"><n-icon aria-hidden="true"><TrashOutline /></n-icon>删除</button>
           </div>
           <div class="arrange" role="group" aria-label="调整节点位置">
             <button v-for="move in moves" :key="move.id" type="button" :disabled="move.disabled" @click="edit(move.id)">
-              <n-icon><component :is="move.icon" /></n-icon>{{ move.label }}
+              <n-icon aria-hidden="true"><component :is="move.icon" /></n-icon>{{ move.label }}
             </button>
           </div>
           <button v-if="current.parent && current.node.children.length" type="button" class="fold" @click="edit('toggle')">
@@ -67,10 +68,10 @@
       </div>
       <div class="actions">
         <button ref="cardsButton" type="button" class="station-action" :disabled="!root.children.length || opening" @click="practice">
-          <n-icon><FileTrayStackedOutline /></n-icon>生成 {{ questionCount }} 张复习卡
+          <n-icon aria-hidden="true"><FileTrayStackedOutline /></n-icon>生成 {{ questionCount }} 张复习卡
         </button>
         <button ref="talkButton" type="button" class="station-action" :disabled="opening" @click="rehearse">
-          <n-icon><MicOutline /></n-icon>去排练
+          <n-icon aria-hidden="true"><MicOutline /></n-icon>去排练
         </button>
       </div>
     </section>
@@ -209,6 +210,7 @@ function rehearse() {
 }
 </script>
 <style scoped>
+.selection-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mind { padding: 8px 0 60px; }
 .heading, .actions, .toolbar, .exercise, .detail, .arrange { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .heading, .exercise, .toolbar, .detail { justify-content: space-between; }

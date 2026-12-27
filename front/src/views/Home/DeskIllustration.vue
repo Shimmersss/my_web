@@ -167,6 +167,22 @@
       <path d="M49 48l6-7 6 7m-12 2h12" fill="#9aaba5"/>
       <path d="M15 57q4 3 9 2m20 3q8-2 13-1" stroke="#f0ffff"/>
     </g>
+    <g v-else-if="name === 'Passport'" stroke="#713c2a">
+      <g transform="rotate(-8 38 38)">
+        <rect x="13" y="10" width="44" height="53" rx="5" fill="#b44f32"/>
+        <path fill="#ffefca" d="M16 9h39v49H16a3 3 0 0 0 0 5h38V14H17Z"/>
+        <rect x="12" y="6" width="42" height="52" rx="5" fill="#d86240"/>
+        <path d="M18 7v50M27 49h16"/>
+        <circle cx="36" cy="28" r="12" fill="#fff3d2"/>
+        <path d="M36 16c-9 4-9 20 0 24 8-5 8-20 0-24ZM24 28h24" stroke-width="1.4"/>
+      </g>
+      <g class="book">
+        <path d="m42 50 22 2 3 9-31-3Z" fill="#638c88"/>
+        <path d="m45 51 3-7 2-4q-2-2-2-6a8 8 0 1 1 14 6l-4 3-1 9Z" fill="#ffbc59"/>
+        <path d="m36 58 31 3-1 5-30-3Z" fill="#ffe4aa"/>
+        <path d="m54 32 3 1" stroke="#fff8d0" stroke-width="3"/>
+      </g>
+    </g>
     <g v-else-if="name === 'Focus'" stroke="#543d35">
       <path d="m12 65 14-13h20l17 13m-48-4h42m-34-5h27" stroke-width="3"/>
       <g class="car">

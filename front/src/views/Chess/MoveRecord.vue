@@ -31,7 +31,7 @@
     </div>
     <nav aria-label="回看棋谱">
       <button v-for="step in controls" :key="step.name" type="button" :title="step.name" :aria-label="step.name"
-        :disabled="step.disabled" @click="emit('seek', step.to)"><n-icon :component="step.icon" size="18" /></button>
+        :disabled="step.disabled" @click="emit('seek', step.to)"><n-icon aria-hidden="true" :component="step.icon" size="18" /></button>
     </nav>
   </section>
 </template>

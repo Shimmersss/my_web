@@ -6,7 +6,7 @@
         <h1 class="station-title">摘录整理</h1>
         <p>粘贴文字，或从 PDF 中摘取几段。自动接回断行，保留段落与列表。</p>
       </div>
-      <span class="privacy"><n-icon size="18"><ShieldCheckmarkOutline /></n-icon>原文只在本页处理，复习卡需手动保存</span>
+      <span class="privacy"><n-icon aria-hidden="true" size="18"><ShieldCheckmarkOutline /></n-icon>原文只在本页处理，复习卡需手动保存</span>
     </header>
     <div class="reader-entry" :class="{ dragging }" @dragover.prevent="dragging = true"
       @dragleave="dragging = false" @drop.prevent="dropFile">
@@ -30,7 +30,7 @@
       </div>
       <div class="reader-buttons">
         <button type="button" :disabled="opening" class="station-action primary" @click="picker.click()">
-          <n-icon size="19"><FolderOpenOutline /></n-icon>打开本地 PDF
+          <n-icon aria-hidden="true" size="19"><FolderOpenOutline /></n-icon>打开本地 PDF
         </button>
         <button type="button" :disabled="opening" class="station-action" @click="open()">试读手册</button>
       </div>
@@ -58,9 +58,9 @@
       <section>
         <header><label for="excerpt-output">整理结果</label>
           <button v-if="result.text" ref="reviewButton" type="button" class="make-card" :disabled="practice.opening.value" @click="toCards">
-            <n-icon size="17"><FileTrayStackedOutline /></n-icon>做复习卡
+            <n-icon aria-hidden="true" size="17"><FileTrayStackedOutline /></n-icon>做复习卡
           </button>
-          <button type="button" :disabled="!result.text" @click="copy"><n-icon size="17"><CopyOutline /></n-icon>复制结果</button>
+          <button type="button" :disabled="!result.text" @click="copy"><n-icon aria-hidden="true" size="17"><CopyOutline /></n-icon>复制结果</button>
         </header>
         <textarea id="excerpt-output" ref="output" readonly spellcheck="false" :value="result.text" placeholder="整理后的内容会出现在这里。" />
         <footer role="status">{{ notice || ('已合并 ' + result.joined + ' 处断行，修复 ' + result.repaired + ' 处断词') }}</footer>

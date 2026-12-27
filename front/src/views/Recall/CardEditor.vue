@@ -38,7 +38,7 @@
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <div class="actions">
           <button type="submit" class="station-action primary" :disabled="!ready">
-            <n-icon :size="19"><CheckmarkOutline v-if="editIndex >= 0"/><AddOutline v-else /></n-icon>
+            <n-icon aria-hidden="true" :size="19"><CheckmarkOutline v-if="editIndex >= 0"/><AddOutline v-else /></n-icon>
             {{ editIndex >= 0 ? '完成修改' : mode === 'pairs' ? '批量添加' : '加入卡组' }}
           </button>
           <button v-if="mode === 'pairs' ? batch : mode === 'manual' && (front || back || editIndex >= 0)" class="plain" type="button" @click="reset">
@@ -57,7 +57,7 @@
         <button v-if="removed" class="plain" type="button" @click="restore">撤销移除</button>
       </header>
       <label v-if="cards.length > 5 || query" class="filter">
-        <n-icon :size="18"><SearchOutline /></n-icon>
+        <n-icon aria-hidden="true" :size="18"><SearchOutline /></n-icon>
         <input v-model="query" aria-label="查找卡片" type="search" placeholder="查找问题或答案" />
       </label>
       <p class="empty" v-if="!filtered.length">{{ cards.length ? '没找到对应的卡片。' : '先写一组问答，或从一段文字里选出答案。' }}</p>
@@ -70,10 +70,10 @@
           <div class="tools">
             <span>{{ i + 1 }} · {{ dueLabel(card.plan, now) }}</span>
             <button type="button" class="plain" :disabled="dirty || editIndex >= 0" :aria-label="'编辑第 ' + (i + 1) + ' 张卡'" @click="beginEdit(i)">
-              <n-icon :size="17"><CreateOutline /></n-icon>编辑
+              <n-icon aria-hidden="true" :size="17"><CreateOutline /></n-icon>编辑
             </button>
             <button type="button" class="plain" :disabled="editIndex >= 0" :aria-label="'移除第 ' + (i + 1) + ' 张卡'" @click="remove(i)">
-              <n-icon :size="17"><TrashOutline /></n-icon>
+              <n-icon aria-hidden="true" :size="17"><TrashOutline /></n-icon>
             </button>
           </div>
         </li>

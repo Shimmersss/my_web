@@ -8,11 +8,11 @@
       </div>
       <div class="actions">
         <button type="button" class="station-action undo" aria-label="撤销" title="撤销 (Ctrl + Z)"
-          :disabled="!undoable" @click="historyStep('undo')"><n-icon size="20"><ArrowUndoOutline/></n-icon><span>撤销</span></button>
+          :disabled="!undoable" @click="historyStep('undo')"><n-icon aria-hidden="true" size="20"><ArrowUndoOutline/></n-icon><span>撤销</span></button>
         <button type="button" class="station-action redo" aria-label="重做" title="重做 (Ctrl + Shift + Z)"
-          :disabled="!redoable" @click="historyStep('redo')"><n-icon size="20"><ArrowRedoOutline/></n-icon><span>重做</span></button>
+          :disabled="!redoable" @click="historyStep('redo')"><n-icon aria-hidden="true" size="20"><ArrowRedoOutline/></n-icon><span>重做</span></button>
         <button type="button" ref="saveButton" class="station-action primary save" :disabled="preparing || opening" @click="makePrint">
-          <n-icon size="19"><DownloadOutline/></n-icon>{{ preparing ? '生成中…' : opening ? '打开中…' : native ? '查看岛图' : '保存岛图' }}
+          <n-icon aria-hidden="true" size="19"><DownloadOutline/></n-icon>{{ preparing ? '生成中…' : opening ? '打开中…' : native ? '查看岛图' : '保存岛图' }}
         </button>
       </div>
     </header>
@@ -24,7 +24,7 @@
         <div class="tools-top">
           <h2 id="tools-title">造岛工具</h2>
           <button type="button" class="motion" @click="playing = !playing">
-            <n-icon size="15"><Pause v-if="playing"/><Play v-else/></n-icon>{{ playing ? '暂停动效' : '开启动效' }}
+            <n-icon aria-hidden="true" size="15"><Pause v-if="playing"/><Play v-else/></n-icon>{{ playing ? '暂停动效' : '开启动效' }}
           </button>
         </div>
         <div class="tools">
@@ -58,7 +58,7 @@
         </div>
         <div class="skies choices" role="group" aria-label="海岛光景">
           <button v-for="(sky, i) in skies" :key="sky" type="button" :aria-pressed="world.sky === i" @click="setSky(i)">
-            <n-icon size="18"><SunnyOutline v-if="!i"/><PartlySunnyOutline v-else-if="i === 1"/><MoonOutline v-else/></n-icon>
+            <n-icon aria-hidden="true" size="18"><SunnyOutline v-if="!i"/><PartlySunnyOutline v-else-if="i === 1"/><MoonOutline v-else/></n-icon>
             {{ sky }}
           </button>
         </div>
@@ -70,10 +70,10 @@
           <input ref="seedInput" id="island-seed" v-model="seed" maxlength="20" autocomplete="off" spellcheck="false"
             aria-describedby="seed-note" @keydown.enter="submitSeed" @focus="$event.target.select()"/>
           <button type="button" aria-label="复制当前海图种子" title="复制当前海图种子" @click="copySeed">
-            <n-icon size="18"><CopyOutline/></n-icon>
+            <n-icon aria-hidden="true" size="18"><CopyOutline/></n-icon>
           </button>
         </div>
-        <button type="submit" class="shuffle"><n-icon size="18"><ShuffleOutline/></n-icon>{{ newSeed ? '生成' : '换一座' }}</button>
+        <button type="submit" class="shuffle"><n-icon aria-hidden="true" size="18"><ShuffleOutline/></n-icon>{{ newSeed ? '生成' : '换一座' }}</button>
         <span class="area">{{ stats.islands }} 座岛 · 陆地 {{ stats.percent }}%</span>
       </form>
     </div>
@@ -109,9 +109,9 @@
         <p v-if="fileNote" class="file-note" role="status">{{ fileNote }}</p>
       </div>
       <div class="file-actions">
-        <button class="station-action" type="button" @click="exportMap"><n-icon size="19"><DownloadOutline/></n-icon>导出存档</button>
+        <button class="station-action" type="button" @click="exportMap"><n-icon aria-hidden="true" size="19"><DownloadOutline/></n-icon>导出存档</button>
         <button class="station-action" type="button" :disabled="loading" @click="fileInput.click()">
-          <n-icon size="19"><FolderOpenOutline/></n-icon>读取存档
+          <n-icon aria-hidden="true" size="19"><FolderOpenOutline/></n-icon>读取存档
         </button>
         <input ref="fileInput" type="file" hidden accept=".json,application/json" aria-label="选择海岛存档" @change="readMap"/>
       </div>
@@ -126,7 +126,7 @@
     <dialog ref="print" aria-labelledby="print-title" @close="closePrint">
       <header><h2 id="print-title">{{ world.seed }}</h2>
         <button type="button" class="close" autofocus aria-label="关闭岛图" @click="print.close()">
-          <n-icon size="23"><CloseOutline/></n-icon>
+          <n-icon aria-hidden="true" size="23"><CloseOutline/></n-icon>
         </button>
       </header>
       <img v-if="photo" :src="photo" :alt="world.seed + '海岛全景'" width="1440" height="960"/>
@@ -134,7 +134,7 @@
         <p v-if="native">可用系统截屏，或导出存档后在浏览器生成 PNG。</p>
         <p v-else>1440 × 960<span> · 可长按保存</span></p>
         <button class="station-action jigsaw" type="button" :disabled="opening" @click="startPuzzle">
-          <n-icon size="19"><ExtensionPuzzleOutline/></n-icon>拼这座岛
+          <n-icon aria-hidden="true" size="19"><ExtensionPuzzleOutline/></n-icon>拼这座岛
         </button>
         <a v-if="!native" class="station-action primary" :href="photo" :download="world.seed + '.png'">下载 PNG</a>
       </footer>

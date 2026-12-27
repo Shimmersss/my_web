@@ -4,17 +4,17 @@
       <StudyBanner :image="theme.isDark ? night : day" title="拾贝复习" intro="把摘录做成填空卡，或写一组问答。每次翻卡后，按记得有多牢安排下次复习。"
         privacy="仅在本机使用，按需保存">
         <button type="button" class="station-action primary" @click="openDeck()">
-          <n-icon :size="20"><AddOutline /></n-icon>新建卡组
+          <n-icon aria-hidden="true" :size="20"><AddOutline /></n-icon>新建卡组
         </button>
         <button type="button" class="station-action" @click="openDeck(sampleDeck); start()">
-          <n-icon :size="17"><PlayOutline /></n-icon>试练 6 张
+          <n-icon aria-hidden="true" :size="17"><PlayOutline /></n-icon>试练 6 张
         </button>
       </StudyBanner>
       <section class="shelf">
         <header>
           <h2>本机卡组</h2>
           <button class="plain" type="button" @click="picker.click()" :disabled="busy">
-            <n-icon :size="18"><FolderOpenOutline /></n-icon>打开备份
+            <n-icon aria-hidden="true" :size="18"><FolderOpenOutline /></n-icon>打开备份
           </button>
           <input ref="picker" hidden type="file" accept=".json,.txt,application/json,text/plain"
             aria-label="选择卡组备份" @change="restore" />
@@ -33,7 +33,7 @@
               <span class="muted">{{ row.cards.length }} 张 · {{ queueFor(row.cards, now).length }} 张待复习</span>
             </button>
             <button type="button" class="plain trash" :disabled="busy" :aria-label="'删除本机卡组 ' + row.name" @click="remove(row)">
-              <n-icon :size="19"><TrashOutline /></n-icon>
+              <n-icon aria-hidden="true" :size="19"><TrashOutline /></n-icon>
             </button>
           </li>
         </ul>
@@ -44,8 +44,8 @@
             <p class="muted">先从一张卡开始，也可以用整理好的摘录或导图制卡。</p>
           </div>
           <div class="links">
-            <router-link to="/excerpt">摘录整理<n-icon :size="17"><ArrowForwardOutline /></n-icon></router-link>
-            <router-link to="/mind-map">思维导图<n-icon :size="17"><ArrowForwardOutline /></n-icon></router-link>
+            <router-link to="/excerpt">摘录整理<n-icon aria-hidden="true" :size="17"><ArrowForwardOutline /></n-icon></router-link>
+            <router-link to="/mind-map">思维导图<n-icon aria-hidden="true" :size="17"><ArrowForwardOutline /></n-icon></router-link>
           </div>
         </div>
       </section>
@@ -59,13 +59,13 @@
         </div>
         <div class="heading-actions">
           <button v-if="!round" type="button" class="plain" @click="closeDeck" :disabled="busy">
-            <n-icon :size="18"><ArrowBackOutline /></n-icon>{{ seed ? '返回' + seed.origin : '所有卡组' }}
+            <n-icon aria-hidden="true" :size="18"><ArrowBackOutline /></n-icon>{{ seed ? '返回' + seed.origin : '所有卡组' }}
           </button>
           <button type="button" class="plain" :disabled="!cards.length || busy" @click="backup">
-            <n-icon :size="18"><DownloadOutline /></n-icon>导出备份
+            <n-icon aria-hidden="true" :size="18"><DownloadOutline /></n-icon>导出备份
           </button>
           <button type="button" class="station-action" :disabled="!cards.length || busy || (existing && !changed && !conflict)" @click="save">
-            <n-icon :size="18"><SaveOutline /></n-icon>{{ conflict ? '另存一份' : existing ? '更新本机' : '保存到本机' }}
+            <n-icon aria-hidden="true" :size="18"><SaveOutline /></n-icon>{{ conflict ? '另存一份' : existing ? '更新本机' : '保存到本机' }}
           </button>
         </div>
       </header>
@@ -80,7 +80,7 @@
           <div class="practice">
             <button type="button" class="plain" :disabled="!cards.length || busy" @click="start(true)">自由练习</button>
             <button type="button" class="station-action primary" :disabled="!due.length || busy" @click="start()">
-              <n-icon :size="17"><PlayOutline /></n-icon>{{ due.length ? '复习 ' + due.length + ' 张' : '暂时没有待复习卡' }}
+              <n-icon aria-hidden="true" :size="17"><PlayOutline /></n-icon>{{ due.length ? '复习 ' + due.length + ' 张' : '暂时没有待复习卡' }}
             </button>
           </div>
         </div>

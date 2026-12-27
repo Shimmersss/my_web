@@ -4,10 +4,10 @@
       <StudyBanner :image="theme.isDark ? night : day" title="演讲排练" intro="打开一份 PDF 或写下讲稿，给每一段分配时间。讲完看哪里超时，也能录下来逐段回听。"
         privacy="材料和录音只在本页使用">
         <button class="station-action primary" type="button" @click="picker.click()">
-          <n-icon :size="19"><FolderOpenOutline /></n-icon>打开本地 PDF
+          <n-icon aria-hidden="true" :size="19"><FolderOpenOutline /></n-icon>打开本地 PDF
         </button>
         <button class="station-action" type="button" @click="open(demo)">
-          <n-icon :size="17"><PlayOutline /></n-icon>试讲 3 分钟
+          <n-icon aria-hidden="true" :size="17"><PlayOutline /></n-icon>试讲 3 分钟
         </button>
       </StudyBanner>
       <input ref="picker" hidden type="file" accept=".pdf,application/pdf" aria-label="选择排练 PDF" @change="pick" />
@@ -24,7 +24,7 @@
           <p role="alert" class="error" v-if="parseError && script.trim()">{{ parseError }}</p>
           <div class="compose-end">
             <small>{{ count ? count + ' 段 · ' : '' }}{{ script.length.toLocaleString('zh-CN') }} 字符</small>
-            <button class="station-action primary" type="submit" :disabled="!script.trim() || !!parseError">安排时间<n-icon :size="18"><ArrowForwardOutline /></n-icon></button>
+            <button class="station-action primary" type="submit" :disabled="!script.trim() || !!parseError">安排时间<n-icon aria-hidden="true" :size="18"><ArrowForwardOutline /></n-icon></button>
           </div>
         </form>
       </section>

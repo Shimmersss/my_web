@@ -24,6 +24,8 @@ const surfaces = [
 ]
 
 async function geometry(surface, ratio, name) {
+  const main = surface.page().getByRole('main')
+  assert.equal(await main.getByRole('img', { name: '', exact: true }).count(), 0, name + ' has unnamed images')
   const state = await surface.evaluate(async node => {
     await document.fonts.ready
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))

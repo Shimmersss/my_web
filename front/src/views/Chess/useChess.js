@@ -1,15 +1,12 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Chess } from 'chess.js'
 import { useConfirmation } from '@/composables/useConfirmation'
-import { colorName, counterplay, describe, levels, outcome, pieceName, studies, undoLength } from './chess'
+import { colorName, counterplay, describe, levels, outcome, pieceName, undoLength } from './chess'
+import { progressKey, readStudies, studies } from './studies'
 
-const progressKey = 'shimmer.chess.mates.v1'
 function readProgress() {
-  try {
-    const ids = JSON.parse(localStorage.getItem(progressKey))
-    if (Array.isArray(ids)) return studies.filter(s => ids.includes(s.id)).map(s => s.id)
-  } catch { /* progress is optional */ }
-  return []
+  try { return readStudies(localStorage.getItem(progressKey)) }
+  catch { return null }
 }
 
 export function useChess() {
@@ -19,7 +16,7 @@ export function useChess() {
   const level = ref('steady')
   const studyIndex = ref(0)
   const study = computed(() => studies[studyIndex.value])
-  const completed = ref(readProgress())
+  const completed = ref(readProgress() || [])
   const saved = ref(true)
   const flipped = ref(false)
   const guide = ref(false)
@@ -83,6 +80,26 @@ export function useChess() {
     if (pending.value === 'hint') stop()
   }
 
+  function syncProgress({ key, newValue, oldValue }) {
+    if (key !== null && key !== progressKey) return
+    const latest = readProgress()
+    if (!latest) return
+    // Reload on clear, removal or the first saved result after a clear.
+    if (newValue === null || (oldValue === null && saved.value)) completed.value = latest
+    else completed.value = [...new Set([...latest, ...completed.value])]
+  }
+
+  function complete(id) {
+    const latest = readProgress()
+    if (latest?.length === 0 && saved.value) completed.value = []
+    if (completed.value.includes(id)) return
+    completed.value = [...new Set([...(latest || []), ...completed.value, id])]
+    try {
+      localStorage.setItem(progressKey, JSON.stringify(completed.value))
+      saved.value = true
+    } catch { saved.value = false }
+  }
+
   function commit(move) {
     stop()
     clear()
@@ -94,11 +111,7 @@ export function useChess() {
     line.value = [...line.value, played]
     ply.value = line.value.length
     result.value = outcome(game)
-    if (mode.value === 'study' && result.value && !completed.value.includes(study.value.id)) {
-      completed.value = [...new Set([...readProgress(), ...completed.value, study.value.id])]
-      try { localStorage.setItem(progressKey, JSON.stringify(completed.value)) }
-      catch { saved.value = false }
-    }
+    if (mode.value === 'study' && result.value) complete(study.value.id)
     resume()
   }
 
@@ -246,12 +259,14 @@ export function useChess() {
     else resume()
   }
   watch(guide, open => open ? stop() : resume())
+  window.addEventListener('storage', syncProgress)
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pagehide', stop)
   window.addEventListener('pageshow', resume)
   onBeforeUnmount(() => {
     disposed = true
     stop()
+    window.removeEventListener('storage', syncProgress)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', stop)
     window.removeEventListener('pageshow', resume)

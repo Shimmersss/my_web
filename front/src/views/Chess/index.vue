@@ -3,10 +3,10 @@
     <header class="heading">
       <div><h1 class="station-title">海湾棋桌</h1><span>国际象棋</span></div>
       <button type="button" class="station-action" @click="guide = true">
-        <n-icon size="19"><BookOutline /></n-icon>玩法图鉴
+        <n-icon aria-hidden="true" size="19"><BookOutline /></n-icon>玩法图鉴
       </button>
       <button type="button" class="station-action primary" @click="begin()">
-        <n-icon size="19"><RefreshOutline /></n-icon>{{ mode === 'study' ? '重试' : '新一局' }}
+        <n-icon aria-hidden="true" size="19"><RefreshOutline /></n-icon>{{ mode === 'study' ? '重试' : '新一局' }}
       </button>
     </header>
 
@@ -35,9 +35,9 @@
           </div>
         </template>
         <div v-else-if="mode === 'study'" class="study-head">
-          <button type="button" aria-label="上一题" @click="advance(-1)"><n-icon size="20"><ChevronBack /></n-icon></button>
+          <button type="button" aria-label="上一题" @click="advance(-1)"><n-icon aria-hidden="true" size="20"><ChevronBack /></n-icon></button>
           <h2><small>{{ studyIndex + 1 }} / {{ studies.length }}</small>{{ study.title }}</h2>
-          <button type="button" aria-label="下一题" @click="advance(1)"><n-icon size="20"><ChevronForward /></n-icon></button>
+          <button type="button" aria-label="下一题" @click="advance(1)"><n-icon aria-hidden="true" size="20"><ChevronForward /></n-icon></button>
         </div>
         <p v-else class="pairing">两人在同一台设备上轮流走棋。白方先行，交给对手时可以翻转棋盘。</p>
       </section>
@@ -55,13 +55,13 @@
         <button v-if="mode === 'study' && result" type="button" class="station-action primary" @click="advance(1)">继续挑战</button>
         <div class="actions">
           <button type="button" :disabled="reviewing || !undoCount" @click="undo">
-            <n-icon size="18"><ArrowUndoOutline /></n-icon>悔棋
+            <n-icon aria-hidden="true" size="18"><ArrowUndoOutline /></n-icon>悔棋
           </button>
           <button type="button" :disabled="!canMove || !!pending" @click="hint ? clear() : suggest()">
-            <n-icon size="19"><BulbOutline /></n-icon>{{ hint ? '收起' : '提示' }}
+            <n-icon aria-hidden="true" size="19"><BulbOutline /></n-icon>{{ hint ? '收起' : '提示' }}
           </button>
           <button type="button" @click="flipped = !flipped">
-            <n-icon size="18"><SyncOutline /></n-icon>翻转
+            <n-icon aria-hidden="true" size="18"><SyncOutline /></n-icon>翻转
           </button>
         </div>
       </section>
@@ -76,7 +76,7 @@
           <button v-for="(item,i) in studies" :key="item.id" type="button" :aria-pressed="i === studyIndex"
             :aria-label="'第 ' + (i+1) + ' 题，' + item.title + (completed.includes(item.id) ? '，已解开' : '')"
             @click="i !== studyIndex && begin('study', human, i)">
-            <n-icon v-if="completed.includes(item.id)" size="18"><CheckmarkCircle /></n-icon>
+            <n-icon aria-hidden="true" v-if="completed.includes(item.id)" size="18"><CheckmarkCircle /></n-icon>
             <small v-else>{{ i + 1 }}</small>
             {{ item.title }}
           </button>

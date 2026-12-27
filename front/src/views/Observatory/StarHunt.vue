@@ -7,7 +7,7 @@
           <p>{{ tour.city }} · {{ tour.year }}-{{ tour.night }} 21:00 · 局部星图</p>
         </div>
         <button type="button" class="close" autofocus aria-label="退出连星挑战" @click="emit('close')">
-          <n-icon size="24"><CloseOutline /></n-icon>
+          <n-icon aria-hidden="true" size="24"><CloseOutline /></n-icon>
         </button>
       </div>
       <div class="board">
@@ -22,7 +22,7 @@
       </div>
       <div class="instructions" role="status" aria-live="polite">
         <template v-if="finished">
-          <div class="stamp"><n-icon size="26"><Checkmark /></n-icon></div>
+          <div class="stamp"><n-icon aria-hidden="true" size="26"><Checkmark /></n-icon></div>
           <div>
             <strong v-if="newStamp && complete">收下新星印 · 八枚集齐</strong>
             <strong v-else>{{ newStamp ? '收下新星印' : '再次连成' }} · {{ tour.title }}</strong>
@@ -42,12 +42,12 @@
       <div class="actions">
         <template v-if="finished">
           <button type="button" @click="emit('visit')">看完整星空</button>
-          <button ref="nextButton" type="button" class="fill" @click="emit('next')">下一组<n-icon size="17"><ArrowForwardOutline /></n-icon></button>
+          <button ref="nextButton" type="button" class="fill" @click="emit('next')">下一组<n-icon aria-hidden="true" size="17"><ArrowForwardOutline /></n-icon></button>
         </template>
         <template v-else>
-          <button type="button" @click="reset"><n-icon size="17"><RefreshOutline /></n-icon>重新连</button>
+          <button type="button" @click="reset"><n-icon aria-hidden="true" size="17"><RefreshOutline /></n-icon>重新连</button>
           <button type="button" :aria-pressed="hint" @click="miss = null; hint = !hint">
-            <n-icon size="17"><BulbOutline /></n-icon>{{ hint ? '收起提示' : '给我提示' }}
+            <n-icon aria-hidden="true" size="17"><BulbOutline /></n-icon>{{ hint ? '收起提示' : '给我提示' }}
           </button>
         </template>
       </div>

@@ -2,7 +2,7 @@
   <header class="study-banner">
     <img :src="image" alt="" fetchpriority="high" />
     <div class="copy">
-      <span class="privacy"><n-icon :size="17"><ShieldCheckmarkOutline /></n-icon>{{ privacy }}</span>
+      <span class="privacy"><n-icon aria-hidden="true" :size="17"><ShieldCheckmarkOutline /></n-icon>{{ privacy }}</span>
       <h1 class="station-title">{{ title }}</h1>
       <p>{{ intro }}</p>
       <div class="actions"><slot /></div>

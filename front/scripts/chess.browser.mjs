@@ -302,6 +302,41 @@ async function solve(page) {
   console.log('All eight mate-in-one challenges, incorrect alternatives, promotion cancel, special moves and persisted stamps passed')
 }
 
+async function progressReset() {
+  // Both tabs solve the challenges in a fresh context, isolated from user data.
+  const context = await browser.newContext({ locale: 'zh-CN', reducedMotion: 'reduce' })
+  context.setDefaultTimeout(10000)
+  const page = await context.newPage()
+  const peer = await context.newPage()
+  const key = 'shimmer.chess.mates.v1'
+  const saved = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key)
+  for (const tab of [page, peer]) {
+    tab.on('pageerror', error => errors.push(error.message))
+    await tab.goto(base + '/chess')
+    await button(tab, '残局挑战').click()
+  }
+  await play(page, 'c1c8')
+  await text(peer, '1 / 8 题已解开')
+  await button(peer, '下一题').click()
+  await play(peer, 'e3g1')
+  await text(page, '2 / 8 题已解开')
+  assert.deepEqual(await saved(), ['quay', 'west'])
+  await peer.evaluate(k => localStorage.removeItem(k), key)
+  await text(page, '0 / 8 题已解开')
+  await button(page, '继续挑战').click()
+  await play(page, 'e3g1')
+  await text(peer, '1 / 8 题已解开')
+  assert.deepEqual(await saved(), ['west'])
+  await peer.evaluate(() => localStorage.clear())
+  await text(page, '0 / 8 题已解开')
+  await button(page, '继续挑战').click()
+  await play(page, 'd6f7')
+  await button(peer, '第 3 题，海马回旋，已解开').waitFor()
+  assert.deepEqual(await saved(), ['pony'])
+  await context.close()
+  console.log('Cross-tab study merge, single-key removal, clear and replay passed')
+}
+
 async function touch(width, height) {
   const page = await open(width, height, true)
   await inspect(page, 'touch-' + width)
@@ -342,6 +377,7 @@ async function touch(width, height) {
 }
 
 try {
+  await progressReset()
   const page = await open(1440, 900)
   await inspect(page, 'desktop')
   await page.setViewportSize({ width: 1280, height: 720 })

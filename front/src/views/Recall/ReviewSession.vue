@@ -2,11 +2,11 @@
   <section class="session" aria-label="复习卡片">
     <div class="top">
       <button class="plain" type="button" @click="emit('back')">
-        <n-icon :size="18"><ArrowBackOutline /></n-icon>回到卡组
+        <n-icon aria-hidden="true" :size="18"><ArrowBackOutline /></n-icon>回到卡组
       </button>
       <span>{{ round.free ? '自由练习' : '按计划复习' }}</span>
       <button type="button" class="plain" :disabled="!history.length" @click="undo">
-        <n-icon :size="17"><ArrowUndoOutline /></n-icon>撤销上张
+        <n-icon aria-hidden="true" :size="17"><ArrowUndoOutline /></n-icon>撤销上张
       </button>
     </div>
     <div class="track">
@@ -28,7 +28,7 @@
       </article>
       <div v-if="!opened" class="reveal">
         <button class="station-action primary" type="button" @click="reveal">
-          <n-icon :size="20"><RepeatOutline /></n-icon>查看答案
+          <n-icon aria-hidden="true" :size="20"><RepeatOutline /></n-icon>查看答案
         </button>
       </div>
       <div v-else-if="round.free" class="scores free" role="group" aria-label="对照结果">

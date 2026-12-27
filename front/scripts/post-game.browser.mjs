@@ -217,8 +217,25 @@ async function midnight() {
   await page.reload()
   await scene(page).waitFor()
   assert.equal(await page.locator('#harbour-name').innerText(), '风筝岬')
+  // Only this fresh test context is cleared. The deleting tab must not
+  // merge its forgotten first stop into a new win from the other tab.
+  await peer.evaluate(key => localStorage.removeItem(key), scoreKey)
+  await page.locator('.route-head strong', { hasText: '0 / 36' }).waitFor()
+  assert.match(await toggle.innerText(), /3 星/)
+  await setAim(page, { angle: 62, power: 65 })
+  await launch(page)
+  await peer.getByRole('button', { name: /第 2 封，风筝岬，3 星/ }).waitFor()
+  assert.deepEqual(await saved(page, scoreKey), route.map((_, i) => i === 1 ? 3 : 0))
+  await peer.evaluate(() => localStorage.clear())
+  await page.locator('.route-head strong', { hasText: '0 / 36' }).waitFor()
+  assert.doesNotMatch(await toggle.innerText(), /星/)
+  await stop(page, 0)
+  await launch(page)
+  await peer.getByRole('button', { name: /第 1 封，白帆湾，3 星/ }).waitFor()
+  assert.deepEqual(await saved(page, scoreKey), route.map((_, i) => i ? 0 : 3))
+  assert.equal(await saved(page, dailyKey), null)
   await page.context().close()
-  console.log('Beijing midnight, independent daily stars, cross-tab sync and route checkpoint passed')
+  console.log('Beijing midnight, daily stars, cross-tab removal, clear, replay and route checkpoint passed')
 }
 
 async function mobile(width, height) {

@@ -47,7 +47,7 @@
         <path :d="moonShape" :transform="sky.moon.phase >= 180 ? 'translate(36,0) scale(-1,1)' : null" fill="#ffe0a1" />
       </svg>
       <span id="moon-status">{{ phaseName(sky.moon.phase) }} · 亮面 {{ percent }}%</span>
-      <n-icon size="16"><ChevronForward /></n-icon>
+      <n-icon aria-hidden="true" size="16"><ChevronForward /></n-icon>
     </button>
   </section>
 </template>

@@ -9,7 +9,7 @@
         </select>
       </label>
       <button type="button" class="coordinate" aria-label="自定经纬度" title="自定经纬度" @click="editSite">
-        {{ coords }}<n-icon size="14"><CreateOutline /></n-icon>
+        {{ coords }}<n-icon aria-hidden="true" size="14"><CreateOutline /></n-icon>
       </button>
     </div>
     <div class="pickers">
@@ -21,7 +21,7 @@
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="timeline">
       <button type="button" aria-label="退后一小时" :disabled="ms === firstMinute" @click="emit('move', ms - 3600000)">
-        <n-icon size="17"><ChevronBack /></n-icon>
+        <n-icon aria-hidden="true" size="17"><ChevronBack /></n-icon>
       </button>
       <label class="rail">
         <input class="slider" type="range" aria-label="拨动时间" :aria-valuetext="clock.time" min="0" max="1439"
@@ -29,12 +29,12 @@
         <span aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 时</span></span>
       </label>
       <button type="button" aria-label="前进一小时" :disabled="ms === lastMinute" @click="emit('move', ms + 3600000)">
-        <n-icon size="17"><ChevronForward /></n-icon>
+        <n-icon aria-hidden="true" size="17"><ChevronForward /></n-icon>
       </button>
     </div>
     <div class="play-row">
       <button type="button" class="motion" :aria-pressed="playing" @click="emit('toggle')">
-        <n-icon size="15"><Pause v-if="playing" /><Play v-else /></n-icon>{{ playing ? '暂停' : '播放星移' }}
+        <n-icon aria-hidden="true" size="15"><Pause v-if="playing" /><Play v-else /></n-icon>{{ playing ? '暂停' : '播放星移' }}
       </button>
       <button type="button" @click="emit('move', Date.now())">此刻</button>
       <button type="button" @click="emit('move', at(clock.day, 1260))">夜间 21 时</button>

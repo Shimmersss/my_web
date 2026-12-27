@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { setCsrfToken } from '@/utils/request'
+import { getCsrfToken, setCsrfToken } from '@/utils/request'
 import { computed, ref, shallowRef, onScopeDispose } from 'vue'
 import { changeOwnPassword, claimDailyCheckin, getCurrentUser, getSiteSettings, getUnreadNotificationCount, loginAccount, logoutAccount, redeemMatchmakingTrial, registerAccount } from '@/api'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const loading = ref(false)
+  const sessionPending = ref(false)
   const visibility = ref({ Publications: 'PUBLIC', Translate: 'USER', Contact: 'USER', ImageGenerate: 'USER', Matchmaking: 'USER', News: 'PUBLIC', Guestbook: 'PUBLIC' })
   const pausedFeatures = ref([])
   const announcement = ref({ enabled: false, title: '公告', content: '', tone: 'info' })
@@ -44,6 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
   onScopeDispose(stopCheckin)
 
   function applyUser(data) {
+    sessionPending.value = false
     if (user.value?.id !== data?.id) stopCheckin()
     if (!data || typeof data !== 'object') {
       clearTaskSession()
@@ -91,12 +93,43 @@ export const useAuthStore = defineStore('auth', () => {
     return request
   }
 
+  // Tabs share a cookie, not a Pinia store. A signal never carries an ID,
+  // credentials or a deck. Only the existing server read can select an owner.
+  let channel
+  function recheckSession() {
+    sessionPending.value = true
+    refresh({ force: true }).catch(() => { /* keep the old workspace covered until retry */ })
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      channel = new window.BroadcastChannel('shimmer.session')
+      channel.onmessage = event => { if (event.data === 'changed') recheckSession() }
+    } catch { /* Older WebViews fall back to storage events. */ }
+    function stored(event) {
+      if (!channel && (event.key === 'csrfToken' || event.key === null)) recheckSession()
+    }
+    function resume(event) {
+      if (document.hidden || loading.value || (event.type === 'pageshow' && !event.persisted)) return
+      if (event.persisted || sessionPending.value || (user.value?.csrfToken || '') !== getCsrfToken()) recheckSession()
+    }
+    window.addEventListener('storage', stored)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', resume)
+    onScopeDispose(() => {
+      channel?.close()
+      window.removeEventListener('storage', stored)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
+    })
+  }
+
   function changeIdentity(data) {
     stopCheckin()
     identityVersion++
     refreshPending = null
     loading.value = false
     applyUser(data)
+    channel?.postMessage('changed')
   }
 
   async function login(username, password) {
@@ -192,5 +225,5 @@ export const useAuthStore = defineStore('auth', () => {
   function clearAuthPrompt() { authPrompt.value = '' }
   function consumePendingPath() { const path = pendingPath.value; pendingPath.value = ''; authPrompt.value = ''; return path }
 
-  return { user, loading, checkingIn, requestCheckin, isLoggedIn, isRoot, isMatchmakingTrial, credits, dailyCheckin, visibility, pausedFeatures, announcement, unreadNotifications, authPrompt, isPaused, canView, requestLogin, requestPermissionDenied, clearAuthPrompt, consumePendingPath, refresh, refreshUnreadNotifications, login, register, redeemTrial, logout, changePassword, updateCredits, checkIn }
+  return { user, loading, sessionPending, recheckSession, checkingIn, requestCheckin, isLoggedIn, isRoot, isMatchmakingTrial, credits, dailyCheckin, visibility, pausedFeatures, announcement, unreadNotifications, authPrompt, isPaused, canView, requestLogin, requestPermissionDenied, clearAuthPrompt, consumePendingPath, refresh, refreshUnreadNotifications, login, register, redeemTrial, logout, changePassword, updateCredits, checkIn }
 })

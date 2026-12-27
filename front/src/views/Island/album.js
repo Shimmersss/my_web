@@ -1,4 +1,4 @@
-import { area, createIsland, isBuilding, item, skies, tideLimit } from './world.js'
+import { area, isBuilding, item, skies, tideLimit } from './tiles.js'
 
 export const albumKey = 'shimmer.island.v1'
 export const validSeed = seed => typeof seed === 'string' && /^[\p{L}\p{N}· _-]{1,20}$/u.test(seed) && seed.trim() === seed
@@ -47,7 +47,7 @@ export function restore(value) {
   } catch { return null }
 }
 
-export function album(initial = createIsland()) {
+export function album(initial) {
   const past = []
   const future = []
   let current = initial

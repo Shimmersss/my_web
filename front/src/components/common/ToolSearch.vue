@@ -67,8 +67,10 @@ watch(() => desk.searchOpen, show => {
 function open(item) {
   if (!item) return
   close()
-  if (item.key === 'Focus' && route.name === 'Focus') router.replace(item.path)
-  else router.push(item.path)
+  const replace = item.key === 'Focus' && route.name === 'Focus'
+  // RouteLoadNotice handles failed lazy imports without reloading a draft.
+  const pending = replace ? router.replace(item.path) : router.push(item.path)
+  pending.catch(() => {})
 }
 
 function navigate(e) {

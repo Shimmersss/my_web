@@ -18,9 +18,10 @@
     "preview:local": "node scripts/preview-local.mjs",
     "test:preview": "node scripts/verify-preview.mjs",
     "test:workbench": "node --test scripts/workbench.test.mjs scripts/bibliography.test.mjs",
-    "test:station": "node --test scripts/study.test.mjs scripts/post-game.test.mjs scripts/puzzle.test.mjs scripts/observatory.test.mjs scripts/chess.test.mjs scripts/island.test.mjs scripts/check-station-bundle.test.mjs",
-    "test:station:preview": "node scripts/study.browser.mjs && node scripts/post-game.browser.mjs && node scripts/puzzle.browser.mjs && node scripts/observatory.browser.mjs && node scripts/chess.browser.mjs && node scripts/island.browser.mjs",
-    "test:station:webkit": "node scripts/study.browser.mjs --webkit && node scripts/station-webkit.browser.mjs",
+    "test:station": "node --test scripts/study.test.mjs scripts/post-game.test.mjs scripts/puzzle.test.mjs scripts/observatory.test.mjs scripts/chess.test.mjs scripts/island.test.mjs scripts/passport-progress.test.mjs scripts/passport.test.mjs scripts/check-station-bundle.test.mjs",
+    "test:station:preview": "node scripts/study.browser.mjs && node scripts/post-game.browser.mjs && node scripts/puzzle.browser.mjs && node scripts/observatory.browser.mjs && node scripts/chess.browser.mjs && node scripts/island.browser.mjs && node scripts/passport.browser.mjs && node scripts/station-recovery.browser.mjs",
+    "test:station:webkit": "node scripts/study.browser.mjs --webkit && node scripts/station-webkit.browser.mjs && node scripts/passport.browser.mjs --webkit && node scripts/station-recovery.browser.mjs --webkit",
+    "test:station:session": "node scripts/session-workspace.browser.mjs",
     "test:task-poller": "node --test scripts/task-poller.test.mjs scripts/request.test.mjs",
     "test:tarot-reading": "node --test scripts/tarot-reading.test.mjs"
   },

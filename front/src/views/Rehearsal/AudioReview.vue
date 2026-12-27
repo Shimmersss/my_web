@@ -2,11 +2,11 @@
   <section class="playback">
     <div class="playback-head">
       <h3>回听录音</h3>
-      <button v-if="!native" class="save" type="button" @click="download"><n-icon><DownloadOutline /></n-icon>保存录音</button>
+      <button v-if="!native" class="save" type="button" @click="download"><n-icon aria-hidden="true"><DownloadOutline /></n-icon>保存录音</button>
     </div>
     <div class="wave-bar">
       <button class="toggle" type="button" :aria-label="playing ? '暂停回听' : '播放录音'" :disabled="!ready" @click="toggle">
-        <n-icon :size="21"><PauseOutline v-if="playing" /><PlayOutline v-else /></n-icon>
+        <n-icon aria-hidden="true" :size="21"><PauseOutline v-if="playing" /><PlayOutline v-else /></n-icon>
       </button>
       <div ref="wave" class="wave" aria-hidden="true" />
       <span>{{ clock(position) }} / {{ clock(duration, Math.ceil) }}</span>

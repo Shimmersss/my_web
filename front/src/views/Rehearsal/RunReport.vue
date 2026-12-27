@@ -9,10 +9,10 @@
       </div>
       <div class="actions">
         <button class="station-action" type="button" @click="saveFile(reportText(result), '排练用时.txt')">
-          <n-icon :size="18"><DownloadOutline /></n-icon>导出用时
+          <n-icon aria-hidden="true" :size="18"><DownloadOutline /></n-icon>导出用时
         </button>
         <button class="station-action primary" type="button" @click="emit('retry', null)">
-          <n-icon :size="18"><RefreshOutline /></n-icon>再练整场
+          <n-icon aria-hidden="true" :size="18"><RefreshOutline /></n-icon>再练整场
         </button>
       </div>
     </div>

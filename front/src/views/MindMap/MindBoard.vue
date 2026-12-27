@@ -3,10 +3,10 @@
     <div ref="canvas" class="drawing" />
     <p v-if="problem" role="alert">{{ problem }}</p>
     <div v-else class="view-controls" role="group" aria-label="导图视角">
-      <button type="button" @click="zoom(-.15)" :disabled="scale <= .21" aria-label="缩小导图"><n-icon><RemoveOutline /></n-icon></button>
+      <button type="button" @click="zoom(-.15)" :disabled="scale <= .21" aria-label="缩小导图"><n-icon aria-hidden="true"><RemoveOutline /></n-icon></button>
       <button type="button" @click="zoom(1 - scale)" aria-label="恢复原大">{{ Math.round(scale * 100) }}%</button>
-      <button type="button" @click="zoom(.15)" :disabled="scale >= 1.99" aria-label="放大导图"><n-icon><AddOutline /></n-icon></button>
-      <button type="button" @click="fit()" aria-label="总览整张导图" title="总览整张导图"><n-icon><ScanOutline /></n-icon></button>
+      <button type="button" @click="zoom(.15)" :disabled="scale >= 1.99" aria-label="放大导图"><n-icon aria-hidden="true"><AddOutline /></n-icon></button>
+      <button type="button" @click="fit()" aria-label="总览整张导图" title="总览整张导图"><n-icon aria-hidden="true"><ScanOutline /></n-icon></button>
     </div>
   </div>
 </template>
@@ -122,6 +122,13 @@ onMounted(async () => {
     engine.container.setAttribute('role', 'group')
     await engine.init({ nodeData: props.root })
     if (!engine) return
+    // A layout pass recreates the SVG branches. Their accessible content is
+    // already available as text nodes and the keyboard-accessible outline.
+    engine.bus.addListener('linkDiv', () => {
+      for (const line of engine.nodes.querySelectorAll('svg.lines,svg.subLines,svg.topiclinks,svg.summary')) {
+        line.setAttribute('aria-hidden', 'true')
+      }
+    })
     engine.bus.addListener('scale', factor => { scale.value = factor })
     engine.bus.addListener('selectNodes', nodes => {
       const node = nodes.at(-1)

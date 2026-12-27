@@ -10,6 +10,7 @@ const tools = {
   Puzzle: 'headbreaker', Observatory: 'astronomy-engine', Chess: 'chess.js', Island: 'simplex-noise'
 }
 const engines = Object.values(tools)
+const views = new Set([...Object.keys(tools), 'Passport'])
 
 // Rollup knows which modules produced bytes, even when a shared chunk mixes
 // libraries and application code. Vite also records assets referenced by CSS.
@@ -22,6 +23,17 @@ function sources(chunk, bundle) {
   return new Set(ids.map(id => '/' + id.replaceAll('\\', '/').split('?')[0]))
 }
 
+function reachable(bundle, roots) {
+  const paths = new Map(roots.map(chunk => [chunk, chunk.fileName]))
+  for (const [chunk, path] of paths) {
+    for (const ref of chunk.imports) {
+      const next = bundle[ref]
+      if (next?.type === 'chunk' && !paths.has(next)) paths.set(next, path + ' -> ' + ref)
+    }
+  }
+  return paths
+}
+
 export function checkStationGraph(bundle) {
   const chunks = Object.values(bundle).filter(item => item.type === 'chunk')
   const files = new Map(chunks.map(chunk => [chunk, sources(chunk, bundle)]))
@@ -31,23 +43,22 @@ export function checkStationGraph(bundle) {
 
   // Home is itself lazy. Follow its static dependencies and those of the
   // app shell, never the preload table for subsequent dynamic imports.
-  const paths = new Map([...roots, home].map(chunk => [chunk, chunk.fileName]))
-  for (const [chunk, path] of paths) {
-    for (const ref of chunk.imports) {
-      const next = bundle[ref]
-      if (next?.type === 'chunk' && !paths.has(next)) paths.set(next, path + ' -> ' + ref)
-    }
-  }
+  const paths = reachable(bundle, [...roots, home])
+  const passport = chunks.filter(chunk => [...files.get(chunk)].some(id => id.endsWith('/src/views/Passport/index.vue')))
+  const book = reachable(bundle, passport)
 
-  const missing = new Set([...Object.keys(tools), ...engines])
+  const missing = new Set([...views, ...engines])
   for (const [chunk, ids] of files) {
     for (const id of ids) {
       const pkg = id.split('/node_modules/').at(-1).split('/')[0]
       const view = id.match(/\/src\/views\/([^/]+)\/index\.vue$/)?.[1]
-      const asset = id.match(/src\/(?:assets\/images\/(?:study|mind-map|recall|rehearsal|post-game|puzzle|observatory|chess|island)\/.*|views\/Observatory\/hyg\.json)$/)?.[0]
-      const tag = engines.includes(pkg) ? pkg : Object.hasOwn(tools, view) ? view : asset
+      const asset = id.match(/src\/(?:assets\/images\/(?:study|mind-map|recall|rehearsal|post-game|puzzle|observatory|chess|island|passport)\/.*|views\/Observatory\/hyg\.json)$/)?.[0]
+      const tag = engines.includes(pkg) ? pkg : views.has(view) ? view : asset
       if (!tag) continue
       assert.ok(!paths.has(chunk), 'Initial page loads ' + tag + ' through ' + paths.get(chunk))
+      if (engines.includes(pkg) || id.endsWith('/Observatory/hyg.json')) {
+        assert.ok(!book.has(chunk), 'Passport loads ' + tag + ' through ' + book.get(chunk))
+      }
       missing.delete(tag)
     }
   }

@@ -1,13 +1,14 @@
-import { ref } from 'vue'
-import { levels, readGame } from './puzzle.js'
-
-const prefix = 'shimmer.puzzle.v1.'
+import { reactive, ref } from 'vue'
+import { levels, prefix, readGame } from './progress.js'
 
 // Only fixed station IDs get persistent storage. Private photos never get
 // serialized, including their dimensions, names, URLs, progress or selection.
 export function createShelf(sceneIds) {
   const available = ref(true)
   const memory = new Map()
+  // A photo can have several unfinished difficulties. Keep the guard active
+  // when its board is unmounted to show a different cut or a built-in scene.
+  const unfinished = reactive(new Set())
   function get(key, persist) {
     if (persist && available.value) {
       try {
@@ -39,7 +40,14 @@ export function createShelf(sceneIds) {
     return readGame(get(id + '.' + count, sceneIds.includes(id)), count)
   }
   function save(id, count, game) {
-    set(id + '.' + count, JSON.stringify(game), sceneIds.includes(id))
+    const key = id + '.' + count
+    const persist = sceneIds.includes(id)
+    const previous = memory.get(key)
+    set(key, JSON.stringify(game), persist)
+    const placed = game.placed.length
+    if ((persist && available.value) || !placed || placed === count) unfinished.delete(key)
+    // A failed timer-only write on an already saved board loses no pieces.
+    else if (!persist || readGame(previous, count)?.placed.length !== placed) unfinished.add(key)
   }
-  return { available, latest, remember, read, save }
+  return { available, latest, remember, read, save, get unsaved() { return unfinished.size > 0 } }
 }

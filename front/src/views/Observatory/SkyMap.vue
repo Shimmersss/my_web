@@ -18,7 +18,7 @@
         :aria-label="'查看' + featured.title + '的下一颗星'" title="查看下一颗星"
         @click="emit('choose', featured.members[(member + 1) % featured.members.length])">
         {{ featured.title }}<span>{{ member + 1 }} / {{ featured.members.length }}</span>
-        <n-icon size="15"><ChevronForward /></n-icon>
+        <n-icon aria-hidden="true" size="15"><ChevronForward /></n-icon>
       </button>
       <span v-else>上北下南，左东右西</span>
       <div class="layers" role="group" aria-label="星图图层">

@@ -26,7 +26,7 @@ assert.equal(findTools(rows, 'ppt').length, 0)
 const trial = visibleTools({ ...guest, isLoggedIn: true, isMatchmakingTrial: true })
 for (const [key, query] of Object.entries({
   MindMap: '脑图', Recall: 'FSRS', Rehearsal: '提词', PostGame: '邮差', Puzzle: '拼块', Observatory: '观星',
-  Chess: '国际象棋', Island: '沙盘'
+  Chess: '国际象棋', Island: '沙盘', Passport: '盖章'
 })) {
   const entry = lookup(rows, key)
   assert.ok(entry.local && !entry.needsLogin)

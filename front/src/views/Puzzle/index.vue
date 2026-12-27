@@ -4,8 +4,8 @@
       <div>
         <div class="title-line">
           <h1 class="station-title">风景拼图</h1>
-          <button v-if="seed" class="return" type="button" @click="emit('return')">
-            <n-icon size="18"><ArrowBackOutline /></n-icon>返回{{ seed.origin }}
+          <button v-if="seed" class="return" type="button" @click="returnToSource">
+            <n-icon aria-hidden="true" size="18"><ArrowBackOutline /></n-icon>返回{{ seed.origin }}
           </button>
         </div>
         <p>拖入拼块，或先点拼块再点画中的位置。</p>
@@ -18,7 +18,7 @@
           </button>
         </div>
         <button type="button" class="station-action primary" @click="album = true">
-          <n-icon size="19"><ImagesOutline /></n-icon>换幅风景
+          <n-icon aria-hidden="true" size="19"><ImagesOutline /></n-icon>换幅风景
         </button>
       </div>
     </header>
@@ -31,7 +31,7 @@
         <template v-else>当前浏览器无法保存进度，刷新或离开后会丢失。</template>
       </p>
       <button type="button" @click="photoPicker = true; album = true">
-        <n-icon size="17"><CameraOutline /></n-icon>用自己的照片
+        <n-icon aria-hidden="true" size="17"><CameraOutline /></n-icon>用自己的照片
       </button>
     </div>
     <SceneAlbum v-if="album" :scenes="scenes" :local="local" :active="scene.id" :count="count"
@@ -45,9 +45,9 @@ import { NIcon } from 'naive-ui'
 import { CameraOutline, ImagesOutline, ArrowBackOutline } from '@vicons/ionicons5'
 import PuzzleTable from './PuzzleTable.vue'
 import SceneAlbum from './SceneAlbum.vue'
-import { levels } from './puzzle'
+import { levels, sceneList } from './progress'
 import { createShelf } from './shelf'
-import { useLocalDraft } from '@/composables/useLocalDraft'
+import { useLeaveCheck } from '@/components/study/useLeaveCheck'
 import bakery from '@/assets/images/puzzle/bakery.webp'
 import winter from '@/assets/images/puzzle/winter.webp'
 import day from '@/assets/images/station/day.webp'
@@ -57,23 +57,22 @@ import midnight from '@/assets/images/station/midnight.webp'
 
 const props = defineProps({ seed: Object })
 const emit = defineEmits(['return'])
-const scenes = [
-  { id: 'bakery', title: '面包店的早晨', url: bakery },
-  { id: 'winter', title: '初雪来信', url: winter },
-  { id: 'sunset', title: '落日航线', url: sunset },
-  { id: 'day', title: '晴空列车', url: day, right: true },
-  { id: 'night', title: '月下站台', url: night, right: true },
-  { id: 'midnight', title: '星夜海湾', url: midnight }
-]
+const images = { bakery, winter, sunset, day, night, midnight }
+const scenes = sceneList.map(item => ({ ...item, url: images[item.id] }))
 const shelf = createShelf(scenes.map(item => item.id))
 const privateShelf = shallowRef(null)
 const latest = shelf.latest()
 const scene = shallowRef(scenes.find(item => item.id === latest?.id) || scenes[0])
 const count = ref(latest?.count || 12)
 const local = shallowRef(null)
-useLocalDraft(() => !!local.value)
+const mayLeave = useLeaveCheck(() => shelf.unsaved || !!privateShelf.value?.unsaved,
+  '还有未拼完的拼图只保存在本页，离开会丢失这些进度。')
 const album = ref(false)
 const photoPicker = ref(false)
+
+async function returnToSource() {
+  if (await mayLeave()) emit('return')
+}
 
 function closeAlbum() {
   album.value = false

@@ -7,12 +7,12 @@
       </div>
       <div class="actions" v-if="!live">
         <button type="button" class="link" @click="emit('close')" :disabled="asking">
-          <n-icon><ArrowBackOutline /></n-icon>{{ origin ? '返回' + origin : '更换材料' }}
+          <n-icon aria-hidden="true"><ArrowBackOutline /></n-icon>{{ origin ? '返回' + origin : '更换材料' }}
         </button>
         <ScriptPicker v-if="source.file && planning && !failure && single === null" title="载入提词"
           :disabled="!pdfReady || asking" @open="attachScript" />
         <button type="button" class="link" :disabled="!sections.length || asking" @click="saveScript">
-          <n-icon><DownloadOutline /></n-icon>导出讲稿
+          <n-icon aria-hidden="true"><DownloadOutline /></n-icon>导出讲稿
         </button>
         <button v-if="result && planning" type="button" class="link" @click="report" :disabled="asking">回到记录</button>
       </div>
@@ -53,8 +53,8 @@
           <p v-if="current.notes">{{ current.notes }}</p>
         </div>
         <div v-if="planning && current && single === null && sections.length > 1" class="turns">
-          <button class="link" type="button" @click="go(page - 1)" :disabled="!page || asking"><n-icon><ChevronBackOutline /></n-icon>上一段</button>
-          <button class="link" type="button" @click="go(page + 1)" :disabled="last || asking">下一段<n-icon><ChevronForwardOutline /></n-icon></button>
+          <button class="link" type="button" @click="go(page - 1)" :disabled="!page || asking"><n-icon aria-hidden="true"><ChevronBackOutline /></n-icon>上一段</button>
+          <button class="link" type="button" @click="go(page + 1)" :disabled="last || asking">下一段<n-icon aria-hidden="true"><ChevronForwardOutline /></n-icon></button>
         </div>
       </div>
 
@@ -88,13 +88,13 @@
         </p>
         <label v-if="micAvailable" class="mic">
           <input type="checkbox" v-model="withVoice" :disabled="asking" />
-          <n-icon><MicOutline /></n-icon>本轮录音
+          <n-icon aria-hidden="true"><MicOutline /></n-icon>本轮录音
         </label>
-        <p class="small">{{ micAvailable ? '开启后，开始时会请求麦克风权限。最多录 10 分钟，之后继续计时。' : '此环境仅支持无声练习。录音需要在支持麦克风的安全浏览器中使用。' }}</p>
+        <p class="small">{{ micAvailable ? '开始时才请求麦克风权限。录音时切换窗口会暂停。最多录 10 分钟，之后继续计时。' : '此环境仅支持无声练习。录音需要在支持麦克风的安全浏览器中使用。' }}</p>
         <p v-if="audio" class="small alert">开始下一轮会清除上次录音。需要保留时，请先回到记录保存。</p>
         <button v-if="asking" type="button" class="station-action start" @click="cancelMic">取消麦克风请求</button>
         <button v-else type="button" class="station-action primary start" :disabled="!valid || !pdfReady || !!failure || pendingBudget" @click="start">
-          <n-icon><PlayOutline /></n-icon>{{ withVoice ? '开始有声排练' : '开始排练' }}
+          <n-icon aria-hidden="true"><PlayOutline /></n-icon>{{ withVoice ? '开始有声排练' : '开始排练' }}
         </button>
         <p class="small keys" role="status">{{ asking ? '等待麦克风权限…' : single === null ? '整场从第一段开始，切至后台自动暂停。' : '切至后台自动暂停。' }}</p>
       </aside>
@@ -114,14 +114,14 @@
       </aside>
       <div v-if="live && current" class="controls">
         <button v-if="single === null && sections.length > 1" type="button" class="station-action" :disabled="!page || finishing" @click="go(page - 1)">
-          <n-icon><ChevronBackOutline /></n-icon>上一段
+          <n-icon aria-hidden="true"><ChevronBackOutline /></n-icon>上一段
         </button>
         <button type="button" class="station-action" :disabled="finishing" @click="togglePause()">
-          <n-icon><PlayOutline v-if="paused" /><PauseOutline v-else /></n-icon>{{ paused ? '继续' : '暂停' }}
+          <n-icon aria-hidden="true"><PlayOutline v-if="paused" /><PauseOutline v-else /></n-icon>{{ paused ? '继续' : '暂停' }}
         </button>
         <button v-if="last || single !== null" type="button" class="station-action primary" :disabled="finishing" @click="finish">完成排练</button>
         <button v-else type="button" class="station-action primary" @click="go(page + 1)" :disabled="finishing">
-          下一段<n-icon><ChevronForwardOutline /></n-icon>
+          下一段<n-icon aria-hidden="true"><ChevronForwardOutline /></n-icon>
         </button>
       </div>
     </div>

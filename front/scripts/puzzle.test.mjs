@@ -89,6 +89,26 @@ test('private progress only goes to the page and never touches browser storage',
   assert.equal(createShelf([]).read('local', 12), undefined)
 })
 
+test('only unfinished temporary placements need leave protection across difficulty changes', () => {
+  const shelf = createShelf([])
+  const six = newGame(6)
+  const twelve = newGame(12)
+  six.hints++
+  shelf.save('local', 6, six)
+  assert.equal(shelf.unsaved, false)
+  six.placed.push(1)
+  shelf.save('local', 6, six)
+  assert.equal(shelf.unsaved, true)
+  twelve.placed.push(3)
+  shelf.save('local', 12, twelve)
+  shelf.save('local', 6, newGame(6))
+  assert.equal(shelf.unsaved, true)
+  twelve.placed = [...twelve.order]
+  twelve.best = 10000
+  shelf.save('local', 12, twelve)
+  assert.equal(shelf.unsaved, false)
+})
+
 test('photo input accepts only known raster signatures and aspect-fill crops follow the slider', () => {
   assert.equal(rasterType([255, 216, 255]), 'image/jpeg')
   assert.equal(rasterType([137, 80, 78, 71, 13, 10, 26, 10]), 'image/png')

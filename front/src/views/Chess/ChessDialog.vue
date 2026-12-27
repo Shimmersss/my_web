@@ -2,7 +2,7 @@
   <dialog ref="modal" :class="{ compact: promotion }" aria-labelledby="chess-dialog-title" @cancel.prevent="close()">
     <header>
       <h2 id="chess-dialog-title">{{ promotion ? '兵的升变' : '国际象棋图鉴' }}</h2>
-      <button type="button" aria-label="关闭" class="dismiss" @click="close()"><n-icon size="22"><CloseOutline /></n-icon></button>
+      <button type="button" aria-label="关闭" class="dismiss" @click="close()"><n-icon aria-hidden="true" size="22"><CloseOutline /></n-icon></button>
     </header>
     <template v-if="promotion">
       <p>兵已抵达底线，选一枚棋子替换它。</p>

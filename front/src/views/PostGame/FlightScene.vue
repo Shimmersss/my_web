@@ -62,7 +62,7 @@
     <div v-if="phase === 'paused'" class="paused-note">已暂停</div>
     <div class="assistance" role="status" v-if="assist && phase === 'ready'">{{ prediction }}</div>
     <div v-else-if="phase === 'sent'" class="score">
-      <n-icon v-for="star in 3" :key="star"><Star v-if="star <= flight.score"/><StarOutline v-else/></n-icon>
+      <n-icon aria-hidden="true" v-for="star in 3" :key="star"><Star v-if="star <= flight.score"/><StarOutline v-else/></n-icon>
     </div>
   </div>
 </template>

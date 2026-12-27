@@ -88,7 +88,7 @@ function rim(ctx, r, size, overhead) {
   }
   if (!overhead) return
   const fontSize = size >= 450 ? 15 : 12
-  ctx.font = '500 ' + fontSize + 'px "Noto Serif SC", serif'
+  ctx.font = '500 ' + fontSize + 'px "Station Tools", "Noto Serif SC", serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = gold

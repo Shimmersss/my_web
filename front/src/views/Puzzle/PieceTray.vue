@@ -5,7 +5,7 @@
       <button v-if="board.pieces.length > 6" type="button" :aria-pressed="edges" :disabled="!active || !edgeCount"
         @click="toggleEdges">只看边缘</button>
       <button type="button" :disabled="!active || (edges ? edgeCount : remaining.length) < 2" title="重新排列剩余拼块" aria-label="重新排列剩余拼块"
-        @click="shuffle"><n-icon size="20"><ShuffleOutline /></n-icon></button>
+        @click="shuffle"><n-icon aria-hidden="true" size="20"><ShuffleOutline /></n-icon></button>
     </header>
     <div class="bins" :class="{ small: board.pieces.length === 6 }">
       <template v-for="(id, index) in visible" :key="id">
@@ -25,9 +25,9 @@
       </template>
     </div>
     <footer v-if="board.pieces.length > pageSize">
-      <button type="button" aria-label="上一盘" :disabled="!active || pages.length < 2" @click="turn(-1)"><n-icon size="17"><ChevronBack /></n-icon></button>
+      <button type="button" aria-label="上一盘" :disabled="!active || pages.length < 2" @click="turn(-1)"><n-icon aria-hidden="true" size="17"><ChevronBack /></n-icon></button>
       <span aria-live="polite">第 {{ pages.indexOf(page) + 1 }} / {{ pages.length }} 盘</span>
-      <button type="button" aria-label="下一盘" :disabled="!active || pages.length < 2" @click="turn(1)"><n-icon size="17"><ChevronForward /></n-icon></button>
+      <button type="button" aria-label="下一盘" :disabled="!active || pages.length < 2" @click="turn(1)"><n-icon aria-hidden="true" size="17"><ChevronForward /></n-icon></button>
     </footer>
     <svg v-if="ghost" class="ghost" :viewBox="ghost.piece.viewBox" aria-hidden="true"
       :style="{ left: ghost.x + 'px', top: ghost.y + 'px', width: ghost.width + 'px' }">

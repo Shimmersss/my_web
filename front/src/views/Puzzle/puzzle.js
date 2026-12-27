@@ -3,14 +3,14 @@ import anchors from 'headbreaker/src/anchor.js'
 import inserts from 'headbreaker/src/insert.js'
 import spatial from 'headbreaker/src/spatial-metadata.js'
 import validators from 'headbreaker/src/validator.js'
+import { levels } from './progress.js'
+
+export { levels, readGame } from './progress.js'
 
 // One coordinate space for the tray, the dragged piece and the board. Each cut
 // divides evenly, including the 7 by 5 layout, so a snap is exact at any DPR.
 export const width = 1260
 export const height = 840
-export const levels = [[3, 2], [4, 3], [6, 4], [7, 5]].map(([columns, rows]) => ({
-  columns, rows, count: columns * rows
-}))
 
 export function shuffled(items, random = Math.random) {
   const copy = items.slice()
@@ -114,21 +114,6 @@ export function newGame(count, previous) {
     placed: [], elapsed: 0, misses: 0, hints: 0,
     best: previous?.best || 0
   }
-}
-
-export function readGame(raw, count) {
-  if (typeof raw !== 'string' || raw.length > 2048) return
-  let saved
-  try { saved = JSON.parse(raw) } catch { return }
-  const indexes = list => Array.isArray(list) && list.length <= count &&
-    list.every(id => Number.isInteger(id) && id >= 0 && id < count) &&
-    new Set(list).size === list.length
-  const duration = n => Number.isInteger(n) && n >= 0 && n <= 365 * 86400000
-  if (!saved || !indexes(saved.order) || saved.order.length !== count || !indexes(saved.placed)) return
-  const { seed, order, placed, elapsed, misses, hints, best } = saved
-  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295 ||
-    ![elapsed, best, misses, hints].every(duration) || (placed.length === count && !best)) return
-  return { seed, order, placed, elapsed, misses, hints, best }
 }
 
 export function clockText(milliseconds) {

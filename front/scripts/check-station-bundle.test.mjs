@@ -16,12 +16,14 @@ function graph() {
     landing: { ...chunk('landing', ['shared']), facadeModuleId: '/site/src/views/Home/index.vue' },
     shared: chunk('shared', ['framework']),
     framework: chunk('framework', ['shared']),
-    lazy: chunk('lazy', ['shared'])
+    lazy: chunk('lazy', ['shared']),
+    book: chunk('book', ['shared'])
   }
   for (const [view, engine] of pairs) {
     bundle.lazy.modules['/site/src/views/' + view + '/index.vue'] = rendered
     bundle.lazy.modules['/site/node_modules/' + engine + '/src/lib.js'] = rendered
   }
+  bundle.book.modules['/site/src/views/Passport/index.vue'] = rendered
   return bundle
 }
 
@@ -54,8 +56,19 @@ test('Vite asset metadata catches a scene from CSS even when the emitted name is
   assert.throws(() => checkStationGraph(bundle), /post-game\/day.webp/)
 })
 
+test('the passport can read saves without loading the eight engines or the star catalogue', () => {
+  const bundle = graph()
+  bundle.book.imports.push('lazy')
+  assert.throws(() => checkStationGraph(bundle), /Passport loads mind-elixir through book -> lazy/)
+  const merged = graph()
+  merged.book.modules['/site/node_modules/simplex-noise/dist/esm/simplex-noise.js'] = rendered
+  assert.throws(() => checkStationGraph(merged), /Passport loads simplex-noise through book/)
+})
+
 test('missing graph coverage is an error', () => {
   const bundle = graph()
+  delete bundle.book.modules['/site/src/views/Passport/index.vue']
+  assert.throws(() => checkStationGraph(bundle), /Passport/)
   delete bundle.lazy
   assert.throws(() => checkStationGraph(bundle), /Missing tool views or engines/)
   delete bundle.landing

@@ -23,7 +23,7 @@
           <label for="shimmer-register-invite">邀请码</label>
           <n-input v-model:value="authForm.inviteCode" :input-props="inviteInputProps" size="large" placeholder="输入邀请码" />
         </div>
-        <n-alert v-if="hasLocalDraft" type="warning">切换身份会清空本页临时内容。需要保留时，请先关闭弹窗并保存。</n-alert>
+        <n-alert v-if="hasLocalDraft" type="warning">切换身份会清空各标签页的临时内容。需要保留时，请先关闭弹窗并保存。</n-alert>
         <n-alert v-if="authError" type="error" :title="authError" role="alert" />
         <n-button attr-type="submit" size="large" block type="primary" :loading="authSubmitting">
           {{ authMode === 'login' ? '登录' : '注册' }}

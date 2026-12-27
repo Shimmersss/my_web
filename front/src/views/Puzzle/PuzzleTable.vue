@@ -6,11 +6,11 @@
         <span class="counter">{{ game.placed.length }} / {{ count }} 块</span>
         <div class="track" aria-hidden="true"><i :style="{width: (game.placed.length / count * 100) + '%'}" /></div>
         <span class="time" role="timer" aria-label="本局用时">
-          <n-icon size="18"><TimeOutline /></n-icon>{{ clockText(elapsed) }}
+          <n-icon aria-hidden="true" size="18"><TimeOutline /></n-icon>{{ clockText(elapsed) }}
         </span>
         <button type="button" class="pause" :disabled="!started || solved" :aria-label="paused ? '继续计时' : '暂停计时'"
           :title="paused ? '继续计时' : '暂停计时'" @click="paused = !paused">
-          <n-icon size="17"><Play v-if="paused" /><Pause v-else /></n-icon>
+          <n-icon aria-hidden="true" size="17"><Play v-if="paused" /><Pause v-else /></n-icon>
         </button>
       </header>
 
@@ -41,7 +41,7 @@
         <div v-else-if="paused" class="cover">
           <p>已暂停</p>
           <button type="button" class="station-action primary" @click="paused = false">
-            <n-icon size="19"><Play /></n-icon>继续拼图
+            <n-icon aria-hidden="true" size="19"><Play /></n-icon>继续拼图
           </button>
         </div>
         <button v-else-if="preview" type="button" class="leave-preview" @click="preview = false">
@@ -59,18 +59,18 @@
       </div>
       <div v-if="!solved" class="tools" role="group" aria-label="拼图工具">
         <button type="button" :aria-pressed="guide" :disabled="paused || preview" @click="guide = !guide">
-          <n-icon size="18"><LayersOutline /></n-icon>底图
+          <n-icon aria-hidden="true" size="18"><LayersOutline /></n-icon>底图
         </button>
         <button type="button" :aria-pressed="preview" :disabled="!ready || paused" @click="preview = !preview">
-          <n-icon size="19"><EyeOutline /></n-icon>{{ preview ? '返回' : '原图' }}
+          <n-icon aria-hidden="true" size="19"><EyeOutline /></n-icon>{{ preview ? '返回' : '原图' }}
         </button>
         <button type="button" :disabled="!active" @click="showHint($event.detail === 0)">
-          <n-icon size="19"><BulbOutline /></n-icon>提示
+          <n-icon aria-hidden="true" size="19"><BulbOutline /></n-icon>提示
         </button>
         <button type="button" :disabled="!ready || paused" @click="restart">
-          <n-icon size="18"><RefreshOutline /></n-icon>重来
+          <n-icon aria-hidden="true" size="18"><RefreshOutline /></n-icon>重来
         </button>
-        <span v-if="game.best" class="best"><n-icon size="16"><TrophyOutline /></n-icon>最快 {{ clockText(game.best) }}</span>
+        <span v-if="game.best" class="best"><n-icon aria-hidden="true" size="16"><TrophyOutline /></n-icon>最快 {{ clockText(game.best) }}</span>
       </div>
       <div v-else class="caption">「 {{ scene.title }} 」</div>
     </div>

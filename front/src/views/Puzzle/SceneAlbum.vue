@@ -3,7 +3,7 @@
     <header>
       <h2 id="album-title">{{ candidate ? '照片取景' : gallery ? '风景册' : '用自己的照片' }}</h2>
       <button type="button" class="close" aria-label="关闭风景册" autofocus @click="close">
-        <n-icon size="22"><CloseOutline /></n-icon>
+        <n-icon aria-hidden="true" size="22"><CloseOutline /></n-icon>
       </button>
     </header>
     <div v-if="candidate" class="crop">
@@ -42,7 +42,7 @@
           <img :src="local.url" alt=""><span>接着拼我的照片</span>
         </button>
         <button type="button" class="station-action" :disabled="busy" @click="picker.click()">
-          <n-icon size="19"><CameraOutline /></n-icon>{{ local ? '另选照片' : '选择本地照片' }}
+          <n-icon aria-hidden="true" size="19"><CameraOutline /></n-icon>{{ local ? '另选照片' : '选择本地照片' }}
         </button>
         <p>也可以拖入 JPG、PNG 或 WebP，最大 12 MB。<br>照片仅在本页处理，不上传。</p>
       </div>

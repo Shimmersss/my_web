@@ -89,6 +89,8 @@ async function layout(p, name) {
     }
   })
   assert.deepEqual(state, { headings: 1, main: 1, overflow: 0, clipped: [] }, name)
+  const surface = p.locator('main .station-width:is(.mind,.recall,.rehearsal,.passport)')
+  assert.equal(await surface.getByRole('img', { name: '', exact: true }).count(), 0, name + ' has unnamed images')
   if (evidence) await p.screenshot({ path: join(evidence, name + '.png'), fullPage: true, animations: 'disabled' })
 }
 async function download(p, name) {
@@ -108,18 +110,18 @@ async function homeAndRelease(p, dirty = false) {
 
 async function navigation() {
   const p = await visit('/')
-  const names = ['思维导图', '拾贝复习', '演讲排练', '海风投递', '风景拼图', '海边天文台', '海湾棋桌', '口袋海岛']
+  const names = ['思维导图', '拾贝复习', '演讲排练', '海风投递', '风景拼图', '海边天文台', '海湾棋桌', '口袋海岛', '海岸集章册']
   await p.locator('#quick-access').waitFor()
   for (const name of names) {
     assert.equal(await heading(p, name).count(), 1)
     await button(p, '固定' + name).click()
   }
   await button(p, '已固定').click()
-  await p.waitForFunction(() => document.querySelectorAll('.tool-link').length === 8)
+  await p.waitForFunction(n => document.querySelectorAll('.tool-link').length === n, names.length)
   await p.locator('.n-message').first().waitFor({ state: 'detached' })
   await layout(p, 'new-tools')
   await p.reload()
-  assert.equal(await p.locator('.tool-link h3').first().innerText(), '口袋海岛')
+  assert.equal(await p.locator('.tool-link h3').first().innerText(), names.at(-1))
   await button(p, '休闲').last().click()
   await p.waitForFunction(() => !document.querySelector('a.tool-link[href="/recall"]'))
   for (const name of names.slice(3)) assert.equal(await heading(p, name).count(), 1)
@@ -129,7 +131,7 @@ async function navigation() {
   await search.press('Enter')
   await heading(p, '思维导图').waitFor()
   await p.context().close()
-  console.log('Eight new entries, pin persistence, leisure filter and search passed')
+  console.log('Nine new entries, pin persistence, leisure filter and search passed')
 }
 
 async function diagram() {
@@ -455,6 +457,38 @@ async function script() {
   console.log('Text rehearsal, duration validation, overtime, pause, keyboard, export and previous-run comparison passed')
 }
 
+async function delayedPermission() {
+  const p = await visit('/rehearsal')
+  await p.context().grantPermissions(['microphone'], { origin: base })
+  await button(p, '试讲 3 分钟').click()
+  await label(p, '本轮录音').check()
+  // Control delivery time only. Both streams come from Chromium and must
+  // actually be stopped if permission arrives after cancellation or exit.
+  await p.evaluate(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async options => {
+      const stream = await open(options)
+      await new Promise(resolve => { studyResources.deliver = resolve })
+      return stream
+    }
+  })
+  for (const exit of [false, true]) {
+    await button(p, '开始有声排练').click()
+    await button(p, '取消麦克风请求').waitFor()
+    await p.waitForFunction(() => studyResources.deliver && studyResources.streams.at(-1)?.active)
+    if (exit) {
+      await p.getByRole('link', { name: '闪闪小站首页', exact: true }).first().click()
+      await p.locator('#quick-access').waitFor()
+    } else await button(p, '取消麦克风请求').click()
+    await p.evaluate(() => { studyResources.deliver(); delete studyResources.deliver })
+    await p.waitForFunction(() => studyResources.streams.every(stream => !stream.active))
+    assert.equal(await button(p, '暂停').count(), 0)
+  }
+  assert.equal(await p.evaluate(() => studyResources.streams.length), 2)
+  await p.context().close()
+  console.log('Both late microphone grants stop their real tracks after cancellation and unmount')
+}
+
 async function voice() {
   const p = await visit('/rehearsal')
   await layout(p, 'rehearsal')
@@ -464,6 +498,21 @@ async function voice() {
   assert.equal(await p.evaluate(() => studyResources.streams.length), 0)
   await button(p, '开始有声排练').click()
   await p.getByText('录音中', { exact: true }).waitFor()
+  // Playwright normally forces all tabs to stay focused. Let Chromium
+  // deliver a real window blur, then verify the disabled track and clock.
+  const session = await p.context().newCDPSession(p)
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+  const other = await p.context().newPage()
+  await other.bringToFront()
+  await p.waitForFunction(() => !document.hasFocus() && !studyResources.streams[0].getAudioTracks()[0].enabled, null, { polling: 100 })
+  const time = await p.locator('.total b').innerText()
+  await other.waitForTimeout(1100)
+  await p.bringToFront()
+  assert.equal(await p.locator('.total b').innerText(), time)
+  await button(p, '继续').click()
+  await other.close()
+  await session.detach()
+  assert.equal(await p.evaluate(() => studyResources.streams[0].getAudioTracks()[0].enabled), true)
   for (const name of ['登录', '查找工具']) {
     await button(p, name).first().click()
     await p.locator(name === '登录' ? '#shimmer-login-password' : '.finder[open]').waitFor()
@@ -518,6 +567,90 @@ async function voice() {
   console.log('Real MediaRecorder and WaveSurfer on a virtual microphone, track states, replay, download, denial and URL release passed')
 }
 
+async function postcard(width) {
+  const p = await visit('/passport', width)
+  const card = p.locator('.postcard[aria-busy=false]')
+  const train = button(p, '移动出发章')
+  const position = () => train.evaluate(el => ['left', 'top', 'width'].map(key => parseFloat(el.style[key])))
+  await card.waitFor()
+  assert.equal(await p.locator('.sticker').count(), 1)
+  assert.ok(await button(p, '花火').isDisabled())
+  await layout(p, 'passport-' + width)
+  const start = await position()
+  await train.focus()
+  await p.keyboard.press('Shift+ArrowLeft')
+  assert.ok(Math.abs((await position())[0] - start[0] + 54 * 100 / 1620) < .001)
+  await button(p, '放大印章').click()
+  assert.ok((await position())[2] > start[2])
+  await button(p, '顺时针旋转').click()
+  assert.match(await train.getAttribute('style'), /rotate\(23deg\)/)
+  await button(p, '收起印章').click()
+  assert.equal(await train.count(), 0)
+  await button(p, '放回印章').click()
+  await train.waitFor()
+  await button(p, '重新排列').click()
+  assert.deepEqual(await position(), start)
+  await button(p, '撤销摆放').click()
+  assert.ok((await position())[2] > start[2])
+  if (width === 1440) {
+    const area = await card.boundingBox()
+    const box = await train.boundingBox()
+    const grip = async () => {
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await p.mouse.down()
+      await p.mouse.move(area.x + area.width * .35, area.y + area.height * .4, { steps: 8 })
+    }
+    const before = await position()
+    await grip()
+    await p.keyboard.press('Escape')
+    await p.mouse.up()
+    assert.deepEqual(await position(), before)
+    await grip()
+    await p.mouse.up()
+    assert.ok(Math.abs((await position())[0] - 35) < 1)
+  }
+  for (const name of ['晚霞', '月夜', '初雪']) {
+    await button(p, name).click()
+    await card.locator('canvas[aria-label^="' + name + '明信片"]').waitFor()
+  }
+  const box = await card.boundingBox()
+  const point = { position: { x: box.width / 2, y: box.height / 2 } }
+  if (width < 600) await card.tap(point)
+  else await card.click(point)
+  const [x, y] = await position()
+  assert.ok(Math.abs(x - 50) < 1 && Math.abs(y - 50) < 1)
+  await label(p, '明信片寄语').fill('秘密海湾 · private')
+  await layout(p, 'custom-card-' + width)
+  const png = await download(p, '保存明信片')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1620, 1080])
+  // Decode the actual download and compare it with the unmarked preview.
+  // The design must be baked into the file, not just floating above it.
+  const ink = await p.evaluate(async data => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const output = document.createElement('canvas')
+    output.width = image.naturalWidth
+    output.height = image.naturalHeight
+    const ctx = output.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const base = document.querySelector('.postcard canvas').getContext('2d')
+    function changed(cx, cy) {
+      const a = base.getImageData(cx, cy, 140, 140).data
+      const b = ctx.getImageData(cx, cy, 140, 140).data
+      return a.filter((v, i) => Math.abs(v - b[i]) > 20).length
+    }
+    return [changed(740, 470), changed(180, 130)]
+  }, png.toString('base64'))
+  assert.ok(ink[0] > 1200 && ink[1] === 0, String(ink))
+  await p.getByText(/已请求保存 1620/).waitFor()
+  await button(p, '缩小印章').click()
+  assert.equal(await p.getByText(/已请求保存 1620/).count(), 0)
+  await homeAndRelease(p, true)
+  await p.context().close()
+  console.log(width + 'px stamp controls, layout and rendered postcard PNG passed')
+}
+
 async function narrow(width) {
   const p = await visit('/mind-map', width)
   await p.locator('.map-container').waitFor()
@@ -564,7 +697,11 @@ try {
   await recall()
   await pdf()
   await script()
-  if (!safari) await voice()
+  if (!safari) {
+    await delayedPermission()
+    await voice()
+  }
+  for (const width of [1440, 390, 320]) await postcard(width)
   for (const width of [390, 320]) await narrow(width)
   assert.deepEqual(faults, [])
   console.log('No JavaScript errors, unexpected writes or external requests')

@@ -15,6 +15,7 @@ export const tools = [
   { key: 'Observatory', path: '/observatory', title: '海边天文台', description: '转动时间，寻找星座和行星', group: '休闲', aliases: '天文 星空 星图 星座 行星 观星 月相 寻星 游戏 望远镜 月亮 astronomy', local: true },
   { key: 'Chess', path: '/chess', title: '海湾棋桌', description: '和朋友下一盘，或独自练习残局', group: '休闲', aliases: '棋局 双人 国际象棋 人机 棋谱 残局 游戏 chess', local: true },
   { key: 'Island', path: '/island', title: '口袋海岛', description: '画出一座岛，看潮水漫过沙滩', group: '休闲', aliases: '岛屿 沙盘 造陆 地形 潮汐 种树 游戏 沙盒 sandbox island', local: true },
+  { key: 'Passport', path: '/passport', title: '海岸集章册', description: '收集五站印章，制作明信片', group: '休闲', aliases: '旅行 手账 收集 盖章 游戏 贴纸 花火 passport', local: true },
   { key: 'Matchmaking', path: '/tarot-reading', title: '月下占卜', description: '选一副牌阵，看看此刻的牌意', group: '月下', aliases: '塔罗 解读 运势 tarot' },
   { key: 'MoonlitCollection', path: '/moonlit-collection', title: '月下收藏库', description: '翻阅 22 张牌的 110 种主题', group: '月下', aliases: '图鉴 闪卡 塔罗 收藏' },
   { key: 'MoonlitDraw', path: '/moonlit-draw', title: '月下抽卡', description: '用积分抽取主题卡', group: '月下', login: true },

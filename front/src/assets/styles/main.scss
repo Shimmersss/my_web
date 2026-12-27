@@ -13,6 +13,19 @@
   font-display: swap;
 }
 
+// Shared only by the local study and leisure views. See build-station-headings.py.
+@font-face {
+  font-family: 'Station Tools';
+  src: url('../fonts/station-tools.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+.station-width:is(.mind, .recall, .rehearsal, .sea-post, .puzzle, .observatory, .chess, .island, .passport) {
+  --station-serif: 'Station Tools', 'Station Serif', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+}
+
 @font-face {
   font-family: 'Noto Serif SC';
   src: url('../fonts/noto-serif-sc-zh-500.woff2') format('woff2');

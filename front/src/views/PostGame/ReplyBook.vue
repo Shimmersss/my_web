@@ -4,7 +4,7 @@
       <h2 id="book-title">海岸回信</h2>
       <span>已收到 {{ scores.filter(Boolean).length }} / {{ route.length }} 封</span>
       <button type="button" aria-label="关闭回信" autofocus @click="book.close()">
-        <n-icon size="23"><CloseOutline/></n-icon>
+        <n-icon aria-hidden="true" size="23"><CloseOutline/></n-icon>
       </button>
     </header>
     <article class="postcard">
@@ -15,15 +15,15 @@
         <h3>{{ level.name }}</h3>
         <p v-if="score">{{ level.letter }}</p>
         <p v-else>把信送到这里，就能读到当地的回信。</p>
-        <div class="rating" v-if="score" :aria-label="score + ' 星'">
-          <n-icon v-for="i in 3" :key="i" size="19"><Star v-if="i <= score"/><StarOutline v-else/></n-icon>
+        <div class="rating" role="img" v-if="score" :aria-label="score + ' 星'">
+          <n-icon aria-hidden="true" v-for="i in 3" :key="i" size="19"><Star v-if="i <= score"/><StarOutline v-else/></n-icon>
         </div>
       </div>
     </article>
     <footer>
-      <button type="button" aria-label="上一封回信" @click="turn(-1)"><n-icon size="23"><ChevronBackOutline/></n-icon></button>
+      <button type="button" aria-label="上一封回信" @click="turn(-1)"><n-icon aria-hidden="true" size="23"><ChevronBackOutline/></n-icon></button>
       <span aria-live="polite">第 {{ current + 1 }} 封</span>
-      <button type="button" aria-label="下一封回信" @click="turn(1)"><n-icon size="23"><ChevronForwardOutline/></n-icon></button>
+      <button type="button" aria-label="下一封回信" @click="turn(1)"><n-icon aria-hidden="true" size="23"><ChevronForwardOutline/></n-icon></button>
       <button type="button" class="station-action primary" @click="deliver">{{ score ? '再投一次' : '去投递' }}</button>
     </footer>
   </dialog>

@@ -6,7 +6,7 @@
         <p>帮站长猫把信送进红邮筒，沿途收集星星邮票。</p>
       </div>
       <button type="button" class="station-action journal" @click="readLetters">
-        <n-icon size="20"><MailOpenOutline/></n-icon>海岸回信 <span>{{ received }} / {{ route.length }}</span>
+        <n-icon aria-hidden="true" size="20"><MailOpenOutline/></n-icon>海岸回信 <span>{{ received }} / {{ route.length }}</span>
       </button>
     </header>
 
@@ -27,23 +27,23 @@
             <output :for="'mail-' + field.id">{{ aim[field.id] }}{{ field.unit }}</output>
             <div class="control">
               <button type="button" :aria-label="'减小' + field.name" :disabled="active || aim[field.id] <= limits[field.id][0]"
-                @click="adjust({ [field.id]: aim[field.id] - 1 })"><n-icon size="18"><RemoveOutline/></n-icon></button>
+                @click="adjust({ [field.id]: aim[field.id] - 1 })"><n-icon aria-hidden="true" size="18"><RemoveOutline/></n-icon></button>
               <input type="range" :id="'mail-' + field.id" :min="limits[field.id][0]" :max="limits[field.id][1]"
                 :style="{ '--progress': progress(field.id) }" :value="aim[field.id]" :disabled="active"
                 :aria-valuetext="aim[field.id] + field.unit" @input="adjust({ [field.id]: Number($event.target.value) })"/>
               <button type="button" :aria-label="'增大' + field.name" :disabled="active || aim[field.id] >= limits[field.id][1]"
-                @click="adjust({ [field.id]: aim[field.id] + 1 })"><n-icon size="18"><AddOutline/></n-icon></button>
+                @click="adjust({ [field.id]: aim[field.id] + 1 })"><n-icon aria-hidden="true" size="18"><AddOutline/></n-icon></button>
             </div>
           </div>
         </div>
         <div class="options">
           <label><input type="checkbox" :checked="assist" :disabled="active" @change="toggleAssist">完整轨迹</label>
           <button type="button" class="retry" @click="retry">
-            <n-icon size="17"><RefreshOutline/></n-icon>{{ retryLabel }}
+            <n-icon aria-hidden="true" size="17"><RefreshOutline/></n-icon>{{ retryLabel }}
           </button>
         </div>
         <button type="button" class="station-action primary send" @click="act">
-          <n-icon size="20">
+          <n-icon aria-hidden="true" size="20">
             <Pause v-if="phase === 'flying'"/><Play v-else-if="phase === 'paused'"/>
             <ArrowForwardOutline v-else-if="sent"/><PaperPlaneOutline v-else/>
           </n-icon>{{ action }}
@@ -57,15 +57,15 @@
         <h2 id="route-title">沿海邮路</h2>
         <p>送达得一星，每张邮票再加一星。</p>
         <button type="button" class="daily" :aria-pressed="Boolean(day)" @click="toggleDaily">
-          <n-icon size="17"><ArrowBackOutline v-if="day"/><FlashOutline v-else/></n-icon>
+          <n-icon aria-hidden="true" size="17"><ArrowBackOutline v-if="day"/><FlashOutline v-else/></n-icon>
           {{ day ? '返回邮路' : '今日加急' }}<span v-if="!day && dailyScore">· {{ dailyScore }} 星</span>
         </button>
-        <strong><n-icon size="17"><Star/></n-icon>{{ total }} / {{ route.length * 3 }}</strong>
+        <strong><n-icon aria-hidden="true" size="17"><Star/></n-icon>{{ total }} / {{ route.length * 3 }}</strong>
       </div>
       <div class="journey">
         <div v-for="(leg, chapter) in chapters" :key="leg.title" class="leg" :class="'leg-' + chapter">
           <h3>
-            <n-icon size="20"><SunnyOutline v-if="!chapter"/><PartlySunnyOutline v-else-if="chapter === 1"/><MoonOutline v-else/></n-icon>
+            <n-icon aria-hidden="true" size="20"><SunnyOutline v-if="!chapter"/><PartlySunnyOutline v-else-if="chapter === 1"/><MoonOutline v-else/></n-icon>
             {{ leg.title }}
           </h3>
           <div class="stops">
@@ -75,7 +75,7 @@
               :title="route[index].name" @click="goTo(index)">
               <span>{{ label(index + 1) }}</span>
               <span class="stamps" aria-hidden="true">
-                <n-icon v-for="star in 3" :key="star" size="13" :class="{ earned: star <= scores[index] }">
+                <n-icon aria-hidden="true" v-for="star in 3" :key="star" size="13" :class="{ earned: star <= scores[index] }">
                   <Star v-if="star <= scores[index]"/><StarOutline v-else/>
                 </n-icon>
               </span>

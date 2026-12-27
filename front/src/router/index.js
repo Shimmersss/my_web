@@ -77,6 +77,12 @@ const routes = [
     meta: { title: '口袋海岛', regularOnly: true }
   },
   {
+    path: '/passport',
+    name: 'Passport',
+    component: () => import('@/views/Passport/index.vue'),
+    meta: { title: '海岸集章册', regularOnly: true }
+  },
+  {
     path: '/focus',
     name: 'Focus',
     component: () => import('@/views/Focus/index.vue'),

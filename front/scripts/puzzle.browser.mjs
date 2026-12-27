@@ -98,6 +98,16 @@ async function tapPiece(page, touch = false) {
   assert.equal(await countDone(page), before + 1)
 }
 
+async function stay(page) {
+  const before = await countDone(page)
+  await page.locator('.identity').click()
+  await page.locator('.n-dialog').filter({ hasText: '未拼完的拼图' }).waitFor()
+  await button(page, '继续使用').click()
+  await page.locator('.n-dialog').waitFor({ state: 'detached' })
+  assert.equal(new URL(page.url()).pathname, '/puzzle')
+  assert.equal(await countDone(page), before)
+}
+
 async function drag(page, touch = false) {
   const piece = first(page)
   const height = (await page.locator('.tray').boundingBox()).height
@@ -293,7 +303,16 @@ try {
     return [image.naturalWidth, image.naturalHeight, image.src.startsWith('blob:')]
   }), [1260, 840, true])
   await tapPiece(page)
+  const closePrompt = page.waitForEvent('dialog').then(async dialog => {
+    const type = dialog.type()
+    await dialog.dismiss()
+    assert.equal(type, 'beforeunload')
+  })
+  await Promise.all([closePrompt, page.close({ runBeforeUnload: true })])
+  assert.equal(await countDone(page), 1)
   await button(page, '24 块').click()
+  await first(page).waitFor()
+  await stay(page)
   await tapPiece(page)
   await button(page, '12 块').click()
   await first(page).waitFor()
@@ -309,7 +328,7 @@ try {
   await page.locator('.puzzle').waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => window.activeImageURLs()), 0)
   await page.close()
-  console.log('Invalid/oversized photos, private crop, replace, state isolation and URL cleanup passed')
+  console.log('Photo validation, crop, close/leave protection, replacement, isolation and URL cleanup passed')
 
   for (const [width,height] of [[390,844], [320,568]]) {
     const mobile = await visit(width,height,true)
@@ -355,8 +374,12 @@ try {
   await first(recovered).waitFor()
   assert.equal(await countDone(recovered), 1)
   assert.deepEqual(await snapshot(recovered), [])
+  await stay(recovered)
+  await recovered.locator('.identity').click()
+  await button(recovered, '离开').click()
+  await recovered.locator('.puzzle').waitFor({ state: 'detached' })
   await failures.close()
-  console.log('Failed image retry and blocked-storage in-memory fallback passed')
+  console.log('Failed image retry, blocked storage, cancel and explicit leave passed')
   assert.deepEqual(problems, [])
   console.log('No JavaScript faults, user data requests, third-party requests or remote writes')
 } finally { await browser.close() }

@@ -1,18 +1,11 @@
 import { createNoise2D } from 'simplex-noise'
+import { area, height, isBuilding, item, width } from './tiles.js'
+export { area, height, isBuilding, item, skies, tideLimit, width } from './tiles.js'
 
-export const width = 144
-export const height = 96
-export const area = width * height
 export const firstSeed = '青柚湾·615'
-export const item = Object.freeze({
-  pine: 1, tree: 2, palm: 3, flowers: 4, house: 5, mill: 6, beacon: 7, sail: 8, trail: 9
-})
-export const skies = ['晴日', '晚霞', '星夜']
-export const tideLimit = 16
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 export const indexOf = (x, y) => y * width + x
 export const inside = (x, y) => x >= 0 && y >= 0 && x < width && y < height
-export const isBuilding = id => id >= item.house && id <= item.sail
 export const visible = (id, altitude) => id === item.sail ? altitude < -1 : altitude > 1
 
 // A named seed gets independent repeatable streams for terrain, plants and art.

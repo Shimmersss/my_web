@@ -1,0 +1,155 @@
+// Exercise a real local launcher, never an existing port, account, or deployment.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { previewRunRoot } from '../../front/scripts/preview-profile.mjs'
+import { checkStorage } from './preview-storage.mjs'
+
+const repo = fileURLToPath(new URL('../../', import.meta.url))
+const windows = process.platform === 'win32'
+const portable = process.argv.indexOf('--portable')
+const distribution = portable > 0 ? resolve(process.argv[portable + 1]) : repo
+const temporary = process.argv.includes('--temporary')
+const profile = 'cinema-test-' + randomBytes(9).toString('hex')
+const local = windows ? await mkdtemp(join(tmpdir(), '小站 测试 ')) : null
+const run = windows ? join(local, 'ShimmerWeb') : previewRunRoot()
+const profileHome = join(run, profile)
+const probe = createServer()
+probe.listen(0, '127.0.0.1')
+await once(probe, 'listening')
+const port = probe.address().port
+await new Promise(resolve => probe.close(resolve))
+assert.ok(port >= 1024 && ![4173,4175].includes(port))
+const address = 'http://127.0.0.1:' + port + '/'
+const env = {
+  ...process.env, CI:'true', SHIMMER_PREVIEW_PORT:String(port), SHIMMER_MEDIA_PORT:String(port),
+  SHIMMER_MEDIA_ACCOUNTS:profileHome, SHIMMER_LIBRARY_PROFILE:profile, SHIMMER_MEDIA_ROOT:'1',
+  SHIMMER_MEDIA_PUBLIC:'', SHIMMER_MOON_EVIDENCE:'', SHIMMER_MEDIA_EVIDENCE:''
+}
+if (windows) env.LOCALAPPDATA = local
+const serverEnv = { ...env }
+if (portable > 0) {
+  assert.ok(windows)
+  // Hide build tools and global dependencies. The extracted zip must be sufficient.
+  for (const key in serverEnv) {
+    if (/^(?:path|java_home|jdk_home|node_path|node_options|java_tool_options)$/i.test(key)) delete serverEnv[key]
+  }
+  serverEnv.Path = join(process.env.SystemRoot, 'System32') + ';' + process.env.SystemRoot
+}
+let home
+let owned
+let stopped = true
+
+function launch(otherProfile) {
+  const cmd = temporary ? 'preview.cmd' : 'cinema.cmd'
+  const flags = ['--no-open','--control-stdin']
+  const child = spawn(windows ? process.env.ComSpec : process.execPath, windows
+    ? ['/d', '/c', cmd, ...flags]
+    : ['front/scripts/preview-local.mjs','--reuse', ...temporary ? [] : ['--library','--with-admin'], ...flags], {
+    cwd:distribution, env:otherProfile ? { ...serverEnv, SHIMMER_LIBRARY_PROFILE:otherProfile } : serverEnv,
+    stdio:['pipe','pipe','pipe'], windowsHide:true
+  })
+  child.stdin.on('error', error => { if (error.code !== 'EPIPE') throw error })
+  const exit = once(child, 'close').then(([code]) => code)
+  const lines = createInterface({ input:child.stdout })
+  const ready = new Promise(resolve => lines.on('line', line => {
+    if (line.startsWith('正在准备本地测试服务，日志位于 ')) {
+      const dir = dirname(line.slice(line.indexOf('日志位于 ') + 5))
+      if (dirname(dir) === run && /^workbench-[a-zA-Z0-9]{6}$/.test(basename(dir))) home = dir
+    }
+    if (line === '[shimmer-ready] ' + address) resolve('ready')
+    if (line === '[shimmer-reused] ' + address) resolve('reused')
+    if (line.startsWith('正在准备') || line.startsWith('[shimmer-')) console.log(line)
+  }))
+  child.stderr.on('data', data => process.stderr.write(data))
+  return { child, exit, ready:Promise.race([ready, exit]) }
+}
+
+async function within(operation, seconds, label) {
+  let timer
+  try {
+    return await Promise.race([operation, new Promise((_,reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out: ' + label)), seconds * 1000)
+    })])
+  } finally { clearTimeout(timer) }
+}
+
+async function start() {
+  owned = launch()
+  stopped = false
+  assert.equal(await within(owned.ready, 160, 'startup'), 'ready')
+  const response = await fetch(address, { redirect:'error', signal:AbortSignal.timeout(8000) })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('x-shimmer-preview'), 'local')
+  assert.equal(response.headers.get('x-shimmer-profile'), temporary ? 'temporary' : profile)
+  assert.equal(response.headers.get('x-shimmer-desktop'), 'disabled')
+  assert.equal(response.headers.get('x-shimmer-library'), temporary ? 'temporary' : 'persistent')
+  assert.match(await response.text(), /data-shimmer-instance="[a-f0-9]{24}"/)
+  if (temporary) assert.ok(home, 'Missing temporary profile path')
+  else home = profileHome
+  const info = await lstat(home)
+  assert.ok(info.isDirectory() && !info.isSymbolicLink())
+  assert.ok((await readFile(join(home,'preview.local'))).length > 0)
+}
+
+async function stop() {
+  if (!owned) return
+  const current = owned
+  owned = null
+  current.child.stdin.end('stop\n')
+  assert.equal(await within(current.exit, 45, 'clean shutdown'), 0)
+  await assert.rejects(fetch(address, { method:'HEAD', signal:AbortSignal.timeout(3000) }))
+  stopped = true
+}
+
+async function relaunch(different) {
+  const duplicate = launch(different ? profile + '-b' : null)
+  try {
+    assert.equal(await within(duplicate.ready, 15, 'second launch'), different ? 1 : 'reused')
+    assert.equal(await within(duplicate.exit, 10, 'second launcher exit'), different ? 1 : 0)
+  } finally { duplicate.child.stdin.end() }
+  if (different) await assert.rejects(lstat(profileHome + '-b'), { code:'ENOENT' })
+}
+
+async function check(script, ...args) {
+  const child = spawn(process.execPath, ['front/scripts/' + script + '.mjs', ...args],
+    { cwd:repo, env, stdio:'inherit' })
+  const [code] = await once(child, 'exit')
+  assert.equal(code, 0, script)
+}
+
+try {
+  await assert.rejects(lstat(profileHome), { code:'ENOENT' })
+  if (windows) await mkdir(run)
+  await start()
+  await relaunch(false)
+  if (temporary) {
+    await assert.rejects(lstat(join(home,'server','cinema.mv.db')), { code:'ENOENT' })
+    await assert.rejects(lstat(join(home,'preview-admin.local')), { code:'ENOENT' })
+    await check('verify-preview')
+  } else {
+    await relaunch(true)
+    await checkStorage(address, profileHome, async () => { await stop(); await start() })
+    if (process.argv.includes('--suite')) {
+      await check('verify-preview')
+      await check('moon-gallery.browser','--depth')
+      await check('moon-draw.browser')
+      await check('media-accounts')
+      await check('media-browser')
+    }
+  }
+  await stop()
+  console.log('PASS launcher, reuse, account isolation and shutdown:', temporary ? 'temporary' : 'persistent')
+} finally {
+  if (owned) await stop()
+  // Only remove test directories we created, never caller-supplied folders.
+  if (stopped && local) await rm(local, { recursive:true, force:true, maxRetries:5 })
+  else if (stopped && home) await rm(home, { recursive:true, force:true, maxRetries:5 })
+}

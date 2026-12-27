@@ -4,6 +4,9 @@ vendor/open-kimi-ppt-skill/** -whitespace
 android/gradlew.bat -whitespace
 # The tokenizer is a byte-verified resource, including on autocrlf checkouts.
 backen/scripts/tiktoken-cache/fb374d419588a4632f3f557e76b4b70aebbca790 binary
+# Inputs in the signed-off HTML preview manifest must keep their SHA-256.
+.agents/skills/create-html-presentation/assets/themes.json text eol=lf
+backen/scripts/ppt-agent/html-presentation.mjs text eol=lf
 *.cmd text eol=crlf
 *.command text eol=lf
 *.sh text eol=lf

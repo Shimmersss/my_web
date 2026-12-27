@@ -51,11 +51,11 @@ This project is built on many open-source projects, public datasets and online s
 | [Sass](https://sass-lang.com/) | 1.98.0 | MIT |
 | [unplugin-auto-import](https://github.com/unplugin/unplugin-auto-import) · [unplugin-vue-components](https://github.com/unplugin/unplugin-vue-components) | 0.17.8 · 0.26.0 | MIT |
 
-The browser build ships notices for the eight study and leisure tools in `licenses/station-tools.txt`, Citation.js and moo in `licenses/bibliography.txt`, and Noto Serif SC in `licenses/NotoSerifSC-LICENSE.txt`. The heading and reading sample subsets use the bundled Noto Serif SC font. The PDF.js character maps and standard fonts ship alongside their respective notices in `assets/pdfjs-*/`.
+The browser build ships notices for the eight study and leisure engines in `licenses/station-tools.txt`, Citation.js and moo in `licenses/bibliography.txt`, and Noto Serif SC in `licenses/NotoSerifSC-LICENSE.txt`. The heading and reading sample subsets use the bundled Noto Serif SC font. The PDF.js character maps and standard fonts ship alongside their respective notices in `assets/pdfjs-*/`.
 
-学习与休闲八个工具的第三方组件许可随构建写入 `licenses/station-tools.txt`，本地文献夹的许可写入 `licenses/bibliography.txt`。标题与试读手册使用仓库自带的 Noto Serif SC，字体许可见 `licenses/NotoSerifSC-LICENSE.txt`。PDF.js 字符映射及标准字体与各自许可一同放在 `assets/pdfjs-*/`。
+学习与休闲工具所用的八个引擎的许可随构建写入 `licenses/station-tools.txt`，本地文献夹的许可写入 `licenses/bibliography.txt`。标题与试读手册使用仓库自带的 Noto Serif SC，字体许可见 `licenses/NotoSerifSC-LICENSE.txt`。PDF.js 字符映射及标准字体与各自许可一同放在 `assets/pdfjs-*/`。
 
-The optional `front/scripts/build-reading-sample.py` script uses ReportLab 4.4.9 (BSD) and fontTools 4.69.1 (MIT) to rebuild the bundled PDF. 这些工具只用于重新生成试读手册。
+The optional `front/scripts/build-reading-sample.py` script uses ReportLab 4.4.9 (BSD) and fontTools 4.69.1 (MIT) to rebuild the bundled PDF. [build-station-headings.py](front/scripts/build-station-headings.py) uses fontTools and Brotli 1.2.1 (MIT) to subset the same OFL font and rename it Shimmer Station Tools. 试读手册与学习和休闲页的标题字库均可在本机重建，页面使用随站分发的文件。
 
 ## 3. 后端依赖 / Backend dependencies (`backen/`)
 

@@ -35,6 +35,7 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 - The assets may contain typical AI-generation artifacts and are not historical or scholarly references.
 - If you build a commercial service on this project, replace these assets with ones you are entitled to use, or contact the author for a separate license.
 - Third-party content visible in screenshots (bibliographic records, GitHub repository summaries, etc.) belongs to its respective owners and is shown only to demonstrate features.
+- The positions plotted in the observatory use David Nash's [HYG 4.1 star catalogue](THIRD_PARTY_NOTICES.md). Its filtered data retains [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## 中文
 
@@ -68,3 +69,4 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 - 素材可能含有 AI 生成内容的常见瑕疵，不作为历史牌面或学术依据。
 - 想基于本项目开展商业服务时，请替换为你有权使用的素材，或联系作者另行授权。
 - 截图中出现的第三方内容（文献题录、GitHub 仓库简介等）的权利归原作者所有，仅用于展示功能。
+- 天文台星图使用 David Nash 的 [HYG 4.1 星表](THIRD_PARTY_NOTICES.md)，筛选后的数据沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

@@ -12,7 +12,7 @@
 
 ## 环境与配置
 
-构建需要 Java 17、Maven、Node.js 20+及npm；PPT/HTML运行还需要 uv、稳定版LibreOffice、Poppler、Chromium、fontconfig和CJK字体。按当前锁文件安装依赖，不自行更换模型、CLI或文档渲染内核来绕开环境问题。
+构建需要 Java 17、Maven、Node.js 20.19 或以上版本及 npm。PPT/HTML 运行还需要 uv、稳定版 LibreOffice、Poppler、Chromium、fontconfig 和 CJK 字体。按当前锁文件安装依赖，不自行更换模型、CLI 或文档渲染内核来绕开环境问题。
 
 PDF 翻译对缺少文字层的页面先用 Tesseract 识别，再交给 BabelDOC。原文件保留；这类页面以最高 300 DPI 背景保留外观，并添加带可渲染字体的隐藏文字层，避免路径文字/图形被重绘丢弃或引用编号显示黑块。页内小于半页的嵌入图片（出版社标志、期刊封面、插图）里的文字不进入识别结果，译文白底只覆盖识别出的文字行，不再按整个版面块涂白，以免抹掉页眉标志和图形。隐藏文字的字号和单词宽度按原图笔画实测（Tesseract 4 与 5 的单词框高度、宽度不同），字号偏小会导致译文字小、留白大。运行机另需 `tesseract` 与 `eng` 识别数据（Ubuntu：`apt-get install tesseract-ocr tesseract-ocr-eng`；macOS：`brew install tesseract`）。可用 `tesseract --list-langs` 检查。OCR 按所选页逐页执行，限制为单线程，最长边最多 6000 像素；有原生文字的页不做 OCR。
 

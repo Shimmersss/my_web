@@ -1,12 +1,43 @@
 // Verify the assets actually shipped to a clean installation. This check
 // does not require source PNG layers or any developer-specific dependencies.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { moonlitCards, coverCandidates } from '../src/data/moonlitDeck.js'
 import { reliefCandidates } from '../src/data/moonlitPrint.js'
 
 const read = file => readFileSync(new URL('../dist/' + file, import.meta.url))
+
+// The original manifest also covers private, locally retained masters. Only
+// require the catalogue, redirect, covers and outlines in a clean checkout.
+function verifyPortableArtwork() {
+  const root = 'tarot/flashcards/'
+  const hashes = new Map()
+  for (const line of read(root + 'SHA256SUMS').toString().trimEnd().split(/\r?\n/)) {
+    assert.match(line,/^[0-9a-f]{64}  [\w./-]+$/)
+    const path = line.slice(66)
+    assert.ok(!hashes.has(path),'Duplicate artwork entry: ' + path)
+    hashes.set(path,line.slice(0,64))
+  }
+  const files = new Set(['catalog.json','index.html'])
+  for (const card of moonlitCards) {
+    const folder = card.viewerUrl.split('?')[0]
+    assert.match(folder,/^\/tarot\/flashcards\/v\d+\/major-\d{2}\/theme-0[1-5]\/$/)
+    assert.equal(card.image,'/' + root + 'covers/' + card.id + '.jpg')
+    files.add(card.image.slice(root.length + 1))
+    files.add(folder.slice(root.length + 1) + 'assets/lineart.png')
+  }
+  assert.equal(files.size,2 + moonlitCards.length * 2)
+  for (const path of files) {
+    assert.ok(hashes.has(path),'Missing artwork entry: ' + path)
+    const actual = createHash('sha256').update(read(root + path)).digest('hex')
+    assert.equal(actual,hashes.get(path),'Original artwork checksum mismatch: ' + path)
+  }
+  console.log('Verified',files.size,'portable files against the original artwork manifest')
+}
+verifyPortableArtwork()
+
 function candidates(text) {
   for (const item of text.split(', ')) {
     const [url,width] = item.split(' ')

@@ -43,6 +43,8 @@ node tools/ci/preview-check.mjs --portable (Join-Path $destination '闪闪小站
 
 脚本从构建结果、启动器和依赖白名单生成新目录。用 `jlink` 生成 Java 运行时，记录依赖版本和对应源码位置。解压到含中文和空格的路径后逐个核对文件摘要。`SHA256SUMS.txt` 便于检查文件损坏，完整包的来源和摘要仍需另行核实。
 
+牌面另有一份原始制作清单 `tarot/flashcards/SHA256SUMS`。构建时会核对便携版随附的目录、跳转页、110 张封面和 110 张线稿，共 222 项。清单中的其余 990 项是完整美术工程的素材，不随便携包分发。Git 将目录与清单固定为 LF 换行，避免 Windows 检出时改变原稿字节。可在源码构建后运行 `npm --prefix front run check:delivery` 单独复查。
+
 ## CI 的验证范围
 
 [工作流](../../.github/workflows/web-ci.yml)检出当前提交，使用只读权限。Linux 作业运行 OCR 与分词表、前后端测试、真实文稿渲染、四套独立 MySQL 测试、110 款动效和浏览器场景。Windows 作业另测源码入口、临时账号、Windows 桌面窗口及退出解锁、解压包脱离系统 Node 和 Java 后的启动。Chrome 验收可用 `CHROME_PATH` 指定可执行文件。

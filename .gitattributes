@@ -7,6 +7,10 @@ backen/scripts/tiktoken-cache/fb374d419588a4632f3f557e76b4b70aebbca790 binary
 # Inputs in the signed-off HTML preview manifest must keep their SHA-256.
 .agents/skills/create-html-presentation/assets/themes.json text eol=lf
 backen/scripts/ppt-agent/html-presentation.mjs text eol=lf
+# Keep the portable card catalogue byte-identical to the original artwork manifest.
+front/public/tarot/flashcards/catalog.json text eol=lf
+front/public/tarot/flashcards/index.html text eol=lf
+front/public/tarot/flashcards/SHA256SUMS text eol=lf
 *.cmd text eol=crlf
 *.command text eol=lf
 *.sh text eol=lf

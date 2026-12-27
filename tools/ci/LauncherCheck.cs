@@ -58,7 +58,7 @@ internal static class LauncherCheck
             Require(launcher.GetType().Name == "Launcher" && Button("退出小站").Text != "关闭", "Startup failed");
             if (!Button("查看账号").Enabled) return;
             Served();
-            foreach (string name in new [] { "月下收藏库", "月下抽卡", "月下占卜", "放映馆", "查看账号", "资料目录", "退出小站" })
+            foreach (string name in new [] { "月下收藏库", "月下抽卡", "月下占卜", "放映馆", "打开首页", "查看账号", "资料目录", "退出小站" })
             {
                 var control = Button(name);
                 Require(control.Visible && control.Enabled && launcher.ClientRectangle.Contains(control.Bounds),

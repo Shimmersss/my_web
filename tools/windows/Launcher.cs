@@ -27,6 +27,7 @@ internal sealed class Coast : Panel
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
         g.ScaleTransform(Width / 648f, Height / 164f);
         Rectangle sky = new Rectangle(0, 0, 648, 164);
         using (var bg = new LinearGradientBrush(sky, Color.FromArgb(13, 31, 52), Color.FromArgb(33, 86, 99), 14f))
@@ -74,6 +75,82 @@ internal sealed class Coast : Panel
     }
 }
 
+// Keep a real accessible Button, including its keyboard and high-contrast behaviour.
+internal sealed class Destination : Button
+{
+    internal string Route;
+
+    private void DrawSymbol(Graphics g, Brush paper, Color accent)
+    {
+        using (var pen = new Pen(accent, 1.65f))
+        using (var brush = new SolidBrush(accent))
+        {
+            pen.LineJoin = LineJoin.Round;
+            pen.StartCap = pen.EndCap = LineCap.Round;
+            if (Route == "moonlit-collection")
+            {
+                g.DrawRectangle(pen, 27, 23, 14, 19);
+                g.DrawLines(pen, new [] { new Point(44,26), new Point(44,45), new Point(30,45) });
+                g.FillPolygon(brush, new [] { new Point(34,27), new Point(38,33), new Point(34,38), new Point(30,33) });
+            }
+            else if (Route == "moonlit-draw")
+            {
+                g.DrawPolygon(pen, new [] { new Point(34,22), new Point(37,30), new Point(45,33),
+                    new Point(37,36), new Point(34,44), new Point(31,36), new Point(23,33), new Point(31,30) });
+                g.FillEllipse(brush, 41,22,3,3);
+            }
+            else if (Route == "tarot-reading")
+            {
+                g.FillEllipse(brush, 24,23,20,20);
+                g.FillEllipse(paper, 29,20,18,18);
+                g.FillEllipse(brush, 37,26,4,4);
+            }
+            else
+            {
+                g.DrawEllipse(pen, 24,23,20,20);
+                g.FillPolygon(brush, new [] { new Point(32,28), new Point(39,33), new Point(32,38) });
+            }
+            g.DrawLines(pen, new [] { new Point(260,29), new Point(264,33), new Point(260,37) });
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (SystemInformation.HighContrast) { base.OnPaint(e); return; }
+        var g = e.Graphics;
+        g.Clear(Parent.BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.ScaleTransform(Width / 287f, Height / 66f);
+        bool hover = Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position));
+        bool focus = Focused && ShowFocusCues;
+        bool gold = Route == "moonlit-draw" || Route == "media";
+        var accent = !Enabled ? Color.Gray : gold ? Color.FromArgb(146,84,37) : Color.FromArgb(26,99,99);
+        var edge = focus || hover ? accent : Color.FromArgb(210,219,215);
+        using (var outline = new GraphicsPath())
+        using (var border = new Pen(edge, focus ? 2.4f : 1.25f))
+        using (var fill = new SolidBrush(hover ? Color.FromArgb(244,250,247) : Color.White))
+        using (var wash = new SolidBrush(gold ? Color.FromArgb(255,239,214) : Color.FromArgb(222,242,238)))
+        using (var title = new Font(Font.FontFamily, 16, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font(Font.FontFamily, 12, GraphicsUnit.Pixel))
+        using (var primary = new SolidBrush(Enabled ? ForeColor : Color.Gray))
+        using (var secondary = new SolidBrush(Color.FromArgb(78,98,104)))
+        {
+            outline.AddArc(1.5f,1.5f,22,22,180,90);
+            outline.AddArc(263.5f,1.5f,22,22,270,90);
+            outline.AddArc(263.5f,42.5f,22,22,0,90);
+            outline.AddArc(1.5f,42.5f,22,22,90,90);
+            outline.CloseFigure();
+            g.FillPath(fill,outline);
+            g.DrawPath(border,outline);
+            g.FillEllipse(wash,14,13,40,40);
+            DrawSymbol(g,wash,accent);
+            g.DrawString(Text,title,primary,65,11);
+            g.DrawString(AccessibleDescription,small,secondary,66,36);
+        }
+    }
+}
+
 internal sealed class Launcher : Form
 {
     private readonly string root = AppDomain.CurrentDomain.BaseDirectory;
@@ -88,35 +165,29 @@ internal sealed class Launcher : Form
     private bool closing, done, ready;
     private string address, home;
 
-    private Button ActionButton(string text, int x, int y, int width, int height, EventHandler action)
+    private Button ActionButton(string text, int x, int y, int width, int height, EventHandler action,
+        string route = null, string detail = null)
     {
-        var button = new Button {
-            Text = text, AccessibleName = text, Bounds = new Rectangle(x,y,width,height),
-            FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = Color.White,
-            ForeColor = ink, Cursor = Cursors.Hand
-        };
+        Button button = route == null ? new Button() : new Destination { Route = route };
+        button.Text = button.AccessibleName = text;
+        button.AccessibleDescription = detail;
+        button.Bounds = new Rectangle(x,y,width,height);
+        button.FlatStyle = FlatStyle.Flat;
+        button.UseVisualStyleBackColor = false;
+        button.BackColor = Color.White;
+        button.ForeColor = ink;
+        button.Cursor = Cursors.Hand;
         button.FlatAppearance.BorderColor = Color.FromArgb(212, 220, 216);
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 239, 233);
         button.Click += action;
         Controls.Add(button);
-        if (y < 370) { button.Enabled = false; shortcuts.Add(button); }
+        if (route != null) { button.Enabled = false; shortcuts.Add(button); }
         return button;
     }
 
     private void Route(string title, string detail, string route, int x, int y)
     {
-        Button b = ActionButton(title, x, y, 287, 66, delegate { Open(address + route); });
-        b.Text = title;
-        b.TextAlign = ContentAlignment.MiddleLeft;
-        b.Padding = new Padding(15,0,0,0);
-        b.Font = new Font(Font.FontFamily, 11, FontStyle.Bold);
-        b.AccessibleDescription = detail;
-        var label = new Label {
-            Text = detail, TextAlign = ContentAlignment.MiddleRight, Enabled = false,
-            BackColor = Color.Transparent, Font = new Font(Font.FontFamily, 9),
-            Bounds = new Rectangle(125, 10, 142, 46)
-        };
-        b.Controls.Add(label);
+        ActionButton(title, x, y, 287, 66, delegate { Open(address + route); }, route, detail);
     }
 
     internal Launcher(bool open)
@@ -141,9 +212,11 @@ internal sealed class Launcher : Form
         status.ForeColor = green;
         status.Text = "正在打开本地资料库…";
         Controls.Add(status);
-        var account = ActionButton("查看账号", 32, 382, 110, 38, delegate { Accounts(); });
-        var files = ActionButton("资料目录", 152, 382, 110, 38, delegate { Open(home); });
-        account.Enabled = files.Enabled = false;
+        var start = ActionButton("打开首页", 32, 382, 110, 38, delegate { Open(address); });
+        var account = ActionButton("查看账号", 152, 382, 110, 38, delegate { Accounts(); });
+        var files = ActionButton("资料目录", 272, 382, 110, 38, delegate { Open(home); });
+        start.Enabled = account.Enabled = files.Enabled = false;
+        shortcuts.Add(start);
         shortcuts.Add(account);
         shortcuts.Add(files);
         exit = ActionButton("退出小站", 506, 382, 110, 38, delegate { Close(); });

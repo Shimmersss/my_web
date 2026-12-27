@@ -27,6 +27,16 @@ function Find-PreviewElement($Window, [string]$Name) {
     return $Window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
 }
 
+function Find-AccountWindow($Window, $ProcessId) {
+    # UI Automation can expose an owned modal as either a child or a top-level window.
+    $dialog = Find-PreviewElement $Window '本机账号'
+    if ($null -ne $dialog) { return $dialog }
+    $name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, '本机账号')
+    $owner = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
+    $match = [Windows.Automation.AndCondition]::new($name, $owner)
+    return [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children, $match)
+}
+
 $env:SHIMMER_LIBRARY_PROFILE = 'cinema-test-' + [Guid]::NewGuid().ToString('N').Substring(0,16)
 $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "窗口测试 $env:SHIMMER_LIBRARY_PROFILE"
 $env:SHIMMER_PREVIEW_PORT = '4298'
@@ -42,8 +52,9 @@ try {
     Wait-ForPreviewCondition {
         $child.Refresh()
         if ($child.HasExited) { throw 'The launcher exited before becoming ready' }
-        if (-not $child.MainWindowHandle) { return $false }
-        $current = [Windows.Automation.AutomationElement]::FromHandle($child.MainWindowHandle)
+        $handle = $child.MainWindowHandle
+        if ($handle -eq [IntPtr]::Zero) { return $false }
+        $current = [Windows.Automation.AutomationElement]::FromHandle($handle)
         if (Find-PreviewElement $current '无法运行。请确认解压完整，或用 cinema.cmd 查看启动提示。') {
             throw 'The launcher reported a startup error'
         }
@@ -74,12 +85,15 @@ try {
 
     $view = Find-PreviewElement $window '查看账号'
     $view.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Wait-ForPreviewCondition { $null -ne (Find-PreviewElement $window '本机账号') } 'Account window was not displayed'
-    $dialog = Find-PreviewElement $window '本机账号'
-    foreach ($name in @('普通用户口令','管理员口令')) {
-        if (-not (Find-PreviewElement $dialog $name).Current.IsPassword) { throw 'Password should be masked' }
+    Wait-ForPreviewCondition { $null -ne (Find-AccountWindow $window $child.Id) } 'Account window was not displayed'
+    $dialog = Find-AccountWindow $window $child.Id
+    try {
+        foreach ($name in @('普通用户口令','管理员口令')) {
+            Wait-ForPreviewCondition { (Find-PreviewElement $dialog $name).Current.IsPassword } 'Password should be masked'
+        }
+    } finally {
+        $dialog.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     }
-    $dialog.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Wait-ForPreviewCondition { $window.Current.IsEnabled } 'Account window did not close'
 
     $second = [Diagnostics.Process]::Start($launch)

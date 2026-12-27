@@ -718,8 +718,11 @@ async function checkRemoval(page) {
   assert.equal(await btn(page, '编辑第 2 集').count(), 0)
   await btn(page, '关闭剧集窗口').click()
   await removeFixture(page, title)
+  // The outgoing page can still be reconciling its shelf after deletion.
+  // Observe only the new document's first library response, even on slow runners.
+  await page.goto('about:blank')
   const read = waitShelf(page)
-  await page.reload()
+  await page.goto(base + '/media')
   const final = await responseData(await read)
   assert.ok(!final.series.some(s => [title, sharedTitle, referenceTitle].includes(s.title)))
   assert.ok(!final.bookmarks.some(b => b.title === savedTitle))

@@ -4,9 +4,10 @@
       <n-icon size="18"><MailOutline /></n-icon>邮件联系
     </button>
     <!-- 邮件表单 -->
-    <n-modal v-model:show="showMailForm" preset="card" :style="{ width: 'min(92vw, 520px)' }" title="邮件联系">
+    <n-modal v-model:show="showMailForm" preset="card" class="mail-dialog" title="邮件联系"
+      role="dialog" aria-modal="true" aria-label="邮件联系" :bordered="false">
       <div class="mail-panel">
-        <p class="mail-hint">填写信息后会打开本机邮件应用，收件人已设为：</p>
+        <p class="mail-hint">填写后会打开本机邮件应用，请在邮件中确认发送。</p>
         <div class="mail-address">
           <n-icon size="20"><MailOutline /></n-icon>
           <span>{{ contactEmail }}</span>
@@ -16,16 +17,16 @@
         </div>
 
         <div class="mail-fields">
-          <n-input v-model:value="mailForm.name" aria-label="姓名或称呼" placeholder="姓名 / 称呼（选填）" />
-          <n-input v-model:value="mailForm.contact" aria-label="联系方式" placeholder="联系方式（邮箱、QQ、微信等，选填）" />
-          <n-input v-model:value="mailForm.subject" aria-label="邮件主题" placeholder="主题，例如：PPT 生成问题" />
-          <n-input
-            v-model:value="mailForm.message"
-            type="textarea"
+          <input class="station-input" v-model="mailForm.name" aria-label="姓名或称呼" placeholder="称呼（选填）" />
+          <input class="station-input" v-model="mailForm.contact" aria-label="联系方式" placeholder="联系方式（选填）" />
+          <input class="station-input" v-model="mailForm.subject" aria-label="邮件主题" placeholder="邮件主题" />
+          <textarea
+            class="station-input"
+            v-model="mailForm.message"
+            rows="5"
             aria-label="留言内容"
             placeholder="请写下你想反馈的问题、需求或任务链接"
-            :autosize="{ minRows: 5, maxRows: 8 }"
-          />
+          ></textarea>
         </div>
 
         <div class="mail-actions">
@@ -44,7 +45,7 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
-import { NModal, NInput, NButton, NIcon, useMessage } from 'naive-ui'
+import { NModal, NButton, NIcon, useMessage } from 'naive-ui'
 import {
   MailOutline,
   SendOutline
@@ -96,6 +97,12 @@ const copyEmail = async () => {
 <style scoped lang="scss">
 @use '@/assets/styles/variables' as *;
 
+:global(.mail-dialog.n-card) {
+  width: min(92vw, 520px);
+  background: var(--desk-surface);
+  border-radius: 20px;
+}
+
 .mail-link {
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   padding: 8px 0; color: var(--desk-muted); background: none; border: 0;
@@ -134,6 +141,13 @@ const copyEmail = async () => {
       gap: $spacing-sm;
     }
 
+    textarea {
+      field-sizing: content;
+      resize: vertical;
+      min-height: calc(5lh + 22px);
+      max-height: calc(8lh + 22px);
+    }
+
     .mail-actions {
       display: flex;
       justify-content: flex-end;
@@ -141,7 +155,9 @@ const copyEmail = async () => {
     }
   }
 @media (max-width: 420px) {
-  .mail-panel :is(.mail-address, .mail-actions) { align-items: stretch; flex-direction: column; }
-  .mail-panel .mail-actions :deep(.n-button) { width: 100%; }
+  :global(.mail-dialog.n-card) { --n-padding-left: 16px !important; }
+  .mail-panel { gap: 12px; }
+  .mail-panel .mail-address { padding: 6px 10px; }
+  .mail-panel .mail-actions :deep(.n-button) { flex: 1; min-height: 42px; }
 }
 </style>

@@ -73,6 +73,7 @@ onBeforeUnmount(() => {
   resize?.disconnect()
   document.removeEventListener('visibilitychange', syncPlayback)
   if (frame) cancelAnimationFrame(frame)
+  if (ctx) ctx.canvas.width = ctx.canvas.height = 0
   ctx = null
 })
 </script>

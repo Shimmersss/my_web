@@ -1,6 +1,6 @@
 // All styles stay within the signed-in room, including native modal dialogs.
 .cine-room {
-  min-height: calc(100svh - 200px);
+  min-height: calc(100svh - 60px);
   padding-block: clamp(14px, 2.2vw, 30px) 72px;
   --frame-radius: clamp(16px, 1.7vw, 24px);
 

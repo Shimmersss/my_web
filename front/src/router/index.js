@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { isAndroidMobileWeb } from '@/utils/androidBridge'
 import { routeAccessDecision } from '@/utils/routeAccess'
+import { preloadPremiere } from '@/utils/stationArtwork'
 
 const routes = [
   {
@@ -171,6 +172,7 @@ router.beforeEach(async (to, from, next) => {
       return next('/')
     }
   }
+  if (!from.name && to.name === 'Media') preloadPremiere()
   next()
 })
 

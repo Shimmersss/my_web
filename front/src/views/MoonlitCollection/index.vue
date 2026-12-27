@@ -1,6 +1,7 @@
 <template>
   <div class="moon-film library-page">
-    <section class="library-hall" :class="{ 'behind-screen': selected }" aria-labelledby="library-heading">
+    <h1 v-if="!wallMounted" class="moon-sr">月下收藏库</h1>
+    <section v-if="wallMounted" class="library-hall" :class="{ 'behind-screen': selected }" aria-labelledby="library-heading">
       <MoonSky :paused="!!selected" />
       <div class="exhibit">
         <div class="exhibit-copy">
@@ -17,17 +18,20 @@
             已收藏 <b>{{ owned }}</b> / 110 个主题 <i></i> 共 {{ total }} 张
           </p>
           <button v-else-if="!owner && !auth.loading && !auth.isMatchmakingTrial" class="login-note" @click="auth.requestLogin(route.fullPath)">登录查看我的收藏 <MoonGlyph name="next"/></button>
+          <span v-else-if="auth.loading || loading" class="progress-note" aria-hidden="true"></span>
         </div>
         <div class="featured-show">
           <div class="show-card">
             <MoonWheel />
             <button v-for="direction in [-1,1]" :key="direction" class="sidelight moon-cover" :class="{ right: direction === 1 }"
               :aria-label="'展出' + side(direction).name + ' · ' + side(direction).themeName" @click="turn(direction)">
-              <img :src="side(direction).image" alt="" decoding="async" />
+              <img :srcset="coverCandidates(side(direction))" sizes="(max-width: 735px) 36vw, 205px"
+                :src="side(direction).image" alt="" decoding="async" />
             </button>
             <button class="center-piece" :key="featured.id" :aria-label="'查看' + featured.name + ' · ' + featured.themeName" @click="open(featured)">
-              <MoonlitCardArtwork v-if="!selected" :card="featured" depth="auto" />
-              <span v-else class="moon-cover"><img :src="featured.image" alt="" /></span>
+              <MoonlitCardArtwork v-if="!selected" :card="featured" depth="auto" priority
+                frame-sizes="(max-width: 735px) min(40vw, 28svh, 232px), 287px" />
+              <span v-else class="moon-cover" />
             </button>
           </div>
           <div class="plate">
@@ -38,7 +42,7 @@
         </div>
       </div>
     </section>
-    <section class="catalogue" aria-labelledby="catalogue-title">
+    <section v-if="wallMounted" class="catalogue" aria-labelledby="catalogue-title">
       <div class="library-toolbar">
         <h2 id="catalogue-title">群星图鉴 <small>{{ visible.length }} / 22</small></h2>
         <div ref="filterTools" class="filter-tools" role="group" aria-label="收藏筛选">
@@ -85,7 +89,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useMoonLibrary } from '@/composables/useMoonLibrary'
 import { useMoonMotion } from '@/composables/useMoonMotion'
-import { cardFromQuery, shortTitle, moonlitCardGroups } from '@/data/moonlitDeck'
+import { cardFromQuery, coverCandidates, shortTitle, moonlitCardGroups } from '@/data/moonlitDeck'
 import MoonlitCardTile from '@/components/matchmaking/MoonlitCardTile.vue'
 import MoonlitCardArtwork from '@/components/matchmaking/MoonlitCardArtwork.vue'
 import MoonSky from '@/components/moon/MoonSky.vue'
@@ -161,6 +165,9 @@ const featured = computed(() => side(0))
 function turn(delta) { spotlight.value = highlights.indexOf(side(delta)) }
 
 const selected = computed(() => cardFromQuery(route.query.card))
+// A direct link opens the full-viewport dialog. Avoid fetching the wall behind
+// it. Once visited, preserve the wall's scroll position, filters and focus.
+const wallMounted = ref(!selected.value)
 const filterTools = ref(null)
 let opener
 function open(card, play = false, playlist = []) {
@@ -173,6 +180,7 @@ function open(card, play = false, playlist = []) {
 // Native focus restoration then has no target on the wall.
 watch(selected, async (card, previous) => {
   if (card || !previous) return
+  wallMounted.value = true
   const trigger = opener
   opener = null
   await nextTick()

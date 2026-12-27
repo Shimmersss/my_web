@@ -36,7 +36,8 @@
       </button>
       <button v-for="clip in shorts" :key="clip.id" type="button"
         :aria-label="'展示' + clip.title" :aria-pressed="!now && film.id === clip.id" @click="selected = clip.id">
-        <img :src="clip.poster" alt="" />
+        <img :src="!now && film.id === clip.id ? clip.poster : '/cinema/' + clip.id + '-320.webp'"
+          fetchpriority="low" decoding="async" alt="" />
         <span><em>{{ pad(clip.order) }}</em>{{ clip.title }}</span>
       </button>
     </div>

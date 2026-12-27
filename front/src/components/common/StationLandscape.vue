@@ -1,6 +1,7 @@
 <template>
   <div ref="station" class="station-landscape" :class="{ night: theme.isDark }">
-    <img :key="theme.isDark" :src="theme.isDark ? night : day" :class="{ pending: !ready }"
+    <img :key="theme.isDark" :sizes="home ? coastSizes : undefined"
+      :srcset="home ? coast(theme.isDark).srcset : undefined" :src="coast(theme.isDark).src" :class="{ pending: !ready }"
       @load="ready = true" width="2172" height="724" fetchpriority="high" alt="" />
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <div class="sky" aria-hidden="true"></div>
@@ -32,8 +33,7 @@ import StationCat from './StationCat.vue'
 import StationSkySwitch from './StationSkySwitch.vue'
 import { drawCoast } from '@/utils/coast'
 import { useWorkbench } from '@/stores/workbench'
-import day from '@/assets/images/station/day.webp'
-import night from '@/assets/images/station/night.webp'
+import { coast, coastSizes } from '@/utils/stationArtwork'
 import { useThemeStore } from '@/stores/theme'
 defineProps({ home: Boolean })
 const emit = defineEmits(['immerse'])

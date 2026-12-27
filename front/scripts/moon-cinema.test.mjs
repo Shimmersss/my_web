@@ -3,12 +3,23 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { moonlitCards, moonlitCardGroups, cardForResult, collectionCounts, neighbors, cardFromQuery } from '../src/data/moonlitDeck.js'
+import { linkedPrint } from '../src/data/moonlitPrint.js'
 import { scores } from '../src/components/moon/effects/scores.js'
 import optics from '../src/components/moon/depth/optics.json' with { type: 'json' }
 import { matchingGroups } from '../src/views/MoonlitCollection/catalogue.js'
 import { unpackDraw, rememberConfirmation, readConfirmation, forgetConfirmation } from '../src/views/MoonlitDraw/receipt.js'
 
 const asset = name => new URL('../public' + name, import.meta.url)
+test('a direct link can preload only the exact public print selected by the catalogue', () => {
+  for (const item of [...moonlitCards,...moonlitCardGroups]) {
+    const requested = cardFromQuery(item.id)
+    assert.equal(linkedPrint('?card=' + item.id),'/tarot/cinema/plates/' + requested.id + '.webp')
+  }
+  for (const query of ['','?card=','?card=major-22','?card=major-08-theme-06',
+    '?card=major-03&card=major-04','?card=major-08%2F..','?card=major-18-theme-01%0A']) {
+    assert.equal(linkedPrint(query),null)
+  }
+})
 test('22 × 5 independent identities, covers, guidance, old snapshots and exact backend catalogue', () => {
   const backend = readFileSync(new URL('../../backen/src/main/resources/moonlit-variants-v1.json', import.meta.url))
   const client = readFileSync(new URL('../src/data/moonlitVariants.json', import.meta.url))

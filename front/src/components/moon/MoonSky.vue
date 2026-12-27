@@ -6,7 +6,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useMoonMotion } from '@/composables/useMoonMotion'
-import { cycle, fade, line, oval, random, sprite } from './effects/motifs'
+import { cycle, fade, line, random, sprite } from './effects/motifs'
 import { project } from './effects/projection'
 
 const props = defineProps({ paused: Boolean, scene: Object })
@@ -22,17 +22,25 @@ const lights = Array.from({ length: 44 }, (_, i) => ({
   x: random(i + 405), drift: random(i + 16) * 64 + 6,
   phase: random(i + 199), speed: .025 + random(i + 4) * .065
 }))
+const crests = Array.from({ length: 36 }, (_, i) => ({
+  phase: random(i + 826), spread: random(i + 908) - .5, brightness: .5 * random(489 + i)
+}))
+// The points stay fixed between resizes. Only their brightness and glints move.
+let sky = []
 let ctx, resize, visible
-let width, height, id = 0, played = 0, last, onscreen = false, started = 0
+let width, height, density, id = 0, played = 0, last, onscreen = false, started = 0
 function paint(t) {
   ctx.clearRect(0, 0, width, height)
   ctx.globalCompositeOperation = 'lighter'
-  for (let i = 0; i < Math.min(width / 5, stars.length); i++) {
-    const star = stars[i]
+  ctx.fillStyle = '#c8ebff'
+  for (const star of sky) {
     const intensity = .5 + .5 * Math.sin(t * star.speed + star.phase)
-    const x = width * star.x, y = height * star.y
-    oval(ctx, x, y, star.size, star.size, '#c8ebff', .14 + intensity * .56)
-    if (star.size > 1.04) sprite(ctx, 'star', x, y, 1.8 + intensity * 2.5, '#ffdc98', intensity * .68)
+    ctx.globalAlpha = .14 + intensity * .56
+    ctx.fill(star.point)
+    if (star.size > 1.04) {
+      sprite(ctx, 'star', star.x, star.y, 1.8 + intensity * 2.5, '#ffdc98', intensity * .68)
+      ctx.fillStyle = '#c8ebff'
+    }
   }
   for (let i = 0; i < Math.min(width / 16, lights.length); i++) {
     const light = lights[i]
@@ -42,11 +50,12 @@ function paint(t) {
     sprite(ctx, 'firefly', x, y, .7 + 1.1 * light.phase, '#ffd482', fade(p) * (.48 + .32 * Math.sin(10 * p)))
   }
   // A narrow glint on the wave crests follows the painted reflection from the horizon.
-  for (let i = 0; i < 36; i++) {
-    const p = cycle(random(i + 826) + t * .15)
-    const x = width * .5 + (random(i + 908) - .5) * width * (.04 + p * .085)
+  for (let i = 0; i < crests.length; i++) {
+    const crest = crests[i]
+    const p = cycle(crest.phase + t * .15)
+    const x = width * .5 + crest.spread * width * (.04 + p * .085)
     const y = height * (.701 + p * .17)
-    line(ctx, '#ffda9f', fade(p) * .5 * random(489 + i), .6 + p, x - i / 3, y, x + i / 3, y)
+    line(ctx, '#ffda9f', fade(p) * crest.brightness, .6 + p, x - i / 3, y, x + i / 3, y)
   }
   const p = cycle((t + 4) / 11) * 6.5
   if (p < 1) {
@@ -76,13 +85,21 @@ function update() {
 }
 function fit() {
   const canvas = field.value
+  if (!canvas || !ctx || (width === canvas.clientWidth && height === canvas.clientHeight && density === devicePixelRatio)) return
   width = canvas.clientWidth
   height = canvas.clientHeight
+  density = devicePixelRatio
   if (!width || !height) return
   const scale = Math.min(1.5, devicePixelRatio, 1850 / width, 1400 / height)
   canvas.width = Math.round(width * scale)
   canvas.height = Math.round(height * scale)
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  sky = stars.slice(0, Math.ceil(width / 5)).map(star => {
+    const point = new Path2D()
+    const x = width * star.x, y = height * star.y
+    point.arc(x, y, star.size, 0, Math.PI * 2)
+    return { ...star, x, y, point }
+  })
   paint(played)
 }
 watch([reducedMotion, () => props.paused], update)
@@ -106,6 +123,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', update)
   onscreen = false
   update()
+  if (ctx) ctx.canvas.width = ctx.canvas.height = 0
   ctx = null
 })
 </script>

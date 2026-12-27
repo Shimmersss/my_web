@@ -6,6 +6,14 @@ export const moonlitCards = catalogue.cards.map(card => ({
   meaning: card.meaningZh
 }))
 const index = new Map(moonlitCards.map(card => [card.id, card]))
+
+export function coverCandidates(card) {
+  const thumb = '/tarot/cinema/thumbs/' + card.id
+  return thumb + '-208.webp 208w, ' + thumb + '-352.webp 352w, ' + card.image + ' 440w'
+}
+
+export { plateUrl } from './moonlitPrint.js'
+
 export const moonlitCardGroups = [...new Set(moonlitCards.map(card => card.cardId))].map(id => {
   const themes = moonlitCards.filter(card => card.cardId === id)
   return { id, name: themes[0].name, number: String(themes[0].sourceId).padStart(2, '0'), themes }

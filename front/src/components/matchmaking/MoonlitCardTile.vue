@@ -1,7 +1,9 @@
 <template>
-  <button class="library-tile" type="button" :aria-label="label" @click="$emit('select', card)">
+  <button ref="tile" class="library-tile" type="button" :aria-label="label" @focus="reveal" @click="$emit('select', card)">
     <span class="moon-cover">
-      <img :src="card.image" alt="" loading="lazy" decoding="async" />
+      <img v-if="nearby" :key="card.id" loading="lazy" sizes="auto, (max-width:535px) 44vw, 188px"
+        :srcset="failed === card.id ? undefined : coverCandidates(card)" :src="card.image" alt=""
+        decoding="async" fetchpriority="low" @error="failed = card.id" />
       <span v-if="marked" class="bookmark"><MoonGlyph name="save" solid /></span>
       <span v-if="copies" class="number">{{ copies }} 张</span>
     </span>
@@ -14,8 +16,9 @@
   </button>
 </template>
 <script setup>
-import { computed } from 'vue'
-import { shortTitle } from '@/data/moonlitDeck'
+import { computed, ref } from 'vue'
+import { coverCandidates, shortTitle } from '@/data/moonlitDeck'
+import { useNearby } from '@/composables/useNearby'
 import MoonGlyph from '@/components/moon/MoonGlyph.vue'
 
 const props = defineProps({
@@ -25,6 +28,9 @@ const props = defineProps({
   mine: Boolean, subheading: Boolean, marked: Boolean
 })
 defineEmits(['select'])
+const tile = ref(null)
+const failed = ref('')
+const { nearby, reveal } = useNearby(tile)
 const collected = computed(() => props.group.themes.filter(t => props.counts[t.id]).length)
 const copies = computed(() => props.group.themes.reduce((amount, t) => amount + (props.counts[t.id] || 0), 0))
 const label = computed(() => props.group.name + ' · ' + shortTitle(props.card) +
@@ -32,7 +38,7 @@ const label = computed(() => props.group.name + ' · ' + shortTitle(props.card) 
 </script>
 <style scoped>
 .library-tile { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; min-width:0; gap:6px; }
-.moon-cover { width:100%; border-color:#e1be806b; border-radius:9px; box-shadow:0 10px 22px #0005; transition:transform .42s var(--ease), box-shadow .4s; }
+.moon-cover { width:100%; border-color:#e1be806b; border-radius:9px; background:radial-gradient(ellipse at 50% 36%,#1d394a,#0b1f30); box-shadow:0 10px 22px #0005; transition:transform .42s var(--ease), box-shadow .4s; }
 .moon-cover::after { content:''; position:absolute; inset:-30%; pointer-events:none; background:linear-gradient(110deg,transparent 40%,#fff4cd52,transparent 60%); transform:translateX(-100%); transition:transform .73s ease; }
 .library-tile:is(:hover,:focus-visible) .moon-cover::after { transform:translateX(100%); }
 .library-tile:is(:hover,:focus-visible) .moon-cover { transform:translateY(-6px); box-shadow:0 14px 35px #0008, 0 0 25px #d7b67722; border-color:var(--honey) }

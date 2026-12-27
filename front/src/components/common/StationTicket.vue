@@ -17,13 +17,13 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
 import { DownloadOutline } from '@vicons/ionicons5'
 import { useThemeStore } from '@/stores/theme'
 import { isShimmerAndroid } from '@/utils/androidBridge'
-import dayScene from '@/assets/images/station/day.webp'
-import nightScene from '@/assets/images/station/night.webp'
+import { coast, coastSizes } from '@/utils/stationArtwork'
+import { useNearby } from '@/composables/useNearby'
 import { pressSeal, printPass, stampedPrint, ticketLabel } from './ticketPrint'
 
 const props = defineProps({ day: { type: String, required: true }, card: Object, save: Boolean })
@@ -37,6 +37,7 @@ const failed = ref(false)
 const unavailable = ref(false)
 let generation = 0
 let photo
+const { nearby } = useNearby(paper, props.save)
 
 function release() {
   generation++
@@ -72,11 +73,15 @@ function draw() {
   // Clear the last person's ticket immediately, including on a slow connection.
   paint(false)
   photo.onload = photo.onerror = () => paint(true)
-  photo.src = night ? nightScene : dayScene
+  const scene = coast(night)
+  if (!props.save) {
+    photo.sizes = coastSizes
+    photo.srcset = scene.srcset
+  }
+  photo.src = scene.src
 }
 
-onMounted(draw)
-watch([label, () => theme.isDark], draw, { flush: 'post' })
+watch([nearby, label, () => theme.isDark], () => { if (nearby.value) draw() }, { flush: 'post' })
 onBeforeUnmount(release)
 </script>
 

@@ -10,20 +10,20 @@
         <span class="account-title"><StationMark />{{ authMode === 'login' ? '账号登录' : '邀请码注册' }}</span>
       </template>
       <form class="auth-form" autocomplete="on" @submit.prevent="submitAuth">
-        <img class="account-scene" width="360" height="110" :src="theme.isDark ? night : day" alt="" />
+        <img class="account-scene" width="360" height="110" :srcset="scene.srcset" :sizes="coastSizes" :src="scene.src" alt="" decoding="async" />
         <div class="auth-field">
           <label for="shimmer-login-username">用户名</label>
-          <n-input v-model:value="authForm.username" :input-props="usernameInputProps" size="large" placeholder="输入用户名" />
+          <input class="station-input" v-model="authForm.username" v-bind="usernameInputProps" placeholder="输入用户名" />
         </div>
         <div class="auth-field">
           <label for="shimmer-login-password">密码</label>
-          <n-input v-model:value="authForm.password" type="password" :input-props="passwordInputProps" size="large" :placeholder="authMode === 'login' ? '输入密码' : '设置密码'" />
+          <input class="station-input" v-model="authForm.password" type="password" v-bind="passwordInputProps" :placeholder="authMode === 'login' ? '输入密码' : '设置密码'" />
         </div>
         <div v-if="authMode === 'register'" class="auth-field">
           <label for="shimmer-register-invite">邀请码</label>
-          <n-input v-model:value="authForm.inviteCode" :input-props="inviteInputProps" size="large" placeholder="输入邀请码" />
+          <input class="station-input" v-model="authForm.inviteCode" v-bind="inviteInputProps" placeholder="输入邀请码" />
         </div>
-        <n-alert v-if="authError" type="error" :title="authError" role="alert" />
+        <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
         <n-button attr-type="submit" size="large" block type="primary" :loading="authSubmitting">
           {{ authMode === 'login' ? '登录' : '注册' }}
         </n-button>
@@ -36,10 +36,10 @@
     <n-modal v-model:show="passwordModalOpen" preset="card" class="account-modal" title="修改密码"
       role="dialog" aria-modal="true" aria-label="修改密码" :bordered="false" closable>
       <form class="auth-form" @submit.prevent="submitPasswordChange">
-        <n-input v-model:value="passwordForm.currentPassword" type="password" :input-props="currentPasswordInputProps" size="large" placeholder="当前密码" />
-        <n-input v-model:value="passwordForm.newPassword" type="password" :input-props="newPasswordInputProps" size="large" placeholder="新密码（至少 10 位）" />
-        <n-input v-model:value="passwordForm.confirmPassword" type="password" :input-props="confirmPasswordInputProps" size="large" placeholder="再次输入新密码" />
-        <n-alert v-if="passwordError" type="error" :title="passwordError" role="alert" />
+        <input class="station-input" v-model="passwordForm.currentPassword" type="password" v-bind="currentPasswordInputProps" placeholder="当前密码" />
+        <input class="station-input" v-model="passwordForm.newPassword" type="password" v-bind="newPasswordInputProps" placeholder="新密码（至少 10 位）" />
+        <input class="station-input" v-model="passwordForm.confirmPassword" type="password" v-bind="confirmPasswordInputProps" placeholder="再次输入新密码" />
+        <p v-if="passwordError" class="auth-error" role="alert">{{ passwordError }}</p>
         <p class="password-change-note">修改后会退出其他设备上的登录会话。</p>
         <n-button attr-type="submit" type="primary" size="large" :loading="passwordSubmitting">保存新密码</n-button>
       </form>
@@ -61,16 +61,16 @@
 <script setup>
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { NAlert, NInput, NModal, NButton, useMessage } from 'naive-ui'
+import { NModal, NButton, useMessage } from 'naive-ui'
 import StationNavigation from './StationNavigation.vue'
 import StationMark from './StationMark.vue'
 import { useThemeStore } from '@/stores/theme'
-import day from '@/assets/images/station/day.webp'
-import night from '@/assets/images/station/night.webp'
+import { coast, coastSizes } from '@/utils/stationArtwork'
 import ToolSearch from './ToolSearch.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const theme = useThemeStore()
+const scene = computed(() => coast(theme.isDark))
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
@@ -266,6 +266,7 @@ async function handleDailyCheckin() {
 .account-title .station-mark { width: 27px; height: 27px; }
 .auth-form, .auth-field { display: grid; gap: 16px; }
 .auth-field { gap: 6px; min-width: 0; }
+.auth-error { color: var(--desk-accent); background: var(--desk-tint); border-radius: 10px; padding: 10px 14px; overflow-wrap: anywhere; }
 .auth-field label { font-weight: 550; color: var(--desk-text); }
 .account-scene { width: 100%; height: clamp(85px, 13dvh, 124px); object-fit: cover; object-position: right 60%; border-radius: 12px; }
 .password-change-note { font-size: 14px; color: var(--desk-muted); }

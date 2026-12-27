@@ -15,7 +15,8 @@
     <span class="card-thickness" aria-hidden="true"></span>
     <div class="card-surface">
       <img v-if="!imageFailed" class="tarot-art" :class="{ plate: !!plate }" :srcset="plate" :src="src"
-        :alt="alt" loading="lazy" decoding="async" @load="$emit('image-load')" @error="handleImageError" />
+        :alt="alt" :loading="priority ? 'eager' : 'lazy'" :fetchpriority="priority ? 'high' : 'auto'" decoding="async"
+        @load="$emit('image-load', $event.target.currentSrc)" @error="handleImageError" />
       <span v-else class="tarot-art tarot-art-fallback" role="img" :aria-label="`${alt}加载失败`">✦</span>
       <DepthLayers v-if="loadDepth" :key="depth" :variant-id="identity" :reversed="reversed"
         :original="depth === 'original'" :automatic="depth === 'auto'"
@@ -25,7 +26,8 @@
       <CardEffects v-if="score && !compact && !reducedMotion && !imageFailed" ref="movement"
         :key="identity" :score="score" :reversed="reversed" />
       <img v-if="!compact && !score" class="celestial-particles" src="/tarot/layers/celestial-particles.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-      <img v-if="!compact" class="relief-frame" src="/tarot/layers/relief-frame.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
+      <img v-if="!compact" class="relief-frame" loading="lazy" :sizes="frameSizes" :srcset="reliefCandidates"
+        :src="frameUrl" alt="" aria-hidden="true" decoding="async" />
       <span class="edge-light" aria-hidden="true"></span>
       <div v-if="title || subtitle" class="card-caption">
         <strong v-if="title">{{ title }}</strong>
@@ -39,6 +41,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
 import { scores } from "@/components/moon/effects/scores";
 import { useMoonMotion } from "@/composables/useMoonMotion";
+import { frameUrl, plateUrl, reliefCandidates } from "@/data/moonlitPrint";
 const CardEffects = defineAsyncComponent(() => import("@/components/moon/CardEffects.vue"));
 
 const DepthLayers = defineAsyncComponent(() => import("@/components/moon/depth/DepthLayers.vue"));
@@ -51,6 +54,8 @@ const props = defineProps({
   title: { type: String, default: "" },
   subtitle: { type: String, default: "" },
   compact: { type: Boolean, default: false },
+  priority: Boolean,
+  frameSizes: { type: String, default: "auto, 420px" },
   depth: { type:String, default:"" },
   // Tarot reversals turn only the artwork; frame, foil and caption stay upright.
   reversed: { type: Boolean, default: false },
@@ -69,7 +74,7 @@ const plateFailed = ref(false);
 // connections requesting reduced data, and missing prints keep the original cover.
 const plate = computed(() => score.value && !props.compact && !plateFailed.value &&
   !globalThis.navigator?.connection?.saveData
-  ? '/tarot/cinema/plates/' + identity.value + '.webp 1x'
+  ? plateUrl(identity.value) + ' 1x'
   : undefined);
 // Only a single featured work can opt into auto depth. Tiles and the
 // comparison grid never prefetch planes. Explicit viewing remains available.

@@ -21,23 +21,25 @@
       </div>
       <div v-if="running" class="timeline" :key="card.id"><i :style="{animationDuration: score.seconds + 's', animationPlayState: hidden ? 'paused' : 'running'}" @animationend="step(1,true)" /></div>
       <div class="projection-body">
-        <button v-if="total > 1" class="moon-round previous" :aria-label="anchor ? '上个对照主题' : '上一款主题'" @click="step(-1)"><MoonGlyph name="prev"/></button>
+        <button v-if="total > 1" class="moon-round previous" :aria-label="anchor ? '上个对照主题' : '上一款主题'"
+          @pointerenter="anticipate(-1)" @focus="anticipate(-1)" @click="step(-1)"><MoonGlyph name="prev"/></button>
         <section class="views" aria-label="展出牌面" @pointerdown="startSwipe" @pointerup="endSwipe" @pointercancel="swipe = null">
           <MoonWheel />
           <figure v-if="passing" class="passing" :key="'exit-' + passing.id" aria-hidden="true" @animationend="passing = null">
             <span class="moon-cover"><img :src="passing.image" alt="" /></span>
           </figure>
           <figure v-if="anchor">
-            <MoonlitCardArtwork :card="anchor"/>
+            <MoonlitCardArtwork :card="anchor" :frame-sizes="gallerySizes" />
             <figcaption>固定 · {{ shortTitle(anchor) }}</figcaption>
           </figure>
           <figure class="showing" :key="card.id">
-            <MoonlitCardArtwork ref="art" :card="card" :depth="depthMode"
+            <MoonlitCardArtwork ref="art" :card="card" :depth="depthMode" :frame-sizes="gallerySizes" priority @image-load="displayed"
               @depth-ready="onDepth($event,'ready')" @depth-error="onDepth($event,'failed')" />
             <figcaption v-if="anchor">对照 · {{ shortTitle(card) }}</figcaption>
           </figure>
         </section>
-        <button v-if="total > 1" class="moon-round following" :aria-label="anchor ? '下个对照主题' : '下一款主题'" @click="step(1)"><MoonGlyph name="next"/></button>
+        <button v-if="total > 1" class="moon-round following" :aria-label="anchor ? '下个对照主题' : '下一款主题'"
+          @pointerenter="anticipate(1)" @focus="anticipate(1)" @click="step(1)"><MoonGlyph name="next"/></button>
         <section v-if="immersive" class="marquee" aria-live="polite" aria-atomic="true">
           <div :key="card.id">
             <p class="moon-eyebrow">{{ group.name }} · {{ score.label }}</p>
@@ -76,8 +78,8 @@
           <div ref="themes" class="theme-strip" role="group" aria-label="同一张牌的五款主题">
             <button v-for="t in group.themes" :key="t.id" :aria-pressed="card.id === t.id" :class="{ pinned: t.id === anchor?.id }"
               :aria-label="shortTitle(t) + (counts[t.id] ? '，已收藏 ' + counts[t.id] + ' 张' : '')"
-              :disabled="anchor?.id === t.id" @click="pick(t)">
-              <span class="moon-cover"><img :src="t.image" alt="" decoding="async" /></span>
+              :disabled="anchor?.id === t.id" @pointerenter="anticipate(t)" @focus="anticipate(t)" @click="pick(t)">
+              <span class="moon-cover"><img :srcset="coverCandidates(t)" sizes="76px" :src="t.image" alt="" decoding="async" /></span>
               <small v-if="saved.includes(t.id)" aria-hidden="true"><MoonGlyph name="save" solid /></small>
               <i v-if="counts[t.id]" />
             </button>
@@ -113,7 +115,8 @@ import MoonWheel from '@/components/moon/MoonWheel.vue'
 import { scores } from '@/components/moon/effects/scores'
 import optics from '@/components/moon/depth/optics.json'
 import { useMoonMotion } from '@/composables/useMoonMotion'
-import { moonlitCards, moonlitCardGroups, neighbors, shortTitle } from '@/data/moonlitDeck'
+import { coverCandidates, moonlitCards, moonlitCardGroups, neighbors, plateUrl, shortTitle } from '@/data/moonlitDeck'
+import { gallerySizes } from '@/data/moonlitPrint'
 
 const props = defineProps({
   card: { type: Object, required: true },
@@ -197,21 +200,72 @@ function compare() {
   anchor.value = props.card
   step(1)
 }
+function target(delta) {
+  if (inReel.value) {
+    if (total.value < 2 || Math.abs(delta) > 1) return
+    return props.reel[(number.value - 1 + delta + total.value) % total.value]
+  }
+  if (!anchor.value) return neighbors(props.card, delta)
+  const list = group.value.themes.filter(t => t.id !== anchor.value.id)
+  const index = list.findIndex(t => t.id === props.card.id)
+  if (index < 0) return group.value.themes[(position.value + 1) % 5]
+  return list[(index + delta + list.length) % list.length]
+}
+
+// Anticipate one print on focus, hover, a real step or a running screening.
+// The current artwork has priority. Never queue the deck or depth layers.
+let direction = 0
+let print = ''
+let ahead
+let prepareTimer
+function releasePrint() {
+  clearTimeout(prepareTimer)
+  ahead?.removeAttribute('src')
+  ahead = undefined
+}
+function displayed(url) {
+  print = url
+  prepareNext()
+}
+function prepareNext() {
+  releasePrint()
+  const delta = running.value ? 1 : direction
+  if (delta && total.value > 1) schedulePrint(target(delta), 90)
+}
+function anticipate(choice) {
+  if (running.value) return
+  const upcoming = typeof choice === 'number' ? target(choice) : choice
+  if (upcoming && ahead?.src.endsWith(plateUrl(upcoming.id))) return
+  schedulePrint(upcoming, 55)
+}
+function schedulePrint(upcoming, delay) {
+  if (!upcoming || upcoming.id === props.card.id || hidden.value || enhanced.value ||
+      !print.endsWith(plateUrl(props.card.id))) return
+  const { connection, deviceMemory } = navigator
+  if (connection?.saveData || ['slow-2g','2g','3g'].includes(connection?.effectiveType) ||
+    (deviceMemory && deviceMemory < 4)) return
+  releasePrint()
+  prepareTimer = setTimeout(() => {
+    if (document.hidden) return
+    ahead = new Image()
+    ahead.decoding = 'async'
+    ahead.fetchPriority = 'low'
+    ahead.src = plateUrl(upcoming.id)
+    ahead.decode().catch(() => { /* The visible card handles missing plates. */ })
+  }, delay)
+}
+watch([running, hidden, enhanced], prepareNext)
 function step(delta, timed = false) {
   if (timed && !running.value) return
   if (!timed) running.value = false
-  if (inReel.value) {
-    if (total.value < 2 || Math.abs(delta) > 1) return
-    return emit('show', props.reel[(number.value - 1 + delta + total.value) % total.value])
-  }
-  if (!anchor.value) return emit('show', neighbors(props.card, delta))
-  const list = group.value.themes.filter(t => t.id !== anchor.value.id)
-  const index = list.findIndex(t => t.id === props.card.id)
-  if (index < 0) return emit('show', group.value.themes[(position.value + 1) % 5])
-  emit('show', list[(index + delta + list.length) % list.length])
+  const next = target(delta)
+  if (!next) return
+  direction = Math.abs(delta) === 1 ? delta : 0
+  emit('show',next)
 }
 function pick(card) {
   running.value = false
+  direction = 0
   emit('show', card)
 }
 function onKey(event) {
@@ -269,9 +323,12 @@ function clearCopy() {
   manualCopy.value = ''
   copied.value = false
 }
-watch(() => props.card, (_, old) => {
+watch(() => props.card, (next, old) => {
   const hadThemeFocus = themes.value?.contains(document.activeElement)
-  if (immersive.value && !reducedMotion.value) passing.value = old
+  if (immersive.value && !reducedMotion.value && print) passing.value = { id:old.id, image:print }
+  print = ''
+  clearTimeout(prepareTimer)
+  if (ahead && !ahead.src.endsWith(plateUrl(next.id))) releasePrint()
   depth.value = 'idle'
   if (!running.value) moonCue('flip')
   if (anchor.value && anchor.value.cardId !== props.card.cardId) anchor.value = null
@@ -289,6 +346,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange',onVisibility)
 })
 onBeforeUnmount(() => {
+  releasePrint()
   clearCopy()
   document.removeEventListener('visibilitychange',onVisibility)
   room.value?.close()
@@ -308,6 +366,9 @@ onBeforeUnmount(() => {
 }
 .room-bar nav { gap:clamp(10px,2vw,30px); }
 .room-bar button, .room-options button { gap:8px; min-height:42px; font-size:14px; }
+.room-bar button { border-radius:24px; }
+.room-bar .back { padding-inline:10px 14px; }
+.room-bar .back:focus-visible { background:#ecce8a16; outline-offset:1px; }
 .room-bar button:hover, .room-bar button[aria-pressed=true], .room-options button:hover, .room-options button[aria-pressed=true] { color:var(--honey); }
 .room-bar .close { width:42px; justify-content:center; color:var(--ivory); border-radius:50%; background:#ffffff12; }
 .room-index { position:absolute; left:50%; transform:translateX(-50%); gap:13px; font:15px Georgia,serif; color:var(--honey); letter-spacing:.13em; }
@@ -385,7 +446,7 @@ input { width:100%; background:#081424; color:var(--ivory); padding:10px; font-s
   .room-bar nav { gap:5px; }
   .room-bar button { min-width:41px; justify-content:center; }
   .room-bar nav span { display:none; }
-  .room-bar .back { font-size:13px; gap:4px; }
+  .room-bar .back { padding-inline:6px 9px; font-size:13px; gap:4px; }
   .room-index { left:39%; font-size:13px; gap:8px; }
   .timeline { top:calc(57px + env(safe-area-inset-top)); }
   .projection-body { width:100%; grid-template-columns:50px minmax(0, 1fr) 50px; padding:30px 0 calc(12px + env(safe-area-inset-bottom)); gap:26px 0; }

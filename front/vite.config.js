@@ -1,5 +1,7 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brotliCompressSync, constants } from 'node:zlib'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -23,6 +25,25 @@ export default defineConfig({
   define: { __MOON_ORIGINALS__: JSON.stringify(originals) },
   plugins: [
     vue(),
+    {
+      name: 'precompress-public-bundles',
+      apply: 'build',
+      // Read final bytes, including Vite's resolved asset URLs. Never precompress HTML,
+      // range media, private data or files outside the generated assets directory.
+      writeBundle(output, bundle) {
+        for (const name of Object.keys(bundle)) {
+          if (!/^assets\/[\w.-]+-[\w-]{8}\.(js|css)$/.test(name)) continue
+          const file = path.join(output.dir, name)
+          const input = fs.readFileSync(file)
+          if (input.length < 4096) continue
+          const packed = brotliCompressSync(input, { params: {
+            [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+            [constants.BROTLI_PARAM_QUALITY]: 9
+          } })
+          if (packed.length < input.length) fs.writeFileSync(file + '.br', packed)
+        }
+      }
+    },
     {
       name: 'reading-licenses',
       apply: 'build',
@@ -98,6 +119,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (/\/node_modules\/(?:@vue|vue|vue-router|pinia)\//.test(id)) return 'vue-runtime'
+          // Shared SVGs would otherwise become dozens of individual requests on cold routes.
+          if (id.includes('/node_modules/@vicons/')) return 'icons'
         }
       }
     }

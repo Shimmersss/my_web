@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "prepare:pptd-editor": "node scripts/prepare-pptd-editor.mjs",
-    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run test:workbench && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:moon && npm run test:media && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
+    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run test:workbench && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:moon && npm run test:media && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:delivery && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
+    "check:delivery": "node scripts/check-delivery.mjs",
     "check:navigation": "node scripts/check-navigation.mjs",
     "check:matchmaking-trial": "node scripts/check-matchmaking-trial.mjs",
     "check:pwa": "node scripts/check-pwa.mjs dist",

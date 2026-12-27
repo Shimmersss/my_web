@@ -1,7 +1,7 @@
 // Local-only state. Never derive keys from or read a user's development/production environment.
 import { createHash, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { constants, lstatSync, rmdirSync, unlinkSync } from 'node:fs'
+import { constants, lstatSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -234,6 +234,14 @@ export async function desktopCatalogue(home) {
 
 // Only this loopback preview injects the instance ID. It is a namespace, never an access credential.
 export function previewInstance(front, instance, headers) {
+  // Only grant long-lived caching to actual Vite fingerprints in this build.
+  // Keep Vite's static file checks, MIME types, etags and streaming intact.
+  let assets
+  try { assets = new Set(readdirSync(path.join(front,'dist/assets'))) }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    assets = new Set()
+  }
   return {
     name: 'shimmer-preview-instance',
     configurePreviewServer(server) {
@@ -245,6 +253,19 @@ export function previewInstance(front, instance, headers) {
             res.writeHead(409, { 'Content-Type':'application/json', 'Cache-Control':'no-store' })
             res.end(JSON.stringify({ code:409, message:'当前端口已切换资料库，请刷新页面。' }))
             return
+          }
+        } else if (['GET','HEAD'].includes(req.method) && pathname.startsWith('/assets/')) {
+          const file = pathname.slice('/assets/'.length)
+          if (/^[\w.-]+-[\w-]{8}\.(?:css|js|webp|woff2|png|svg|jpg)$/.test(file) && assets.has(file)) {
+            res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+            if (/\.(?:css|js)$/.test(file)) {
+              res.setHeader('Vary','Accept-Encoding')
+              const encodings = req.headers['accept-encoding'] || ''
+              if (!req.headers.range && assets.has(file + '.br') &&
+                  encodings.split(',').some(value => /^\s*br\s*(?:;\s*q=1(?:\.0{0,3})?\s*)?$/i.test(value))) {
+                req.url = pathname + '.br' + req.url.slice(pathname.length)
+              }
+            }
           }
         } else if (['GET', 'HEAD'].includes(req.method) && (pathname === '/index.html' || !pathname.includes('.'))) {
           try {

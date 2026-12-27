@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider :theme="theme" :theme-overrides="themeOverrides" :locale="naiveLocale" :date-locale="dateLocale">
+  <n-config-provider :theme="theme" :theme-overrides="themeOverrides" :locale="zhCN">
     <n-message-provider>
       <n-dialog-provider>
         <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -10,7 +10,7 @@
           <router-view v-else :key="viewKey" />
         </main>
         <div v-if="showMoonNav" class="nocturne"><AppFooter /></div>
-        <AppFooter v-else />
+        <AppFooter v-else-if="route.name" />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -25,14 +25,14 @@ import {
   NConfigProvider,
   NMessageProvider,
   NDialogProvider,
-  darkTheme
+  darkTheme,
+  zhCN
 } from 'naive-ui'
 import MoonSession from './components/moon/MoonSession.vue'
 import AppHeader from './components/common/AppHeader.vue'
 import AppFooter from './components/common/AppFooter.vue'
 import ServicePauseNotice from './components/common/ServicePauseNotice.vue'
 import { useThemeStore } from './stores/theme'
-import { zhCN, dateZhCN } from 'naive-ui'
 
 const themeStore = useThemeStore()
 const focus = useFocus()
@@ -64,8 +64,6 @@ const themeOverrides = computed(() => ({
     borderRadius: '10px'
   }
 }))
-const naiveLocale = zhCN
-const dateLocale = dateZhCN
 </script>
 
 <style>

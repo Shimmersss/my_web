@@ -31,11 +31,12 @@ const emit = defineEmits(["ready", "error"]);
 const { reducedMotion } = useMoonMotion();
 const root = ref(null), ready = ref(false), inView = ref(false);
 const images = shallowRef(null), geometry = shallowRef(null);
-let current, observer, timer;
+let current, observer, timer, retire;
 let intersecting = false, failed = false;
 
 function release() {
   clearTimeout(timer);
+  clearTimeout(retire);
   current?.dispose();
   current = null;
   ready.value = false;
@@ -73,7 +74,11 @@ async function prepare() {
 
 function updateVisibility() {
   if (!observer) return;
+  clearTimeout(retire);
   inView.value = intersecting && !document.hidden;
+  // Keep a quick scroll reversible, but release the five decoded planes and
+  // their object URLs when the automatic feature has been out of view for a while.
+  if (ready.value && props.automatic && !inView.value) retire = setTimeout(release, 20000);
   if (ready.value || failed) return;
   if (!inView.value) release();
   else if (!current) {

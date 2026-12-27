@@ -3,19 +3,12 @@
 @use './common' as *;
 @use './tokens';
 @use './refinement';
+@use './display-fonts';
 
 // Heading subset of the bundled Noto Serif SC, under the same OFL licence.
 @font-face {
   font-family: 'Station Serif';
   src: url('../fonts/station-headings.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Noto Serif SC';
-  src: url('../fonts/noto-serif-sc-zh-500.woff2') format('woff2');
   font-style: normal;
   font-weight: 300 700;
   font-display: swap;
@@ -59,6 +52,20 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+.station-input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 13px;
+  color: var(--desk-text);
+  background: var(--desk-surface);
+  font-size: 16px;
+  line-height: 1.5;
+  border: 1px solid var(--desk-border);
+  border-radius: 10px;
+  &::placeholder { color: var(--desk-subtle); opacity: 1; }
+  &:hover, &:focus { border-color: var(--desk-accent); }
 }
 
 // Act on a single tap immediately while keeping scrolling and pinch zoom.

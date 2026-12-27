@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { previewRunRoot } from '../../front/scripts/preview-profile.mjs'
 import { checkStorage } from './preview-storage.mjs'
+import { checkForms } from './preview-forms.mjs'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const windows = process.platform === 'win32'
@@ -139,6 +140,33 @@ async function check(script, ...args) {
   assert.equal(code, 0, script)
 }
 
+async function checkAssetDelivery() {
+  const index = await fetch(address,{ redirect:'error' })
+  assert.match(index.headers.get('cache-control') || '',/no-store/)
+  const entry = (await index.text()).match(/<script[^>]+src="\/(assets\/index-[\w-]+\.js)"/)?.[1]
+  assert.ok(entry)
+  const get = (encoding, extra = {}) => fetch(address + entry, {
+    redirect:'error', headers:{ 'Accept-Encoding':encoding, ...extra }, signal:AbortSignal.timeout(8000)
+  })
+  const plain = await get('identity')
+  assert.equal(plain.status,200)
+  assert.equal(plain.headers.get('content-encoding'),null)
+  const bytes = Buffer.from(await plain.arrayBuffer())
+  const compressed = await get('br, gzip')
+  assert.equal(compressed.headers.get('content-encoding'),'br')
+  assert.match(compressed.headers.get('content-type') || '',/javascript/)
+  assert.match(compressed.headers.get('vary') || '',/Accept-Encoding/i)
+  assert.match(compressed.headers.get('cache-control') || '',/immutable/)
+  assert.ok(bytes.equals(Buffer.from(await compressed.arrayBuffer())))
+  const fallback = await get('gzip, br;q=0')
+  assert.notEqual(fallback.headers.get('content-encoding'),'br')
+  assert.ok(bytes.equals(Buffer.from(await fallback.arrayBuffer())))
+  const slice = await get('identity',{Range:'bytes=3-42'})
+  assert.equal(slice.status,206)
+  assert.ok(bytes.subarray(3,43).equals(Buffer.from(await slice.arrayBuffer())))
+  console.log('PASS uncached shell, negotiated Brotli, plain, fallback and exact byte range')
+}
+
 try {
   await assert.rejects(lstat(profileHome), { code:'ENOENT' })
   if (windows) await mkdir(run)
@@ -147,6 +175,7 @@ try {
     throw e
   }))
   await start()
+  if (!process.argv.includes('--measure')) await checkAssetDelivery()
   await relaunch(false)
   if (temporary) {
     await assert.rejects(lstat(join(home,'server','cinema.mv.db')), { code:'ENOENT' })
@@ -159,6 +188,7 @@ try {
     await relaunch(true)
     await checkStorage(address, profileHome, async () => { await stop(); await start() })
     if (process.argv.includes('--suite')) {
+      await checkForms(address, profileHome)
       await check('verify-preview')
       await check('moon-gallery.browser','--depth')
       await check('moon-draw.browser')

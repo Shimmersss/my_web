@@ -107,6 +107,38 @@ test('requests from a tab bound to another library must not reach a new account 
   assert.equal(allowed,1)
 })
 
+test('only built fingerprints can be immutable and negotiate a compressed representation', async t => {
+  const root = await workspace(t)
+  const assets = join(root,'dist/assets')
+  await mkdir(assets,{ recursive:true })
+  const file = 'site-abcdefgh.js'
+  for (const name of [file,file + '.br','paper-1q2w3e4r.webp','plain.js']) await writeFile(join(assets,name),'')
+  let route
+  previewInstance(root,'test',{}).configurePreviewServer({ middlewares:{ use:fn => { route = fn } } })
+  async function serve(url, encoding, range) {
+    const req = { url, method:'GET', headers:{'accept-encoding':encoding,range} }
+    const result = {}
+    let accepted = 0
+    await route(req,{ setHeader:(key,value) => { result[key] = value } },() => accepted++)
+    assert.equal(accepted,1)
+    return { url:req.url, headers:result }
+  }
+  const original = '/assets/' + file
+  const packed = await serve(original + '?v=2','gzip, deflate, br, zstd')
+  assert.equal(packed.url,original + '.br?v=2')
+  assert.match(packed.headers['Cache-Control'],/immutable/)
+  assert.equal(packed.headers.Vary,'Accept-Encoding')
+  for (const value of ['gzip','br;q=0','br;q=0.0, gzip','identity',undefined]) {
+    assert.equal((await serve(original,value)).url,original)
+  }
+  assert.equal((await serve(original,'br','bytes=0-3')).url,original)
+  assert.match((await serve('/assets/paper-1q2w3e4r.webp','br')).headers['Cache-Control'],/immutable/)
+  for (const url of ['/api/media/library','/api/assets/' + file,'/assets/unknown-abcdefgh.css',
+    '/assets/../' + file,'/assets/plain.js','/assets/' + file + '.br','/cinema/tide.mp4','/tarot/cinema/shore.webp']) {
+    assert.deepEqual(await serve(url,'br'),{url,headers:{}})
+  }
+})
+
 test('desktop lookup only accepts a private port and token for the fixed loopback adapter', async t => {
   const root = await workspace(t)
   const file = join(root,'desktop.local')

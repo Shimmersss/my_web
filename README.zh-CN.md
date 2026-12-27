@@ -195,6 +195,13 @@ flowchart LR
 
 ### 本地隔离预览
 
+**Windows x64** 可以在 [GitHub Actions](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench) 打开开发分支最近一次通过的推送，下载产物 `Shimmer-Windows-x64.zip`。完整解压到本地文件夹，双击 `Shimmer.exe`。打开「查看账号」可查看首次登录口令，关闭启动窗口即可停止。包内含 Node.js 与 Java，无需另装开发环境。桌面应用未做代码签名，请核对来源与文件摘要。
+
+- Windows 的持久资料目录是 `%LOCALAPPDATA%\ShimmerWeb\cinema-local`。退出后备份整个文件夹，更新时将新包解压到另一目录即可。命令行用户可双击 [cinema.cmd](cinema.cmd)，输入 `q` 回车退出。[preview.cmd](preview.cmd) 启动独立临时库。
+- 从源码构建、权限及测试步骤见 [Windows 与 CI](docs/plans/2026-12-27-windows-ci.md)。Windows 使用当前用户的应用数据目录代替下文中的 `.run/`。本机摘录等设备本地资料仍与浏览器和端口关联。
+
+**macOS 与 Linux**
+
 在仓库根目录执行以下命令。首次安装会下载锁定的依赖。前端包含完整的月下素材，请预留数 GB 空间。
 
 ```bash

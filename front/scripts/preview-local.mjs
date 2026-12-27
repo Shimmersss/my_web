@@ -171,8 +171,12 @@ async function start() {
     if (windows && ['EPERM','EBUSY','EACCES'].includes(error.code)) throw new Error('资料库正在使用中，请先退出上一个预览。')
     throw error
   }
-  const java = windows && process.execPath.toLowerCase() === path.join(root,'runtime/node/node.exe').toLowerCase()
-    ? path.join(root,'runtime/java/bin/java.exe') : 'java'
+  let java = 'java'
+  if (windows && process.execPath.toLowerCase() === path.join(root,'runtime/node/node.exe').toLowerCase()) {
+    java = path.join(root,'runtime/java/bin/java.exe')
+  } else if (windows && process.env.JAVA_HOME) {
+    java = path.join(process.env.JAVA_HOME,'bin/java.exe')
+  }
   const env = {
     PATH: process.env.PATH,
     HOME: home,
@@ -196,11 +200,14 @@ async function start() {
     PPT_GENERATION_PAPER_PARSER_SCRIPT: path.join(backend, 'scripts/ppt_document_parser.py'),
     PPT_GENERATION_VISUAL_PREFETCH_SCRIPT: path.join(backend, 'scripts/ppt-agent/prefetch-visual-assets.mjs')
   }
+  // JDK 17's Windows command line may use a legacy code page. Pass only
+  // ASCII arguments there. The Unicode working directory is set by Node.
+  const localPath = file => windows ? path.relative(cwd,file) : file
   const args = [
-    '-Xms96m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-Duser.home=' + home,
+    '-Xms96m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-Duser.home=' + localPath(home),
     '-Dfile.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8',
     ...(pipeShutdown ? ['-Dshimmer.preview.parentPipe=true'] : []),
-    '-Djava.io.tmpdir=' + state.tmp, '-jar', runtime,
+    '-Djava.io.tmpdir=' + localPath(state.tmp), '-jar', localPath(runtime),
     '--server.port=0', '--spring.h2.console.enabled=false',
     '--spring.datasource.url=jdbc:h2:' + (library
       ? 'file:./cinema;DB_CLOSE_ON_EXIT=FALSE' : 'mem:workbench;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE'),

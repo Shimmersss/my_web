@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -46,6 +46,7 @@ if (portable > 0) {
 let home
 let owned
 let stopped = true
+let previous = new Set()
 
 function launch(otherProfile) {
   const cmd = temporary ? 'preview.cmd' : 'cinema.cmd'
@@ -62,7 +63,7 @@ function launch(otherProfile) {
   const ready = new Promise(resolve => lines.on('line', line => {
     if (line.startsWith('正在准备本地测试服务，日志位于 ')) {
       const dir = dirname(line.slice(line.indexOf('日志位于 ') + 5))
-      if (dirname(dir) === run && /^workbench-[a-zA-Z0-9]{6}$/.test(basename(dir))) home = dir
+      if (dirname(dir) === run && !previous.has(basename(dir)) && /^workbench-[a-zA-Z0-9]{6}$/.test(basename(dir))) home = dir
     }
     if (line === '[shimmer-ready] ' + address) resolve('ready')
     if (line === '[shimmer-reused] ' + address) resolve('reused')
@@ -84,7 +85,19 @@ async function within(operation, seconds, label) {
 async function start() {
   owned = launch()
   stopped = false
-  assert.equal(await within(owned.ready, 160, 'startup'), 'ready')
+  const result = await within(owned.ready, 160, 'startup')
+  if (typeof result === 'number') {
+    owned = null
+    stopped = true
+    const file = join(home || profileHome, 'server.log')
+    const log = await readFile(file,'utf8').catch(() => '')
+    // Never print a stack trace or user configuration to an Actions log.
+    const errors = [...new Set(log.match(/\b[a-zA-Z.$]+(?:Exception|Error)\b/g) || [])]
+    if (log.includes('Unable to access jarfile')) errors.push('Jar path could not be resolved')
+    if (log.includes('Could not create the Java Virtual Machine')) errors.push('JVM launch failed')
+    throw new Error('Preview exited before startup (' + result + '). JVM log bytes: ' + log.length + '. ' + errors.join(', '))
+  }
+  assert.equal(result,'ready')
   const response = await fetch(address, { redirect:'error', signal:AbortSignal.timeout(8000) })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('x-shimmer-preview'), 'local')
@@ -128,6 +141,10 @@ async function check(script, ...args) {
 try {
   await assert.rejects(lstat(profileHome), { code:'ENOENT' })
   if (windows) await mkdir(run)
+  previous = new Set(await readdir(run).catch(e => {
+    if (e.code === 'ENOENT') return []
+    throw e
+  }))
   await start()
   await relaunch(false)
   if (temporary) {

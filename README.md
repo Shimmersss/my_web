@@ -195,6 +195,13 @@ flowchart LR
 
 ### Isolated local preview
 
+**Windows x64.** Open the latest passing push on the [development branch in Actions](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench). Download `Shimmer-Windows-x64.zip` under Artifacts, extract the whole folder and run `Shimmer.exe`. Select **查看账号** for local credentials. Close the window to stop the service. Node.js and Java are bundled. The executable is unsigned. Verify the source and checksum before running it.
+
+- Stop the app before backing up the entire `%LOCALAPPDATA%\ShimmerWeb\cinema-local` folder. Extract updates to a new program folder. On Windows, `%LOCALAPPDATA%\ShimmerWeb` replaces `.run` for preview data. Browser-only data remains tied to the browser profile and port.
+- Console launchers are [cinema.cmd](cinema.cmd) for a persistent library and [preview.cmd](preview.cmd) for a temporary session. Type `q` and press Enter to quit. See [Windows builds and CI](docs/plans/2026-12-27-windows-ci.md) for source builds.
+
+**macOS and Linux**
+
 Run the following commands from the repository root. Allow several GB of free space for dependencies and the bundled Moonlit artwork.
 
 ```bash

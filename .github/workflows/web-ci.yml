@@ -111,6 +111,17 @@ jobs:
         run: node tools/ci/preview-check.mjs --temporary
       - name: Build, unpack and hash the Windows preview
         run: ./tools/windows/package.ps1
+      - name: Check the Windows control panel and release the database lock
+        shell: powershell
+        run: ./tools/ci/launcher-check.ps1 -Directory "$env:RUNNER_TEMP/闪闪小站 Windows/Shimmer-Windows-x64"
+      - name: Keep a capture of the public launcher screen
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/Shimmer-Window.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
       - name: Test the unpacked distribution with no system Node or Java
         run: node tools/ci/preview-check.mjs --portable "$env:RUNNER_TEMP/闪闪小站 Windows/Shimmer-Windows-x64" --suite
       - name: Save the tested Windows zip

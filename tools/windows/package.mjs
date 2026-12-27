@@ -84,6 +84,34 @@ async function addJava() {
   return release.match(/^JAVA_RUNTIME_VERSION="([^"]+)"/m)[1]
 }
 
+async function addLauncher() {
+  // ICO supports embedded PNG data. Preserve the project's original pixels.
+  const icons = await Promise.all(['favicon-32','icon-192'].map(name =>
+    readFile(join(root,'front/public/icons/' + name + '.png'))))
+  const header = Buffer.alloc(6 + icons.length * 16)
+  header.writeUInt16LE(1,2)
+  header.writeUInt16LE(icons.length,4)
+  let offset = header.length
+  for (const [i,icon] of icons.entries()) {
+    const pos = 6 + i * 16
+    header[pos] = icon.readUInt32BE(16)
+    header[pos+1] = icon.readUInt32BE(20)
+    header.writeUInt16LE(1,pos+4)
+    header.writeUInt16LE(32,pos+6)
+    header.writeUInt32LE(icon.length,pos+8)
+    header.writeUInt32LE(offset,pos+12)
+    offset += icon.length
+  }
+  const icon = join(output,'runtime/Shimmer.ico')
+  await writeFile(icon,Buffer.concat([header,...icons]))
+  execFileSync(join(process.env.SystemRoot,'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),[
+    '/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/warnaserror+',
+    '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
+    '/win32icon:' + icon, '/win32manifest:' + join(root,'tools/windows/Launcher.manifest'),
+    '/out:' + join(output,'Shimmer.exe'), join(root,'tools/windows/Launcher.cs')
+  ], { stdio:'inherit' })
+}
+
 async function assemble() {
   assert.equal(process.platform,'win32')
   assert.equal(process.arch,'x64')
@@ -99,6 +127,7 @@ async function assemble() {
   await copy('tools/windows/README.txt','使用说明.txt')
   const dependencies = await addNode()
   const java = await addJava()
+  await addLauncher()
   const revision = execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim()
   assert.match(revision,/^[a-f0-9]{40}$/)
   const metadata = {
@@ -114,7 +143,7 @@ if (verify) {
   const saved = await readFile(join(output,manifest),'utf8')
   assert.ok(saved === await inventory(output), 'Extracted package differs from the verified contents')
   for (const file of ['front/dist/.well-known/assetlinks.json','front/dist/cinema/tide.mp4','runtime/node/node.exe',
-    'runtime/java/bin/java.exe','runtime/node/LICENSE','cinema.cmd','preview.cmd']) await access(join(output,file))
+    'runtime/java/bin/java.exe','runtime/node/LICENSE','cinema.cmd','preview.cmd','Shimmer.exe']) await access(join(output,file))
   console.log('PASS extracted package verified:',saved.trim().split('\n').length,'files')
 } else {
   await assemble()

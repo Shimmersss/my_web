@@ -1,6 +1,7 @@
 <template>
-  <div ref="board" class="spread-board" :class="[`spread-${spread.id}`, { complete }]" :style="{ height: `${layout.height + LABEL_SPACE}px` }">
-    <svg class="constellation" :viewBox="`0 0 ${layout.width} ${layout.height}`" aria-hidden="true" focusable="false">
+  <div ref="board" class="spread-board" :class="[`spread-${spread.id}`, { complete, compact }]"
+    :style="{ height: `${layout.height + (compact ? 0 : 38)}px` }">
+    <svg v-if="!compact" class="constellation" :viewBox="`0 0 ${layout.width} ${layout.height}`" aria-hidden="true" focusable="false">
       <line
         v-for="link in links"
         :key="link.key"
@@ -19,11 +20,9 @@
       v-for="slot in layout.slots"
       :key="slot.id"
       class="slot"
-      :class="{ waiting: slot.order >= filled, shown: revealed[slot.order] && cards[slot.order] }"
-      :style="{ left: `${slot.left}px`, top: `${slot.top}px`, width: `${layout.cardWidth}px`, height: `${layout.cardHeight}px`, '--aura': cards[slot.order]?.theme?.aura || '#e0be78' }"
+      :class="{ waiting: slot.order >= filled, current: slot.order === filled, shown: revealed[slot.order] && cards[slot.order] }"
+      :style="{ left: `${slot.left}px`, top: `${slot.top}px`, width: `${layout.cardWidth}px`, height: `${layout.cardHeight}px`, '--aura': (revealed[slot.order] && cards[slot.order]?.theme?.aura) || '#e0be78' }"
     >
-      <span class="slot-rune" aria-hidden="true"></span>
-      <span class="slot-glow" aria-hidden="true"></span>
       <span v-if="slot.order >= filled" class="slot-outline"><b>{{ slot.order + 1 }}</b></span>
       <div v-else :ref="element => (slotCards[slot.order] = element)" class="slot-card">
         <TarotFlipCard
@@ -35,18 +34,20 @@
           @reveal="openCloseup(slot.order)"
         />
       </div>
-      <span class="slot-label">
-        {{ slot.label }}<template v-if="revealed[slot.order] && cards[slot.order]"> · <em :class="cards[slot.order].orientation">{{ orientationLabel(cards[slot.order].orientation) }}</em></template>
+      <span v-if="!compact" class="slot-label">
+        {{ slot.label }}<template v-if="revealed[slot.order] && cards[slot.order]"><em :class="cards[slot.order].orientation">{{ orientationLabel(cards[slot.order].orientation) }}</em></template>
       </span>
     </div>
   </div>
   <CardRevealCloseup v-if="activeOrder !== null" :key="activeOrder" :show="closeupOpen" :card="cards[activeOrder]"
     :position-label="spread.positions[activeOrder].label" :order="activeOrder" :origin="closeupOrigin"
-    :has-next="revealQueue.length > 0" @close="closeupOpen = false" @cancel="revealQueue = []; closeupOpen = false" @after-leave="finishCloseup" />
+    :has-next="revealQueue.length > 0" :known="revealed[activeOrder]"
+    :last="!revealed[activeOrder] && revealed.filter(v => !v).length === 1" @close="closeupOpen = false" @cancel="revealQueue = []; closeupOpen = false" @after-leave="finishCloseup" />
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
 import CardRevealCloseup from "./CardRevealCloseup.vue";
 import TarotFlipCard from "./TarotFlipCard.vue";
 import { spreadSlotLayout } from "@/utils/tarotLayout";
@@ -63,20 +64,26 @@ const props = defineProps({
   complete: { type: Boolean, default: false },
 });
 const emit = defineEmits(["reveal"]);
+const { reducedMotion } = useMoonMotion();
+const compact = computed(() => !props.complete && !props.interactive);
 const activeOrder = ref(null), closeupOpen = ref(false), closeupOrigin = ref(null);
 const revealQueue = ref([]);
 
 function openCloseup(order) {
   if (!props.interactive || !props.cards[order] || activeOrder.value !== null) return;
   closeupOrigin.value = slotCards[order]?.getBoundingClientRect();
+  stopFlights();
   activeOrder.value = order;
   closeupOpen.value = true;
-  if (!props.revealed[order]) emit("reveal", order);
 }
 function finishCloseup() {
+  // The final reveal advances the page and unmounts this board. Allow the film to finish first.
+  const order = activeOrder.value;
+  if (order === null) return;
   activeOrder.value = null;
+  if (!props.revealed[order]) emit("reveal", order);
   const next = revealQueue.value.shift();
-  if (next !== undefined) openCloseup(next);
+  if (next !== undefined) nextTick(() => openCloseup(next));
 }
 function revealNext() {
   const next = props.revealed.findIndex(value => !value);
@@ -91,16 +98,15 @@ function revealAll() {
 }
 defineExpose({ revealNext, revealAll });
 
-const LABEL_SPACE = 28;
 const board = ref(null);
 const width = ref(0);
 const slotCards = [];
 let observer = null;
 
-const layout = computed(() => spreadSlotLayout(props.spread, Math.max(240, width.value || 560)));
+const layout = computed(() => spreadSlotLayout(props.spread, Math.max(200, width.value || 560), compact.value));
 const links = computed(() => {
   const byId = Object.fromEntries(layout.value.slots.map(slot => [slot.id, slot]));
-  return props.spread.links.map(([from, to]) => ({
+  return (props.spread.links || []).map(([from, to]) => ({
     key: `${from}-${to}`,
     from: byId[from],
     to: byId[to],
@@ -108,25 +114,44 @@ const links = computed(() => {
   }));
 });
 
-// FLIP: the newest slot card starts where the chosen fan card was and glides into place.
-watch(() => props.filled, async (now, before) => {
-  if (now <= before || !props.flyFrom) return;
-  await nextTick();
-  const element = slotCards[now - 1];
-  if (!element || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+const flights = new Set();
+function stopFlights() {
+  for (const flight of flights) flight.cancel();
+  flights.clear();
+}
+watch(reducedMotion, still => { if (still) stopFlights(); });
+
+function flyIntoSlot(element, from, delay = 0) {
+  if (!element?.animate || !from?.width || reducedMotion.value) return;
   const target = element.getBoundingClientRect();
-  const from = props.flyFrom;
   const dx = from.left + from.width / 2 - (target.left + target.width / 2);
   const dy = from.top + from.height / 2 - (target.top + target.height / 2);
   const scale = from.width / Math.max(1, target.width);
-  element.animate(
-    [
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotate(-8deg)`, opacity: 0.85 },
-      { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 30}px) scale(${(scale + 1) / 2}) rotate(4deg)`, opacity: 1, offset: 0.55 },
-      { transform: "none", opacity: 1 },
-    ],
-    { duration: 720, easing: "cubic-bezier(.2,.8,.2,1)" },
-  );
+  const tilt = Math.sign(dx) * 5;
+  const flight = element.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotate(${tilt}deg)`, opacity: .86 },
+    { transform: `translate(${dx * .35}px, ${dy * .35 - 22}px) scale(${(scale + 1) / 2}) rotate(${-tilt / 2}deg)`, opacity: 1, offset: .55 },
+    { transform: "none", opacity: 1 },
+  ], { duration: 620, delay, fill: "backwards", easing: "cubic-bezier(.2,.8,.2,1)" });
+  flights.add(flight);
+  flight.onfinish = () => flights.delete(flight);
+}
+
+watch(() => props.filled, async (now, before) => {
+  if (now <= before || !props.flyFrom) return;
+  await nextTick();
+  if (compact.value) flyIntoSlot(slotCards[now - 1], props.flyFrom);
+});
+
+// Snapshot unfinished flights before expanding the hand. A fast response can arrive
+// before the last card has landed, in which case its current position is the origin.
+watch(compact, async inHand => {
+  if (inHand || reducedMotion.value || !board.value) return;
+  const starts = slotCards.map(element => element?.getBoundingClientRect());
+  stopFlights();
+  await nextTick();
+  if (!board.value || activeOrder.value !== null) return;
+  starts.forEach((from, i) => flyIntoSlot(slotCards[i], from, 55 * i));
 });
 
 onMounted(() => {
@@ -134,18 +159,18 @@ onMounted(() => {
   observer = new ResizeObserver(([entry]) => { width.value = Math.round(entry.contentRect.width); });
   observer.observe(board.value);
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => { observer?.disconnect(); stopFlights(); });
 </script>
 
 <style scoped>
 .spread-board {
   position: relative;
-  width: min(100%, 600px);
+  width: min(100%, 736px);
   margin: 0 auto;
 }
 .spread-single { width: min(100%, 520px); }
 .spread-choice { width: min(100%, 900px); }
-.constellation { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 28px); overflow: visible; }
+.constellation { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 38px); overflow: visible; }
 .constellation line {
   stroke: #e0be78;
   stroke-width: 1;
@@ -168,38 +193,13 @@ onBeforeUnmount(() => observer?.disconnect());
 @keyframes surge-flow { to { stroke-dashoffset: -64; } }
 
 .slot { position: absolute; }
-.slot-rune, .slot-glow { position: absolute; left: 50%; top: 50%; z-index: 0; pointer-events: none; }
-.slot-rune {
-  width: 128%;
-  aspect-ratio: 1;
-  border: 1px dashed #e0be7840;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  opacity: 0;
-  transition: opacity .6s ease;
+.slot.shown { box-shadow: 0 0 36px color-mix(in srgb, var(--aura) 22%, transparent); }
+.slot.current .slot-outline {
+  border: 1px solid #ecc780bd; color: #f6ddaa;
+  background: radial-gradient(circle, #e0be7824, #213049a1);
+  animation: next-position 2.4s ease-in-out infinite;
 }
-.slot-rune::before {
-  content: "";
-  position: absolute;
-  inset: 9%;
-  border: 1px solid #e0be7826;
-  border-top-color: #f6dc9caa;
-  border-radius: 50%;
-}
-.waiting .slot-rune { opacity: 1; animation: rune-spin 18s linear infinite; }
-.waiting .slot-rune::before { animation: rune-spin-inner 6s linear infinite; }
-@keyframes rune-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
-@keyframes rune-spin-inner { to { transform: rotate(-360deg); } }
-.slot-glow {
-  width: 170%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--aura) 0%, transparent 60%);
-  transform: translate(-50%, -50%) scale(.6);
-  opacity: 0;
-  transition: opacity 1.2s ease .5s, transform 1.2s ease .5s;
-}
-.shown .slot-glow { opacity: .32; transform: translate(-50%, -50%) scale(1); }
+@keyframes next-position { 50% { box-shadow: 0 0 16px #e0be784f, inset 0 0 12px #e0be7840; } }
 .slot-outline {
   position: relative;
   z-index: 1;
@@ -220,18 +220,21 @@ onBeforeUnmount(() => observer?.disconnect());
   left: 50%;
   top: calc(100% + 6px);
   width: max-content;
-  max-width: 110%;
+  max-width: calc(100% + 12px);
   transform: translateX(-50%);
   color: #e9d6a8;
   font-size: 12px;
   line-height: 1.35;
   text-align: center;
 }
-.slot-label em { font-style: normal; color: #f6dc9c; }
+.slot-label em { white-space: nowrap; font-style: normal; color: #f6dc9c; }
+.slot-label em::before { content: " · "; }
 .slot-label em.reversed { color: #c8bcff; }
 
-@media (prefers-reduced-motion: reduce) {
-  .constellation line.lit, .constellation line.surge, .waiting .slot-rune, .waiting .slot-rune::before { animation: none; }
-  .slot-glow { transition: none; }
+@media (max-width: 510px) {
+  .slot-label { font-size: 11px; }
+  .spread-choice .slot-label em { display: block; }
+  .spread-choice .slot-label em::before { content: none; }
+  .slot-outline { border-radius: 6px; font-size: 15px; }
 }
 </style>

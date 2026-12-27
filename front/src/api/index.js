@@ -76,9 +76,15 @@ export function changeOwnPassword(currentPassword, newPassword) {
   return put("/auth/password", { currentPassword, newPassword });
 }
 
-export function claimDailyCheckin(signal) {
+// The actor is fixed when a page or confirmation opens. A second tab can change both
+// cookies and CSRF while this tab is waiting, including in a native confirmation dialog.
+function moonlitOwner(owner) {
+  return owner == null ? {} : { "X-Moonlit-Owner": String(owner) };
+}
+
+export function claimDailyCheckin(signal, owner) {
   return requestWithOptions("/auth/daily-checkin", {
-    method: "POST", body: "{}", signal, timeoutMs: 15000,
+    method: "POST", body: "{}", signal, headers: moonlitOwner(owner), timeoutMs: 15000,
   });
 }
 
@@ -100,50 +106,72 @@ export function getLatestAndroidApp() {
 
 // ==================== 月下占卜 API ====================
 // 内部接口仍挂在 /matchmaking/*；请求/响应合同见 docs/plans/2026-10-13-moonlit-divination.md。
-export function getMatchmakingStatus() {
-  return get("/matchmaking/status");
-}
-export function getMatchmakingTasks() {
-  return get("/matchmaking/tasks");
-}
-export function getMatchmakingTask(taskId, options = {}) {
-  return requestWithOptions(`/matchmaking/tasks/${encodeURIComponent(taskId)}`, {
-    ...options, method: 'GET', timeoutMs: 15000,
+function readingRequest(url, { signal, owner } = {}, method = "GET", body) {
+  return requestWithOptions(url, {
+    method, signal, headers: moonlitOwner(owner), cache: "no-store", timeoutMs: method === "GET" ? 15000 : 25000,
+    body: JSON.stringify(body),
   });
 }
-export function getMatchmakingReportArchive(page = 1, pageSize = 10, owner = "") {
+
+export function getMatchmakingStatus(options) {
+  return readingRequest("/matchmaking/status", options);
+}
+export function getMatchmakingTasks(options) {
+  return readingRequest("/matchmaking/tasks", options);
+}
+export function getMatchmakingTask(taskId, options) {
+  return readingRequest(`/matchmaking/tasks/${encodeURIComponent(taskId)}`, options);
+}
+export function getMatchmakingReportArchive(page = 1, pageSize = 10, owner = "", options) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (owner) params.set("owner", owner);
-  return get(`/matchmaking/reports/archive?${params.toString()}`);
+  return readingRequest(`/matchmaking/reports/archive?${params.toString()}`, options);
 }
-export function getMatchmakingReport(reportId) {
-  return get(`/matchmaking/reports/${encodeURIComponent(reportId)}`);
+export function getMatchmakingReport(reportId, options) {
+  return readingRequest(`/matchmaking/reports/${encodeURIComponent(reportId)}`, options);
 }
-export function deleteMatchmakingReport(reportId) {
-  return requestWithOptions(`/matchmaking/reports/${encodeURIComponent(reportId)}`, { method: "DELETE" });
+export function deleteMatchmakingReport(reportId, options) {
+  return readingRequest(`/matchmaking/reports/${encodeURIComponent(reportId)}`, options, "DELETE");
 }
-export function deleteMatchmakingData() {
-  return requestWithOptions("/matchmaking/data", { method: "DELETE" });
+export function deleteMatchmakingData(options) {
+  return readingRequest("/matchmaking/data", options, "DELETE");
 }
-export function redeemMatchmakingTrial(code) {
-  return post("/matchmaking/trial/redeem", { code });
+export function redeemMatchmakingTrial(code, options) {
+  return readingRequest("/matchmaking/trial/redeem", options, "POST", { code });
 }
 /** Shuffles a fresh deck for one question; the server keeps the order hidden until picks arrive. */
-export function createTarotDraw({ spreadId, topicId, question, optionA = "", optionB = "" }) {
-  return post("/matchmaking/tarot-draws", { spreadId, topicId, question, optionA, optionB });
+export function createTarotDraw({ spreadId, topicId, question, optionA = "", optionB = "" }, options) {
+  return readingRequest("/matchmaking/tarot-draws", options, "POST", { spreadId, topicId, question, optionA, optionB });
 }
-export function pickTarotCards(drawId, positions) {
-  return post(`/matchmaking/tarot-draws/${encodeURIComponent(drawId)}/picks`, { positions });
+export function pickTarotCards(drawId, positions, options) {
+  return readingRequest(`/matchmaking/tarot-draws/${encodeURIComponent(drawId)}/picks`, options, "POST", { positions });
 }
-export function getCurrentMatchmakingTarot() {
-  return get("/matchmaking/tarot-draws/current");
+export function getCurrentMatchmakingTarot(options) {
+  return readingRequest("/matchmaking/tarot-draws/current", options);
 }
-export function createTarotReadingReport(drawId) {
-  return post("/matchmaking/reports", { reportVersion: "tarot-reading-v1", drawId });
+export function createTarotReadingReport(drawId, options) {
+  return readingRequest("/matchmaking/reports", options, "POST", { reportVersion: "tarot-reading-v1", drawId });
 }
 
-export function getMoonlitState() { return get("/moonlit/state"); }
-export function drawMoonlitCard(method, count = 1) { return post("/moonlit/draw", { method, count }); }
+function moonlitRequest(path, { owner, signal, requestId, body }) {
+  const headers = moonlitOwner(owner);
+  if (requestId) headers["X-Moonlit-Request-Id"] = requestId;
+  return requestWithOptions("/moonlit/" + path, {
+    method: body ? "POST" : "GET", headers, signal, cache: "no-store", timeoutMs: 18000,
+    body: body ? JSON.stringify(body) : undefined
+  });
+}
+export function getMoonlitState(owner, signal) {
+  return moonlitRequest("state", { owner, signal });
+}
+export function drawMoonlitCard({ owner, requestId, price, count }, signal) {
+  return moonlitRequest("draw", {
+    owner, requestId, signal, body: { method: "credits", count, expectedPrice: price }
+  });
+}
+export function retrieveMoonlitReceipt({ owner, requestId }, signal) {
+  return moonlitRequest("receipt?" + new URLSearchParams({ requestId }), { owner, signal });
+}
 export function setMoonlitDisplay(cardId, theme) { return put("/moonlit/display", { cardId, theme }); }
 
 // ==================== 留言板与站内通知 API ====================

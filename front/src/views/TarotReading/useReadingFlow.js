@@ -1,31 +1,37 @@
 import { computed, reactive, ref } from "vue";
 import catalogue from "@/data/tarotReading.json";
-import { createTarotDraw, getCurrentMatchmakingTarot, pickTarotCards } from "@/api/tarotReading";
+import { useMoonMotion } from "@/composables/useMoonMotion";
+import { drawRecovery } from "./drawRecovery";
+import { createTarotDraw, getCurrentMatchmakingTarot, pickTarotCards, readingError } from "@/api/tarotReading";
 import { buildInstantReading, findSpread, findTopic, questionProblem, spreadProblem } from "@/utils/tarotReading";
 import { preloadThemes, resolveTheme } from "@/data/tarotThemeLibrary";
 
 export const RITUAL_STEPS = [
-  { key: "question", label: "提问", eyebrow: "I · THE QUESTION", title: "静下心，写下你的问题", hint: "一个清楚的问题，会让牌面更容易回应你。" },
-  { key: "spread", label: "牌阵", eyebrow: "II · THE SPREAD", title: "选择承载问题的牌阵", hint: "牌阵决定每张牌说话的位置。" },
-  { key: "shuffling", label: "洗牌", eyebrow: "III · THE SHUFFLE", title: "洗牌与切牌", hint: "服务器正在为你洗一副新牌，牌序在你选牌前不会公开。" },
-  { key: "picking", label: "抽牌", eyebrow: "IV · THE DRAW", title: "凭直觉，从牌堆中抽牌", hint: "依次点选牌背，第一张落在牌阵的第一个位置。" },
-  { key: "revealing", label: "翻牌", eyebrow: "V · THE REVEAL", title: "依次翻开你的牌", hint: "每张牌会放大到眼前揭晓；翻开后也可点选牌面再次细看。" },
-  { key: "reading", label: "解读", eyebrow: "VI · THE READING", title: "牌面的回声", hint: "先看即时牌义，需要时再请 AI 做一份深度解读。" },
+  { key: "question", label: "提问", title: "选择方向，写下问题" },
+  { key: "spread", label: "牌阵", title: "选择牌阵" },
+  { key: "shuffling", label: "洗牌", title: "洗牌与切牌" },
+  { key: "picking", label: "抽牌", title: "凭直觉，选出你的牌", hint: "按顺序轻点牌背，选满后自动落定。" },
+  { key: "revealing", label: "翻牌", title: "翻开你的牌", hint: "轻点任意一张，近距离看它显现。" },
+  { key: "reading", label: "解读", title: "阅读你的牌阵" },
 ];
 
 /** State machine for one divination: question → spread → shuffle → pick → reveal → reading. */
-export function useReadingFlow() {
+export function useReadingFlow(requestOptions) {
+  const { reducedMotion } = useMoonMotion();
   const phase = ref("question");
   const form = reactive({ topicId: "general", question: "", spreadId: "triangle", optionA: "", optionB: "" });
   const draw = ref(null);
   const picks = ref([]);
   const revealed = ref([]);
+  const lastRevealedIndex = ref(-1);
   const flyFrom = ref(null);
   const problem = ref("");
   const error = ref("");
   const drawReady = ref(false);
   const busy = ref(false);
-  let generation = 0;
+  const recovery = ref("");
+  let pending = new AbortController();
+  let releaseArt;
 
   const spread = computed(() => findSpread(catalogue, draw.value?.spreadId || form.spreadId));
   const topic = computed(() => findTopic(catalogue, draw.value?.topicId || form.topicId));
@@ -42,7 +48,7 @@ export function useReadingFlow() {
   /** Colour of the theme the sky should lean towards: the shared series if any, else the latest revealed card. */
   const aura = computed(() => {
     if (reading.value?.resonance && revealed.value.every(Boolean)) return reading.value.resonance.family.aura;
-    const last = revealed.value.lastIndexOf(true);
+    const last = lastRevealedIndex.value;
     return last >= 0 ? boardCards.value[last]?.theme?.aura || "" : "";
   });
   const stepIndex = computed(() => RITUAL_STEPS.findIndex(step => step.key === phase.value));
@@ -53,38 +59,54 @@ export function useReadingFlow() {
   }
 
   function backToQuestion() {
-    problem.value = "";
+    problem.value = error.value = "";
     phase.value = "question";
+  }
+
+  function clearDraw() {
+    pending.abort();
+    pending = new AbortController();
+    releaseArt?.();
+    releaseArt = null;
+    draw.value = flyFrom.value = null;
+    picks.value = [];
+    revealed.value = [];
+    lastRevealedIndex.value = -1;
+    drawReady.value = busy.value = false;
+    problem.value = error.value = recovery.value = "";
+  }
+
+  function requestBody() {
+    return {
+      spreadId: form.spreadId,
+      topicId: form.topicId,
+      question: form.question.trim(),
+      optionA: spread.value?.requiresOptions ? form.optionA.trim() : "",
+      optionB: spread.value?.requiresOptions ? form.optionB.trim() : "",
+    };
   }
 
   async function beginShuffle() {
     problem.value = spreadProblem(catalogue, form);
     if (problem.value || busy.value) return;
-    const current = ++generation;
-    error.value = "";
-    draw.value = null;
-    picks.value = [];
-    revealed.value = [];
-    drawReady.value = false;
+    clearDraw();
+    const { signal } = pending;
     busy.value = true;
     phase.value = "shuffling";
     try {
-      const response = await createTarotDraw({
-        spreadId: form.spreadId,
-        topicId: form.topicId,
-        question: form.question.trim(),
-        optionA: spread.value?.requiresOptions ? form.optionA.trim() : "",
-        optionB: spread.value?.requiresOptions ? form.optionB.trim() : "",
-      });
-      if (current !== generation) return;
+      const response = await createTarotDraw(requestBody(), requestOptions(signal));
+      if (signal.aborted) return;
       draw.value = response.data;
       drawReady.value = true;
     } catch (e) {
-      if (current !== generation) return;
-      error.value = e.message || "洗牌没有成功，请稍后再试";
-      phase.value = "spread";
+      if (signal.aborted) return;
+      if (!e.status || e.status >= 500 || e.status === 408) await reconcile(signal);
+      else {
+        error.value = readingError(e, "洗牌没有成功，请稍后再试。");
+        phase.value = "spread";
+      }
     } finally {
-      if (current === generation) busy.value = false;
+      if (!signal.aborted) busy.value = false;
     }
   }
 
@@ -92,39 +114,77 @@ export function useReadingFlow() {
     if (draw.value) phase.value = "picking";
   }
 
-  async function pick({ index, rect }) {
+  function pick({ index, rect }) {
     const required = spread.value?.cardCount || 0;
     if (busy.value || !draw.value || picks.value.includes(index) || picks.value.length >= required) return;
+    error.value = "";
     flyFrom.value = rect;
     picks.value = [...picks.value, index];
-    if (picks.value.length < required) return;
-    const current = generation;
+    if (picks.value.length === required) return submitPicks();
+  }
+
+  async function submitPicks() {
+    const { signal } = pending;
     busy.value = true;
-    error.value = "";
+    error.value = recovery.value = "";
     try {
-      const response = await pickTarotCards(draw.value.drawId, [...picks.value]);
-      if (current !== generation) return;
-      draw.value = response.data;
-      preloadThemes(boardCards.value.map(card => card?.theme));
-      revealed.value = spread.value.positions.map(() => false);
-      phase.value = "revealing";
+      const response = await pickTarotCards(draw.value.drawId, [...picks.value], requestOptions(signal));
+      if (!signal.aborted) applyDraw(response.data);
     } catch (e) {
-      if (current !== generation) return;
-      error.value = e.message || "选牌没有成功，请再选一次最后一张";
-      busy.value = false;
-      // A conflict means the server already holds a different state for this draw; trust it.
-      if (e.status === 409 || e.status === 404) await restore().catch(() => {});
-      else picks.value = picks.value.slice(0, -1);
+      if (signal.aborted) return;
+      if (!e.status || e.status >= 500 || [404, 408, 409].includes(e.status)) await reconcile(signal);
+      else {
+        error.value = readingError(e, "选牌没有成功，请重新选取最后一张。");
+        picks.value = picks.value.slice(0, -1);
+      }
     } finally {
-      if (current === generation) busy.value = false;
+      if (!signal.aborted) busy.value = false;
     }
+  }
+
+  // If a reply was lost the server may already have committed the draw. A read is always safe.
+  // The same positions can only be submitted again after the user confirms an unpicked deck.
+  async function reconcile(signal) {
+    try {
+      const saved = (await getCurrentMatchmakingTarot(requestOptions(signal))).data?.draw;
+      if (signal.aborted) return;
+      const action = drawRecovery({ ...requestBody(), drawId: draw.value?.drawId, picks: picks.value },
+        findSpread(catalogue, saved?.spreadId) ? saved : null);
+      if (action === "confirm") {
+        recovery.value = "picks";
+        error.value = "选牌尚未保存。已保留你选的位置，请再次确认。";
+      } else if (action === "expired" || action === "missing") {
+        clearDraw();
+        phase.value = "spread";
+        error.value = action === "expired" ? "上次牌阵已失效，问题已保留。请重新洗牌。" : "未找到这次洗好的牌，问题已保留。请检查后再洗牌。";
+      } else {
+        applyDraw(saved);
+        if (action === "replaced") error.value = "牌阵已在别处更新，已载入最新进度。";
+        if (action === "conflict") error.value = "这副牌已在别处选定，已按最先保存的位置恢复。";
+      }
+    } catch (e) {
+      if (signal.aborted) return;
+      recovery.value = "check";
+      error.value = readingError(e, "暂时无法核对牌阵。请在网络恢复后继续，当前选择会保留。");
+    }
+  }
+
+  async function recover() {
+    if (busy.value || !recovery.value) return;
+    if (recovery.value === "picks") return submitPicks();
+    const { signal } = pending;
+    busy.value = true;
+    await reconcile(signal);
+    if (!signal.aborted) busy.value = false;
   }
 
   function reveal(order) {
     if (!boardCards.value[order] || revealed.value[order]) return;
+    error.value = "";
     const next = [...revealed.value];
     next[order] = true;
     revealed.value = next;
+    lastRevealedIndex.value = order;
     if (next.every(Boolean)) phase.value = "reading";
   }
 
@@ -134,31 +194,34 @@ export function useReadingFlow() {
   }
 
   function revealAll() {
+    error.value = "";
     revealed.value = revealed.value.map(() => true);
+    lastRevealedIndex.value = revealed.value.length - 1;
     phase.value = "reading";
   }
 
   /** Starts over; a new question is expected, so the old wording and options are cleared. */
-  function restart() {
-    generation += 1;
+  function restart(resetPreferences = false) {
+    clearDraw();
+    if (resetPreferences) Object.assign(form, { topicId: "general", spreadId: "triangle" });
     Object.assign(form, { question: "", optionA: "", optionB: "" });
-    draw.value = null;
-    picks.value = [];
-    revealed.value = [];
-    flyFrom.value = null;
-    problem.value = "";
-    error.value = "";
-    busy.value = false;
     phase.value = "question";
   }
 
   /** Resumes an unfinished draw after a refresh or on another device. */
   async function restore() {
-    const current = ++generation;
-    const response = await getCurrentMatchmakingTarot();
-    if (current !== generation) return;
+    const { signal } = pending;
+    const response = await getCurrentMatchmakingTarot(requestOptions(signal));
+    if (signal.aborted) return;
     const saved = response.data?.draw;
-    if (!saved?.spreadId || !findSpread(catalogue, saved.spreadId)) return;
+    if (saved?.drawId && findSpread(catalogue, saved.spreadId)) applyDraw(saved);
+  }
+
+  function applyDraw(saved) {
+    releaseArt?.();
+    lastRevealedIndex.value = -1;
+    recovery.value = error.value = "";
+    flyFrom.value = null;
     draw.value = saved;
     Object.assign(form, {
       topicId: saved.topicId || form.topicId,
@@ -167,18 +230,17 @@ export function useReadingFlow() {
       optionA: saved.options?.optionA || "",
       optionB: saved.options?.optionB || "",
     });
-    const positions = findSpread(catalogue, saved.spreadId).positions;
     picks.value = saved.picks || (saved.cards || []).map(card => card.fanIndex);
     if (saved.state === "shuffled") {
-      picks.value = [];
+      revealed.value = [];
       phase.value = "picking";
-    } else if (saved.state === "picked") {
-      preloadThemes(boardCards.value.map(card => card?.theme));
-      revealed.value = positions.map(() => false);
-      phase.value = "revealing";
     } else {
-      revealed.value = positions.map(() => true);
-      phase.value = "reading";
+      if (saved.state === "picked") {
+        releaseArt = preloadThemes(boardCards.value.map(card => card?.theme), { animate: !reducedMotion.value });
+      }
+      revealed.value = spread.value.positions.map(() => saved.state !== "picked");
+      if (saved.state !== "picked") lastRevealedIndex.value = revealed.value.length - 1;
+      phase.value = saved.state === "picked" ? "revealing" : "reading";
     }
   }
 
@@ -187,7 +249,7 @@ export function useReadingFlow() {
   }
 
   return {
-    catalogue, phase, form, draw, picks, revealed, flyFrom, problem, error, drawReady, busy,
+    catalogue, phase, form, draw, picks, revealed, flyFrom, problem, error, drawReady, busy, recovery, recover,
     spread, topic, question, boardCards, reading, aura, stepIndex,
     toSpread, backToQuestion, beginShuffle, finishShuffle, pick, reveal, revealNext, revealAll, restart, restore, markConsumed,
   };

@@ -18,7 +18,7 @@
 
 </div>
 
-> 这版工作台可在本机预览。新增功能和界面尚未发布到生产。见[本地隔离预览](#本地隔离预览)和[改版记录](docs/plans/2026-12-27-shimmer-workbench.md)。
+> [海边工作台](docs/plans/2026-12-27-shimmer-workbench.md)、[月下改版与放映馆](docs/plans/2026-12-27-moon-cinema.md)均可在[本机预览](#本地隔离预览)，新增功能和界面尚未发布到生产。
 
 ## 目录
 
@@ -46,7 +46,7 @@
 
 登录后，在导航或首页签到榜点击签到。积分到账后，今日牌旁会出现一张盖章的纪念车票。浏览器可以保存带日期、牌名和主题的 PNG，车票不包含账号和积分。当天再次打开仍是同一张牌。
 
-点首页插画里的太阳或月亮，站台会随之入夜或天亮。点「看风景」直接上车，也可以从「专注列车」下方的四幅风景中挑一幅。黄昏时在玻璃上划出萤火，夜里画一条星轨，下雨时擦开雾气。按 ⌘ K 或 Ctrl K 搜「极光」可直达[极光海岸](http://127.0.0.1:4173/focus?window=1&sky=aurora)。轻点画面隐藏计时，重新轻点恢复控制。点「拍明信片」再选「光绘」，用星蓝、琥珀和蔷薇三色在画面上点星或画线。写好寄语就能在浏览器里存成 JPEG，整个过程都在本机完成。声音需要手动开启，系统设置减少动态效果时画面保持静止。
+点首页插画里的太阳或月亮，站台会随之入夜或天亮。点「看风景」直接上车，也可以从「专注列车」下方的四幅风景中挑一幅。黄昏时在玻璃上划出萤火，夜里画一条星轨，下雨时擦开雾气。按 ⌘ K 或 Ctrl K 搜「极光」可直达[极光海岸](http://127.0.0.1:4175/focus?window=1&sky=aurora)。轻点画面隐藏计时，重新轻点恢复控制。点「拍明信片」再选「光绘」，用星蓝、琥珀和蔷薇三色在画面上点星或画线。写好寄语就能在浏览器里存成 JPEG，整个过程都在本机完成。声音需要手动开启，系统设置减少动态效果时画面保持静止。
 
 - Vue 3 前端通过本站 `/api/*` 访问业务，Spring Boot 后端负责外部服务、密钥、文件代理、队列与子进程。
 - **账号与积分**：邀请码注册、HttpOnly Cookie + CSRF 会话、每日签到、按任务预扣积分，失败时有可重试的退款补偿。
@@ -58,16 +58,17 @@
 | 模块 | 路由 | 说明 | 状态 |
 | --- | --- | --- | --- |
 | 个人任务 | `/tasks` | 只汇总当前账号有权查看的个人任务，可筛选、搜索和回到原工具 | 本地预览 |
-| 专注列车 | `/focus` | 计时、休息、跨标签同步，以及能画星轨、听雨声和拍明信片的[车窗漫游](http://127.0.0.1:4173/focus?window=1) | 本地预览 |
+| 专注列车 | `/focus` | 计时、休息、跨标签同步，以及能画星轨、听雨声和拍明信片的[车窗漫游](http://127.0.0.1:4175/focus?window=1) | 本地预览 |
 | 摘录整理 | `/excerpt` | 在浏览器提取 PDF 文字层、选段、合并断行、撤销和复制，附四页试读手册 | 本地预览 |
 | 本地文献夹 | `/publications` | 打开 BibTeX / RIS，按 DOI 或完整书目信息去重，选中条目后导出。每个文件最多 1 MB，总共 500 条 | 本地预览 |
 | 📚 文献库 | `/publications` | 同步 Zotero 私有文献库，按分组、关键词、类型浏览；PDF / Markdown / 网页快照附件由后端按需代理，支持引用导出 | ✅ 已上线 |
 | 🌐 论文翻译 | `/translate` | PDF 由 BabelDOC 输出纯中文 / 双语版，尽量保留版式、图片和公式；无文字层的扫描页先做 Tesseract OCR；参考文献后的附录也会翻译；PNG/JPG 等图片走视觉模型 | ✅ 已上线 |
 | 📊 PPT 生成 | `/contact` | 输入提示词或上传资料（PDF/Word/PPT/Excel/Markdown/网页等）。PPTX：Codex 在约 30 套 PPTD 设计系统中排版，再导出为可编辑文件。HTML：13 套 reveal.js 主题，13 类语义布局，四档动效。可智能推荐或指定 3–30 页，可选联网研究与 GPT Image 2 配图，带真实渲染质检和版本化修改 | ✅ 已上线 |
 | 🎨 GPT 生图 | `/image-generate` | 文生图与参考图编辑，可选画幅和质量，保留历史记录，下载需鉴权；失败按任务状态退还积分 | ✅ 已上线 |
-| 🌙 月下收藏库 | `/moonlit-collection` | 22 张大阿卡纳，每张 5 个独立主题，共 110 款主题卡；带倾斜、厚度与箔光交互的全息卡面 | ✅ 已上线 |
-| ✨ 月下抽卡 | `/moonlit-draw` | 用积分抽取主题卡，扣费和抽取在同一事务内完成，单抽价格可在后台配置；每日签到附赠今日牌，重复卡累计张数 | ✅ 已上线 |
-| 🔮 月下占卜 | `/tarot-reading` | 提问 → 选牌阵（单张 / 圣三角 / 二择一）→ 洗牌切牌 → 牌扇选牌 → 3D 翻牌 → 即时牌义 → 可选 AI 深度解读；牌序、正逆位与主题由服务器决定，AI 解读按积分计费 | ✅ 已上线 |
+| 🌙 月下收藏库 | `/moonlit-collection` | 22 张大阿卡纳各有 5 个独立主题。110 款动态牌面支持倾斜、分层、同牌对照和本机选集 | 原功能已上线，改版本地预览 |
+| ✨ 月下抽卡 | `/moonlit-draw` | 单抽、五连、十连。先看费用再确认，逐张揭示或整组查看，断线后可核对结果。每日签到仍在站点原入口 | 原功能已上线，改版本地预览 |
+| 🔮 月下占卜 | `/tarot-reading` | 选牌阵、洗牌切牌、从牌扇挑选、翻牌与即时解读。后端决定牌序、正逆位和主题，另可用积分申请 AI 解读 | 原功能已上线，改版本地预览 |
+| 🎬 放映馆 | `/media` | 私人片库、断点上传、流式播放、进度续播、分集核对和五个公开目录的聚合搜索 | 本地预览 |
 | 🐙 GitHub 项目 | `/news` | 展示指定仓库，并按周、按月统计全 GitHub 新项目 Star 榜，附 AI 摘要；README 由后端代理获取 | ✅ 已上线 |
 | 💬 留言板 | `/guestbook` | 公开留言，支持单层回复和点赞，并有站内通知；作者可删除自己的内容，root 可统一管理 | ✅ 已上线 |
 | 🛠️ 管理后台 | `/admin` | 累计入账和扣费、分区检索、权限与模型设置、任务保留、计费与签到、邀请码、用户和积分流水 | 原功能已上线，分区改版本地预览 |
@@ -83,7 +84,7 @@
 
 <img src="docs/images/screenshots/daily-ticket.png" alt="今日牌和带日期、主题、印章的纪念车票" width="600">
 
-以上图片取自本地预览。下方保留早期版本的各工具实测截图，供对照已有业务。
+工作台、月下和放映馆均为本机浏览器截图，其他工具保留早期版本截图。
 
 ### 📚 Zotero 文献库
 
@@ -109,35 +110,36 @@
 
 ### 🌙 月下收藏库与抽卡
 
-收藏墙按 22 张基础牌分组，点开任意一张，可以切换它的 5 个独立主题并查看寓意。
+打开「深海幻月」，轻触水面，再按 F 进入沉浸模式。可以逐张翻看，也可以并排比较同一张牌的五款主题。每款有自己的运动轨迹、节奏和构图。选集留在本机，实际获得的张数由后端保存。
 
-<img src="docs/images/screenshots/moonlit-collection.jpg" alt="月下收藏库" width="860">
+<img src="docs/images/screenshots/moon-cinema.jpg" alt="月亮主题「深海幻月」的沉浸模式" width="860">
 
-<table>
-  <tr>
-    <td width="55%"><img src="docs/images/screenshots/moonlit-detail.jpg" alt="主题详情"></td>
-    <td width="45%"><img src="docs/images/screenshots/moonlit-draw.jpg" alt="积分抽卡结果"></td>
-  </tr>
-  <tr>
-    <td align="center">主题详情：五个独立主题与收藏张数</td>
-    <td align="center">积分抽卡：揭示动画与主题寓意</td>
-  </tr>
-</table>
+抽卡前会显示本次所需积分。扣费和抽取在同一事务内完成，重复主题累计张数。确认后网络中断，可以先核对同一次抽取。
+
+<img src="docs/images/screenshots/moon-cinema-draw.jpg" alt="十连结果，首次获得的主题标有初遇" width="860">
 
 ### 🔮 月下占卜
 
-夜空背景用 Canvas 绘制，配有星盘、七芒星洗牌和 FLIP 飞入动画；动画只改动 transform 和 opacity，并适配「减少动态效果」设置。以下截图在本地用前端模拟模式（`VITE_TAROT_MOCK=1`）拍摄。
+水晶球、星盘和牌扇贯穿单张、圣三角与二择一三种牌阵。可以用方向键和回车选牌，或开启减少动态效果。以下画面来自连接隔离后端的本机预览。
 
 <table>
   <tr>
-    <td width="68%"><img src="docs/images/screenshots/tarot-reading.jpg" alt="圣三角牌阵"><br><img src="docs/images/screenshots/tarot-shuffle.jpg" alt="洗牌与切牌"></td>
-    <td width="32%"><img src="docs/images/screenshots/tarot-mobile.jpg" alt="移动端牌义"></td>
-  </tr>
-  <tr>
-    <td align="center">桌面端：圣三角牌阵、洗牌与切牌</td>
-    <td align="center">移动端：即时牌义与系列共鸣</td>
+    <td width="50%"><img src="docs/images/screenshots/moon-cinema-fan.jpg" alt="圣三角牌扇选牌"></td>
+    <td width="50%"><img src="docs/images/screenshots/moon-cinema-reading.jpg" alt="揭示第一张牌的主题与方位"></td>
   </tr>
 </table>
+
+### 🎬 放映馆
+
+先看两部原创短片，再试着建一部私有剧集。批量加入有权保存的文件，按季集号排序，打开分集目录核对缺集和重号。搜索来自番组计划、TVmaze、维基共享资源、NASA 和 Internet Archive，结果保留来源和原页链接。站外影片不会自动导入。
+
+<img src="docs/images/screenshots/cinema-library.jpg" alt="继续观看已经上传的私有剧集" width="860">
+
+按行在单集简介里写入 `00:00 破晓`、`00:05 金色海岸`，即可跳转或循环某一章。可以导入本地 SRT 或 WebVTT 字幕，搜台词定位。原文件按需分段读取，播放能力取决于浏览器。
+
+<img src="docs/images/screenshots/cinema-player.jpg" alt="章节列表与十秒到十二秒的区间循环" width="860">
+
+详见[体验与技术选型](docs/plans/2026-12-27-moon-cinema.md)、[片库接口](docs/plans/2026-12-27-media-api.md)和[素材制作工具](tools/cinema/README.md)。
 
 ### 🐙 GitHub 项目雷达
 
@@ -159,13 +161,13 @@ flowchart LR
   end
   API --> Cache
   API --> SQL[("MySQL / H2<br/>账号 · 积分 · 任务 · 收藏")]
-  API --> Disk[(".run/ 任务文件<br/>译稿 · 演示 · 图片")]
+  API --> Disk[("任务与媒体文件<br/>文档 · 图片 · 剧集 · 封面")]
   API -- 子进程 --> Babel["BabelDOC + Tesseract<br/>PDF 翻译"]
   API -- 子进程 --> Worker["Node 工作进程<br/>Codex CLI · reveal.js<br/>PPTD 导出 · Chromium 质检"]
   API --> Ext["外部服务<br/>Zotero · GitHub · LLM<br/>GPT Image · Tavily"]
 ```
 
-- 浏览器从不直接访问外部服务；文件下载和附件都经过带鉴权的后端代理。
+- 浏览器通过本站 API 访问业务。后端负责目录查询、缩略图代理和文件鉴权。公开来源链接由用户点开后另页访问。
 - 每类长任务有自己的有界队列和单 worker。月下占卜任务以 SQL 为恢复依据，退款凭据单独记录。
 - 后端重启后，未完成的任务会重新排队；失败时退款可以重试，界面不会提前显示退款成功。
 
@@ -175,9 +177,9 @@ flowchart LR
 | --- | --- |
 | 前端 | Vue 3、Vite 5、Naive UI、Pinia、Vue Router、vue-i18n、PDF.js、Citation.js、marked + DOMPurify、Sass |
 | 后端 | Spring Boot 3.2、Java 17、MyBatis-Plus、Spring JDBC、PDFBox、BCrypt |
-| 数据 | MySQL（生产）/ H2（本地），磁盘任务文件 |
+| 数据 | MySQL（生产）/ H2（本地），任务与媒体文件落盘，HTTP Range 流式播放 |
 | 文档与演示 | BabelDOC、Tesseract、PyMuPDF、Docling / MarkItDown、Codex CLI、open-kimi-ppt-skill（PPTD）、reveal.js、Playwright + Chromium、LibreOffice、Poppler |
-| 3D 卡面 | three.js（GLTF）、Blender（离线制作） |
+| 月下 | Canvas 2D、WebGL、CSS 3D 和 WebP 分层。离线美术工程保留 Blender、GLB |
 | 移动端 | Android + Mozilla GeckoView |
 | 运维 | `project.sh` 本地编排、systemd + Nginx、发布脚本带备份与回滚 |
 
@@ -200,14 +202,16 @@ npm --prefix backen ci
 npm --prefix front ci
 mvn -B -ntp -f backen/pom.xml package
 VITE_API_BASE_URL=/api npm --prefix front run build
-npm --prefix front run preview:local
+npm --prefix front run preview:library
 ```
 
-打开 <http://127.0.0.1:4173/>。终端会显示本次普通账号文件的位置。账号与演示数据在内存 H2 中，重启后换新。运行日志、测试账号文件和生成的任务文件保存在独立的 `.run/workbench-*/` 目录，切勿提交或转发。按 Ctrl+C 结束。
+打开[月下收藏库](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02)或[放映馆](http://127.0.0.1:4175/media)。macOS 构建完成后可双击 [cinema.command](cinema.command) 启动或重新打开。按 Ctrl+C 停止启动终端内的服务。
 
-- 如需查验后台，请在启动时改用 `npm --prefix front run preview:local -- --with-admin`。本次预览的管理员账号单独保存为 `preview-admin.local`，只有当前系统用户可读。请勿在预览后台填写真实服务密钥。
-- macOS 完成构建后，可双击 [preview.command](preview.command) 重新打开。它会复用正在运行的预览，或启动一份新的隔离实例。
-- 可用 `SHIMMER_PREVIEW_PORT=4174` 更换端口。开启预览后，另一终端运行 `npm --prefix front run test:preview`，使用同一端口和已安装的 Chrome 验收。可用 `CHROME_PATH` 指向本机 Chromium。
+- 普通账号初始有 600 测试积分，初始凭据在 `.run/cinema-local/preview.local`。本机管理员使用独立的 `preview-admin.local`。两个文件都仅当前系统用户可读，请勿提交或转发。
+- 本机资料库重启后保留数据库、藏牌、片库和观看记录。备份前先停服务，完整保留 `.run/cinema-local/`，包括 `server/` 与 `library/`。写入测试请另开独立资料库。
+
+- 一次性预览请运行 `npm --prefix front run preview:local` 或双击 [preview.command](preview.command)。打开 <http://127.0.0.1:4173/>。每次启动使用新的内存 H2。终端会显示 `.run/workbench-*/` 下的私有账号文件路径。要附加管理员，可在 npm 命令末尾加 `-- --with-admin`。
+- 已安装 Chrome 时，在另一终端运行 `SHIMMER_PREVIEW_PORT=4175 npm --prefix front run test:preview`。端口需与实际服务一致。可用 `CHROME_PATH` 指向本机 Chromium。
 - 预览只监听本机回环地址，使用独立的用户目录，未配置付费模型、个人 CLI 登录和私有 Zotero 库。依赖这些服务的任务会报告实际错误。摘录、文献夹和车窗可直接体验。试读手册的重建命令为 `uv run front/scripts/build-reading-sample.py`。
 
 ### 启动
@@ -236,7 +240,7 @@ PROJECT_DB_MODE=h2 ./project.sh start # 用内存 H2，不需要 MySQL
 ./project.sh stop              # 停止全部服务
 ```
 
-> 💡 只想预览月下占卜界面？可以用 `VITE_TAROT_MOCK=1 npm --prefix front run dev` 启动前端，抽牌和 AI 解读会使用浏览器内的模拟数据，不请求后端；生产构建不包含模拟代码。
+> 月下占卜建议用[本地隔离预览](#本地隔离预览)体验真实后端抽牌和中断恢复。预览不含付费模型凭据。
 
 ## 配置
 
@@ -245,7 +249,8 @@ PROJECT_DB_MODE=h2 ./project.sh start # 用内存 H2，不需要 MySQL
 | 分组 | 主要变量 | 用途 |
 | --- | --- | --- |
 | 账号 | `ROOT_USERNAME`、`ROOT_PASSWORD`、`ADMIN_KEY`、`AUTH_COOKIE_SECURE` | root 初始化、会话 Cookie |
-| 数据库 | `DB_URL`、`DB_DRIVER`、`DB_USERNAME`、`DB_PASSWORD` | 留空时使用 H2；生产指向 MySQL |
+| 数据库 | `DB_URL`、`DB_DRIVER`、`DB_USERNAME`、`DB_PASSWORD` | 本地 H2，生产 MySQL |
+| 放映馆 | `MEDIA_STORAGE_DIR`、`MEDIA_MAX_BYTES`、`MEDIA_MAX_FILE_BYTES`、`MEDIA_MIN_FREE_BYTES` | 私有文件目录、账号配额、单文件上限和最小可用空间。可选本机片单默认关闭 |
 | 文献 | `ZOTERO_API_KEY`、`ZOTERO_USER_ID` | Zotero 同步 |
 | 文本模型 | `LLM_API_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_VISION_*` | 图片翻译、摘要与解读，接口需兼容 OpenAI |
 | PDF 翻译 | `BABELDOC_*`、`TRANSLATION_*` | BabelDOC 命令、模型、分片与资源保护 |
@@ -263,7 +268,7 @@ PROJECT_DB_MODE=h2 ./project.sh start # 用内存 H2，不需要 MySQL
 │   ├── src/main/resources/ application.yml、schema.sql、牌库与主题数据
 │   └── scripts/            BabelDOC runner、OCR、文档解析、ppt-agent / ppt-codex 工作进程
 ├── front/                  Vue 3 前端
-│   ├── src/views/          各页面（Publications、Translate、PptGenerate、TarotReading、Moonlit* …）
+│   ├── src/views/          各页面（Publications、Translate、PptGenerate、TarotReading、Media、Moonlit* …）
 │   ├── src/components/     通用组件、塔罗与月下组件
 │   └── public/             PWA、模板预览、塔罗素材与全息闪卡
 ├── android/                GeckoView Android 客户端
@@ -284,7 +289,7 @@ mvn -f backen/pom.xml test        # 后端测试
 npm --prefix backen test          # PPT / HTML 工作进程测试
 ```
 
-涉及真实 MySQL 事务时，请在独立测试库上运行 `MatchmakingMySqlIT`（见 WORKFLOW）。H2 测试通过不能代替 MySQL 验证。
+事务与迁移请在[隔离 MySQL 库](docs/WORKFLOW.md#验证矩阵)执行 `MatchmakingMySqlIT`、`WorkspaceRecoveryMySqlIT`、`MoonlitMySqlIT` 与 `MediaMySqlIT`。抽取、片库及公开搜索的浏览器验证见[可复现的检查](docs/plans/2026-12-27-moon-cinema.md#可复现的检查)。
 
 ## 部署
 
@@ -301,7 +306,8 @@ npm --prefix backen test          # PPT / HTML 工作进程测试
 - [x] GPT 生图、留言板与站内通知、Android 客户端
 - [x] 月下收藏库：110 款独立主题卡、积分抽卡、每日签到
 - [x] 月下占卜：服务器抽牌、正逆位、AI 深度解读（[规格](docs/plans/2026-10-13-moonlit-divination.md)）
-- [ ] 其余 21 张牌的完整分层 3D 主题资产（[美术规范](docs/tarot-v2/README.md)）
+- [x] 110 款网页动效与便携分层、私人放映馆（本地预览）
+- [ ] 完成全部 Blender 与 GLB 工程的独立[美术审核](docs/tarot-v2/README.md)
 - [ ] PPTX 生成的按任务容器隔离与出网限制，之后再向普通用户开放
 
 ## 参与贡献

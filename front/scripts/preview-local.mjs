@@ -1,7 +1,8 @@
-// Serve a built Web release with a fresh, loopback-only Spring sandbox.
+// Serve a built Web release with a loopback-only Spring sandbox. --library is persistent.
 // No production configuration, persistent database, developer login or vendor key is required.
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
+import { desktopCatalogue, password, prepareProfile, previewInstance } from './preview-profile.mjs'
 import fs from 'node:fs/promises'
 import { createServer } from 'node:net'
 import path from 'node:path'
@@ -14,8 +15,12 @@ const root = path.dirname(path.resolve(front))
 const backend = path.join(root, 'backen')
 const jar = path.join(backend, 'target/backen-0.0.1-SNAPSHOT.jar')
 const host = '127.0.0.1'
-const port = Number(process.env.SHIMMER_PREVIEW_PORT || 4173)
-const password = () => randomBytes(16).toString('hex')
+const library = process.argv.includes('--library')
+const withAdmin = process.argv.includes('--with-admin')
+const desktop = library && process.argv.includes('--desktop-catalogue')
+const profile = process.env.SHIMMER_LIBRARY_PROFILE || 'cinema-local'
+const port = Number(process.env.SHIMMER_PREVIEW_PORT || (library ? 4175 : 4173))
+process.umask(0o077)
 
 let api
 let web
@@ -30,16 +35,31 @@ function stop(code) {
   if (api && api.exitCode === null) api.kill('SIGTERM')
 }
 
-async function saveAccount(home, filename, credentials) {
-  const file = path.join(home, filename)
-  await fs.writeFile(file, JSON.stringify(credentials, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
-  return file
+// Browser cookies cover every port on the same host. Keep a durable preview's
+// session independent of an existing dev server or a disposable test instance.
+function localProxy(origin, instance) {
+  const name = 'rd_preview_' + port + '_' + instance
+  return {
+    target: origin, changeOrigin: true,
+    configure(proxy) {
+      proxy.on('proxyReq', (out, req) => {
+        const entry = req.headers.cookie?.split(';').map(item => item.trim()).find(item => item.startsWith(name + '='))
+        if (entry) out.setHeader('cookie', 'rd_session=' + entry.slice(name.length + 1))
+        else out.removeHeader('cookie')
+      })
+      proxy.on('proxyRes', response => {
+        const list = response.headers['set-cookie']
+        if (list) response.headers['set-cookie'] = list.map(item => item.replace(/^rd_session=/, name + '='))
+      })
+    }
+  }
 }
 
-async function createAccount(base, home, rootPassword) {
+async function createAccount(base, { pending, database }) {
+  if (!pending) return
   let cookie
   let csrf
-  async function post(route, data) {
+  async function post(route, data, allowMissing = false) {
     const response = await fetch(base + route, {
       method: 'POST',
       redirect: 'error',
@@ -50,6 +70,7 @@ async function createAccount(base, home, rootPassword) {
       body: JSON.stringify(data),
       signal: AbortSignal.timeout(12000)
     })
+    if (allowMissing && response.status === 401) { await response.body?.cancel(); return null }
     if (!response.ok) throw new Error('本地账号初始化失败 (' + response.status + ')')
     const result = await response.json()
     if (result.code !== 200) throw new Error('本地账号初始化失败')
@@ -60,14 +81,20 @@ async function createAccount(base, home, rootPassword) {
     return result.data
   }
 
-  await post('/auth/login', { username: 'root', password: rootPassword })
-  const invite = await post('/admin/accounts/invites', { credits: 30, maxUses: 1 })
+  if (database) {
+    const prior = await post('/auth/login', pending.member, true)
+    if (prior) {
+      if (prior.root) throw new Error('测试账号权限异常')
+      await post('/auth/logout', {})
+      return
+    }
+  }
+  await post('/auth/login', pending.root)
+  const invite = await post('/admin/accounts/invites', { credits: library ? 600 : 30, maxUses: 1 })
   await post('/auth/logout', {})
   csrf = cookie = undefined
-  const credentials = { username: 'station', password: password() }
-  const member = await post('/auth/register', { ...credentials, inviteCode: invite.code })
+  const member = await post('/auth/register', { ...pending.member, inviteCode: invite.code })
   if (member.root) throw new Error('测试账号权限异常')
-  return saveAccount(home, 'preview.local', credentials)
 }
 
 async function start() {
@@ -81,18 +108,25 @@ async function start() {
   await fs.access(jar)
   await fs.access(path.join(front, 'dist/index.html'))
   const run = path.join(root, '.run')
-  await fs.mkdir(run, { recursive: true, mode: 0o700 })
-  const home = await fs.mkdtemp(path.join(run, 'workbench-'))
-  const cwd = path.join(home, 'server')
-  await fs.mkdir(cwd, { mode: 0o700 })
-  const rootPassword = password()
+  const state = await prepareProfile(run, library, profile, withAdmin)
+  const { home, cwd, runtime, logPath, instance } = state
+  const desktopEnv = desktop ? await desktopCatalogue(home) : {}
+  if (Number(desktopEnv.MEDIA_DESKTOP_PORT) === port) throw new Error('本机片单和站点不能共用同一端口')
+  // Do not run Java from a JAR that the next Maven package may replace. An
+  // atomic replacement lets already-open Unix file descriptors finish safely.
+  const candidate = path.join(home, 'runtime-' + password() + '.tmp')
+  await fs.copyFile(jar, candidate, constants.COPYFILE_EXCL)
+  await fs.rename(candidate, runtime)
   const env = {
     PATH: process.env.PATH,
     HOME: home,
+    TMPDIR: state.tmp,
     CODEX_HOME: path.join(home, '.codex'),
     LANG: 'en_US.UTF-8',
     SERVER_ADDRESS: host,
-    ROOT_PASSWORD: rootPassword,
+    MEDIA_STORAGE_DIR: path.join(home, 'library'),
+    ...desktopEnv,
+    ROOT_PASSWORD: state.pending?.root.password || '',
     ADMIN_KEY: password(),
     PPT_GENERATION_CODEX_COMMAND: path.join(backend, 'node_modules/.bin/codex'),
     PPT_GENERATION_CODEX_VENDOR_ROOT: path.join(root, 'vendor/open-kimi-ppt-skill'),
@@ -103,14 +137,15 @@ async function start() {
     PPT_GENERATION_VISUAL_PREFETCH_SCRIPT: path.join(backend, 'scripts/ppt-agent/prefetch-visual-assets.mjs')
   }
   const args = [
-    '-Xms96m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-Duser.home=' + home, '-jar', jar,
+    '-Xms96m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-Duser.home=' + home,
+    '-Djava.io.tmpdir=' + state.tmp, '-jar', runtime,
     '--server.port=0', '--spring.h2.console.enabled=false',
-    '--spring.datasource.url=jdbc:h2:mem:workbench;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE',
+    '--spring.datasource.url=jdbc:h2:' + (library
+      ? 'file:./cinema;DB_CLOSE_ON_EXIT=FALSE' : 'mem:workbench;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE'),
     '--mybatis-plus.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl'
   ]
 
-  const logPath = path.join(home, 'server.log')
-  log = (await fs.open(logPath, 'wx', 0o600)).createWriteStream()
+  log = await state.logStream()
   console.log('正在准备本地测试服务，日志位于 ' + logPath)
   api = spawn('java', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
   api.stdout.pipe(log, { end: false })
@@ -137,28 +172,33 @@ async function start() {
     })
   })
   if (shuttingDown) return
-  const account = await createAccount(origin + '/api', home, rootPassword)
-  // The extra file is strictly opt-in and confined to this one ephemeral instance.
-  const admin = process.argv.includes('--with-admin')
-    ? await saveAccount(home, 'preview-admin.local', { username: 'root', password: rootPassword })
-    : null
+  await createAccount(origin + '/api', state)
+  const { account, admin } = await state.finish()
   if (shuttingDown) return
+  const headers = {
+    'X-Shimmer-Preview': 'local',
+    'X-Shimmer-Library': library ? 'persistent' : 'temporary',
+    'X-Shimmer-Profile': library ? profile : 'temporary',
+    'X-Shimmer-Desktop': desktop ? 'enabled' : 'disabled',
+    'Content-Security-Policy': "connect-src 'self' blob: data:"
+  }
   web = await preview({
     configFile: false, envFile: false, root: front,
+    plugins: [previewInstance(front, instance, headers)],
     preview: {
-      host, port, strictPort: true, open: process.argv.includes('--open'),
-      headers: {
-        'X-Shimmer-Preview': 'local',
-        'Content-Security-Policy': "connect-src 'self' blob: data:"
-      },
-      proxy: { '/api': { target: origin, changeOrigin: true } }
+      host, port, strictPort: true, open: process.argv.includes('--open') && (library ? '/moonlit-collection' : true),
+      headers, proxy: { '/api': localProxy(origin, instance) }
     }
   })
   if (shuttingDown) { web.httpServer.close(); return }
   console.log('闪闪小站本地预览  http://' + host + ':' + port + '/')
   console.log('普通测试账号保存在 ' + account)
-  if (admin) console.log('仅本次预览可用的管理员账号保存在 ' + admin)
-  console.log('未接入付费模型和私人文献库。每次启动使用新数据库，任务文件留在专用目录。按 Ctrl+C 结束预览。')
+  if (admin) console.log('本地预览的管理员账号保存在 ' + admin)
+  console.log(library
+    ? '重启后保留本地账号、收藏、片库及观看进度。未接入付费模型或私人文献库。' +
+      (desktop ? '已为管理员配置本机片单只读入口。' : '本机片单默认关闭。')
+    : '未接入付费模型和私人文献库。每次启动使用新数据库，任务文件留在专用目录。')
+  console.log('按 Ctrl+C 结束预览。')
 }
 
 process.once('SIGINT', () => stop(0))

@@ -14,14 +14,35 @@ async function api() {
 
 export const tarotApiMode = useMock ? "mock" : "live";
 
-export const getMatchmakingStatus = async () => (await api()).getMatchmakingStatus();
-export const getMatchmakingTasks = async () => (await api()).getMatchmakingTasks();
+// Bind all reads, writes and retries to the account that opened this workspace.
+// Preserve distinct cancellation signals for polling and transient card selections.
+export function readingSession(viewer) {
+  const controller = new AbortController();
+  const owner = viewer ?? 0;
+  return {
+    owner,
+    signal: controller.signal,
+    options: (signal = controller.signal) => ({ owner, signal }),
+    abort: () => controller.abort(),
+  };
+}
+
+export const getMatchmakingStatus = async options => (await api()).getMatchmakingStatus(options);
+export const getMatchmakingTasks = async options => (await api()).getMatchmakingTasks(options);
 export const getMatchmakingTask = async (taskId, options) => (await api()).getMatchmakingTask(taskId, options);
-export const getMatchmakingReportArchive = async (page, pageSize, owner) => (await api()).getMatchmakingReportArchive(page, pageSize, owner);
-export const getMatchmakingReport = async reportId => (await api()).getMatchmakingReport(reportId);
-export const deleteMatchmakingReport = async reportId => (await api()).deleteMatchmakingReport(reportId);
-export const deleteMatchmakingData = async () => (await api()).deleteMatchmakingData();
-export const createTarotDraw = async payload => (await api()).createTarotDraw(payload);
-export const pickTarotCards = async (drawId, positions) => (await api()).pickTarotCards(drawId, positions);
-export const getCurrentMatchmakingTarot = async () => (await api()).getCurrentMatchmakingTarot();
-export const createTarotReadingReport = async drawId => (await api()).createTarotReadingReport(drawId);
+export const getMatchmakingReportArchive = async (page, pageSize, owner, options) => (await api()).getMatchmakingReportArchive(page, pageSize, owner, options);
+export const getMatchmakingReport = async (reportId, options) => (await api()).getMatchmakingReport(reportId, options);
+export const deleteMatchmakingReport = async (reportId, options) => (await api()).deleteMatchmakingReport(reportId, options);
+export const deleteMatchmakingData = async options => (await api()).deleteMatchmakingData(options);
+export const createTarotDraw = async (payload, options) => (await api()).createTarotDraw(payload, options);
+export const pickTarotCards = async (drawId, positions, options) => (await api()).pickTarotCards(drawId, positions, options);
+export const getCurrentMatchmakingTarot = async options => (await api()).getCurrentMatchmakingTarot(options);
+export const createTarotReadingReport = async (drawId, options) => (await api()).createTarotReadingReport(drawId, options);
+
+// Keep server validation messages. Browser network errors and proxy status strings need actionable copy.
+export function readingError(error, fallback) {
+  const clientError = error?.status >= 400 && error.status < 500;
+  if (clientError && error.message && !error.message.startsWith("HTTP error!")) return error.message;
+  if (error?.status === 401 || error?.status === 403) return "访问已失效，请重新登录或兑换内测码。";
+  return fallback;
+}

@@ -105,7 +105,8 @@ const showTimer = computed(() => desk.byKey.has('Focus') && route.name !== 'Focu
 const community = computed(() => desk.entries.filter(t => t.group === '社区'))
 const personal = computed(() => auth.isLoggedIn ? desk.entries.filter(t => t.group === '个人') : [])
 const groups = computed(() => [
-  { name: '研究与创作', items: desk.entries.filter(t => ['研究', '创作', '休闲'].includes(t.group)) },
+  { name: '研究与创作', items: desk.entries.filter(t => ['研究', '创作'].includes(t.group)) },
+  { name: '休闲', items: desk.entries.filter(t => t.group === '休闲') },
   { name: '月下', items: desk.entries.filter(t => t.group === '月下') }
 ].filter(g => g.items.length).map(g => ({ ...g, active: g.items.some(t => route.path.startsWith(t.path)) })))
 const mobileGroups = computed(() => [

@@ -23,7 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   let refreshPending
   let identityVersion = 0
-  let claimVersion = 0
+  let balanceVersion = 0
 
   function clearTaskSession() {
     try {
@@ -66,14 +66,14 @@ export const useAuthStore = defineStore('auth', () => {
   function refresh({ force = false } = {}) {
     if (refreshPending && !force) return refreshPending
     const version = identityVersion
-    const claimAtStart = claimVersion
+    const balanceAtStart = balanceVersion
     loading.value = true
     const request = Promise.all([getCurrentUser(), getSiteSettings().catch(() => null)])
       .then(async ([res, site]) => {
         if (version !== identityVersion || request !== refreshPending) return user.value
-        // Midnight refresh can be in flight as the first check-in completes.
+        // A refresh may still be in flight at check-in or when a paid draw completes.
         // Re-read instead of rolling back a confirmed balance and card.
-        if (claimAtStart !== claimVersion && res.data?.id === user.value?.id) return refresh({ force: true })
+        if (balanceAtStart !== balanceVersion && res.data?.id === user.value?.id) return refresh({ force: true })
         applyUser(res.data)
         if (site) {
           visibility.value = { ...visibility.value, ...(site.data?.visibility || {}) }
@@ -110,8 +110,10 @@ export const useAuthStore = defineStore('auth', () => {
     return registerAccount(username, password, inviteCode)
   }
 
-  async function redeemTrial(code) {
-    const response = await redeemMatchmakingTrial(code)
+  async function redeemTrial(code, { signal } = {}) {
+    const identity = identityVersion
+    const response = await redeemMatchmakingTrial(code, { signal })
+    if (signal?.aborted || identity !== identityVersion) return null
     changeIdentity(response.data)
     unreadNotifications.value = 0
     return user.value
@@ -132,7 +134,9 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function updateCredits(value) {
-    if (user.value) user.value = { ...user.value, credits: Number(value || 0) }
+    if (!user.value || credits.value === Number(value)) return
+    balanceVersion++
+    user.value = { ...user.value, credits: Number(value || 0) }
   }
 
   function requestCheckin() {
@@ -147,14 +151,18 @@ export const useAuthStore = defineStore('auth', () => {
     activeCheckin.value = request
     const current = () => user.value?.id === owner && activeCheckin.value === request
     try {
-      const { data } = await claimDailyCheckin(request.signal)
+      const { data } = await claimDailyCheckin(request.signal, owner)
       if (!current()) return
       if (!data?.claimed) throw new Error('未能确认签到状态，请刷新后查看。')
-      claimVersion++
+      balanceVersion++
       user.value = { ...user.value, credits: Number(data.balance ?? user.value.credits), dailyCheckin: { ...data } }
       return data
     } catch (error) {
       if (!current()) return
+      if ([401, 403].includes(error.status)) {
+        await refresh({ force: true }).catch(() => null)
+        if (!current()) return
+      }
       if (error.status && error.status < 500) throw error
       // The POST may have committed before the connection dropped. Only a
       // fresh read can confirm that. Never repeat the write automatically.

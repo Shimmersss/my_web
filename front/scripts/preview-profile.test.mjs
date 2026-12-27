@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { link, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { desktopCatalogue, password, prepareProfile, previewInstance } from './preview-profile.mjs'
+
+async function workspace(t) {
+  const root = await mkdtemp(join(tmpdir(), 'shimmer-profile-'))
+  t.after(() => rm(root, { recursive:true, force:true }))
+  return root
+}
+
+test('interrupted first run keeps the same private setup record through a partial export', async t => {
+  const root = await workspace(t)
+  const prepare = () => prepareProfile(root, true, 'cinema-test-a', true)
+  const first = await prepare()
+  assert.ok(first.pending)
+  assert.equal(first.database, false)
+  assert.ok(first.pending.root.password !== first.pending.member.password)
+  const record = join(first.home,'initializing.local')
+  if (process.platform !== 'win32') assert.equal((await stat(record)).mode & 0o777,0o600)
+  await writeFile(join(first.cwd,'cinema.mv.db'), 'database sentinel')
+  const interrupted = await prepare()
+  assert.equal(interrupted.database,true)
+  assert.equal(interrupted.instance,first.instance)
+  assert.deepEqual(interrupted.pending,first.pending)
+  await writeFile(join(first.home,'preview.local'), JSON.stringify(first.pending.member), { mode:0o600 })
+  const partial = await prepare()
+  const paths = await partial.finish()
+  const read = async file => JSON.parse(await readFile(file,'utf8'))
+  assert.deepEqual(await read(paths.account),first.pending.member)
+  assert.deepEqual(await read(paths.admin),first.pending.root)
+  await assert.rejects(stat(record),{code:'ENOENT'})
+  const running = await prepare()
+  assert.equal(running.pending,null)
+  assert.equal(running.instance,first.instance)
+  assert.deepEqual(await running.finish(),paths)
+  assert.equal(await readFile(join(first.cwd,'cinema.mv.db'),'utf8'),'database sentinel')
+  assert.notEqual((await prepareProfile(root,true,'cinema-test-b',true)).instance,first.instance)
+})
+
+test('member-only profile cannot later mint root credentials, or reset a mismatched database', async t => {
+  const root = await workspace(t)
+  const profile = await prepareProfile(root,true,'cinema-test-c',false)
+  const { admin } = await profile.finish()
+  assert.equal(admin,null)
+  await assert.rejects(prepareProfile(root,true,'cinema-test-c',true),/不匹配/)
+  await writeFile(join(profile.cwd,'cinema.mv.db'), 'database sentinel')
+  const reopened = await prepareProfile(root,true,'cinema-test-c',true)
+  assert.equal((await reopened.finish()).admin,null)
+  await assert.rejects(prepareProfile(root,true,'../unknown',true),/名称/)
+})
+
+test('power loss after atomic publication recovers only the exact second link in the private directory', async t => {
+  const root = await workspace(t)
+  const setup = () => prepareProfile(root,true,'cinema-test-linked',true)
+  const profile = await setup()
+  const pending = join(profile.home,'initializing.local')
+  const duplicate = pending + '.' + password() + '.tmp'
+  const unrelated = pending + '.' + password() + '.tmp'
+  await writeFile(unrelated,'other data',{mode:0o600})
+  await link(pending, duplicate)
+  const after = await setup()
+  assert.deepEqual(after.pending,profile.pending)
+  assert.equal((await stat(pending)).nlink,1)
+  assert.equal(await readFile(unrelated,'utf8'),'other data')
+  await assert.rejects(stat(duplicate),{code:'ENOENT'})
+  await link(pending,join(root,'outside.local'))
+  await assert.rejects(setup(),/独立/)
+  assert.equal((await stat(pending)).nlink,2)
+})
+
+test('a symlink in a private profile may not redirect the log', {skip:process.platform==='win32'}, async t => {
+  const root = await workspace(t)
+  const instance = await prepareProfile(root,true,'cinema-test-d',false)
+  const target = join(root,'external')
+  await writeFile(target,'leave unchanged',{mode:0o600})
+  await symlink(target,join(instance.home,'server.log'))
+  await assert.rejects(prepareProfile(root,true,'cinema-test-d',false),/独立/)
+  assert.equal(await readFile(target,'utf8'),'leave unchanged')
+})
+
+test('requests from a tab bound to another library must not reach a new account on the same port', async () => {
+  let route
+  previewInstance('','instance-a',{}).configurePreviewServer({ middlewares:{ use:fn => {route = fn} } })
+  let allowed = 0, status = 0
+  const response = { writeHead:s => {status = s}, end:()=>{} }
+  const post = id => route({ method:'POST', url:'/api/moonlit/draw', headers:{'x-shimmer-instance':id} },response,()=>allowed++)
+  await post('instance-b')
+  assert.equal(status,409)
+  assert.equal(allowed,0)
+  await post('instance-a')
+  assert.equal(allowed,1)
+})
+
+test('desktop lookup only accepts a private port and token for the fixed loopback adapter', async t => {
+  const root = await workspace(t)
+  const file = join(root,'desktop.local')
+  await assert.rejects(desktopCatalogue(root),/本机片单/)
+  const token = password()
+  const write = record => writeFile(file,JSON.stringify(record),{mode:0o600})
+  for (const config of [{ port:80, token }, { port:12001, token:token + '\n' }, { port:'https://invalid.example', token }]) {
+    await write(config)
+    await assert.rejects(desktopCatalogue(root),/本机片单/)
+  }
+  await write({port:12001,token,url:'https://invalid.example'})
+  assert.deepEqual(await desktopCatalogue(root), { MEDIA_DESKTOP_PORT:'12001', MEDIA_DESKTOP_TOKEN:token })
+})

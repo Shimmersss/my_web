@@ -1,0 +1,93 @@
+@font-face {
+  font-family: 'Moonlit Serif';
+  src: url('@/assets/fonts/noto-serif-sc-zh-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+.moon-film {
+  --ivory: #fff2d9;
+  --honey: #efcf92;
+  --cool: #b6cad5;
+  --gilt: #e2c08650;
+  --ink: #05111e;
+  --type: 'Moonlit Serif', 'Songti SC', 'STSong', serif;
+  --ease: cubic-bezier(.18,.78,.2,1);
+  --nav-space: 132px;
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100svh - var(--nav-space));
+  background: var(--ink);
+  color: var(--ivory);
+  color-scheme: dark;
+  font-size: 15px;
+  font-weight: 400;
+  h1, h2, h3, p { margin: 0; color: inherit; }
+  h1, h2, h3 { font-family: var(--type); font-weight: 500; }
+  a, button {
+    background: none; padding: 0; color: inherit; font: inherit; text-decoration: none;
+    cursor: pointer; border: none; -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled { cursor: default; opacity: .58; }
+  :is(button, a, input, select):focus-visible { outline: 2px solid #ffce79; outline-offset: 4px; }
+  button, a, input, select { touch-action: manipulation; }
+  .moon-icon {
+    width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
+    stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5;
+  }
+  .moon-action, .moon-subtle {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    min-height: 46px; padding: 10px 24px; line-height: 1.5;
+    border: 1px solid var(--gilt); border-radius: 999px;
+    transition: filter .3s ease, border-color .3s, transform .35s var(--ease);
+  }
+  .moon-action {
+    position: relative; color: #36230f;
+    background: linear-gradient(115deg, #e2b473, #ffedc5 46%, #e4b97a);
+    box-shadow: inset 0 1px 2px #fff7dfd9, inset 0 -2px 2px #7e4a1688, 0 7px 26px #0005;
+    font-weight: 600;
+  }
+  .moon-action:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-2px); }
+  .moon-subtle { background: #081723a1; color: var(--ivory); }
+  .moon-subtle:not(:disabled):hover { border-color: var(--honey); color: var(--honey); }
+  .moon-eyebrow {
+    color: var(--honey); font: 500 12px/1.4 Georgia, 'Times New Roman', var(--type);
+    letter-spacing: .22em; text-transform: uppercase; display: flex; align-items: center; gap: 13px;
+  }
+  .moon-eyebrow::before, .moon-eyebrow::after {
+    content: ''; display: inline-block; width: 43px; height: 1px;
+    background: linear-gradient(90deg, transparent, currentColor);
+  }
+  .moon-eyebrow::after { transform: rotate(180deg); }
+  .moon-sr { position: absolute; padding: 0; margin: -1px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .moon-issue { color: #ffb8a3; font-size: 14px; }
+  .moon-issue button { text-decoration: underline; text-underline-offset: 4px; min-height: 40px; }
+  dialog {
+    color: var(--ivory); padding: 0; margin: auto; background: #071926;
+    overscroll-behavior: contain; border-radius: 16px; border: 1px solid var(--gilt);
+    box-shadow: 0 30px 150px #0009; max-width: calc(100vw - 24px); max-height: calc(100dvh - 36px);
+  }
+  dialog[open] { animation: moon-dialog-entrance .32s var(--ease) both; }
+  dialog::backdrop { background: #010811ba; backdrop-filter: blur(10px); }
+  .moon-round {
+    display: inline-grid; place-items: center; flex: none; border-radius: 50%;
+    background: #03152477; width: 42px; height: 42px; border: 1px solid #ecdfc64a;
+    transition: background-color .2s, color .2s;
+  }
+  .moon-round:hover { background: #ffe5b424; color: var(--honey); }
+  .moon-cover { display: block; position: relative; overflow: hidden; aspect-ratio: 2/3; border: 1px solid #eace9680; border-radius: 7px; }
+  .moon-cover img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.08); }
+}
+html:has(.moon-film dialog[open]) { overflow: hidden; }
+@keyframes moon-dialog-entrance {
+  from { opacity: 0; transform: translateY(12px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.moon-still .moon-film {
+  &, *, *::before, *::after {
+    animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; transition-delay: 0s !important;
+  }
+}
+@media (max-width: 1120px) { .moon-film { --nav-space: 122px; } }
+@media (max-width: 640px) { .moon-film { --nav-space: 114px; } }
+@media (max-width: 560px) { .moon-film { --nav-space: 108px; } }

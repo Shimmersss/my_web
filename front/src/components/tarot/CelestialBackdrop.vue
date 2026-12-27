@@ -10,7 +10,9 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
+const { reducedMotion } = useMoonMotion();
 
 // A viewport-sized sky that sticks while the page scrolls, so the pixel budget stays bounded.
 // `aura` tints one nebula with the theme colour of the cards being read.
@@ -23,7 +25,7 @@ const CONSTELLATION_DEPTH = 0.06;
 let context = null, frame = 0, lastPaint = 0, stars = [], constellations = [], meteor = null, nextMeteorAt = 0;
 let visible = true, onScreen = true, reduced = false, finePointer = false, width = 0, height = 0, ratio = 1;
 let scrollOffset = 0, canvasTop = 0, pointer = null;
-let resizeObserver = null, intersectionObserver = null, motionQuery = null;
+let resizeObserver = null, intersectionObserver = null;
 
 function seedSky() {
   const density = width < 600 ? 160 : 260;
@@ -79,12 +81,14 @@ function resize() {
   const nextWidth = layer.value.clientWidth;
   const nextHeight = Math.min(window.innerHeight, Math.max(layer.value.clientHeight, 1));
   // Content growth below the fold resizes the layer too; only a new viewport needs a reseed.
+  if (!nextWidth || !nextHeight) return;
   if (context && nextWidth === width && nextHeight === height && nextRatio === ratio) return;
   ratio = nextRatio; width = nextWidth; height = nextHeight;
   canvas.value.width = Math.round(width * ratio);
   canvas.value.height = Math.round(height * ratio);
   canvas.value.style.height = `${height}px`;
   context = canvas.value.getContext("2d");
+  if (!context) return;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
   seedSky();
   measure();
@@ -191,7 +195,7 @@ function paint(now) {
 
 function loop(now) {
   frame = 0;
-  if (!visible || !onScreen || reduced) return;
+  if (!context || !visible || !onScreen || reduced) return;
   if (now - lastPaint >= 33) { // ~30fps keeps phones cool; twinkle does not need more.
     if (!meteor && now >= nextMeteorAt) spawnMeteor(now);
     paint(now);
@@ -201,7 +205,7 @@ function loop(now) {
 }
 
 function start() {
-  if (!frame && visible && onScreen && !reduced) frame = window.requestAnimationFrame(loop);
+  if (context && !frame && visible && onScreen && !reduced) frame = window.requestAnimationFrame(loop);
 }
 function stop() {
   if (frame) window.cancelAnimationFrame(frame);
@@ -212,25 +216,23 @@ function handleVisibility() {
   visible ? start() : stop();
 }
 function handleMotion() {
-  reduced = motionQuery.matches;
+  reduced = reducedMotion.value;
   meteor = null;
-  if (reduced) { stop(); paint(performance.now()); } else start();
+  if (reduced) { stop(); pointer = null; paint(performance.now()); } else start();
 }
-function handleScroll() {
-  measure();
-  if (reduced) paint(performance.now());
-}
+function handleScroll() { measure(); }
 function handlePointer(event) {
   if (!finePointer || reduced) return;
   pointer = { x: event.clientX, y: event.clientY - canvasTop };
 }
 function clearPointer() { pointer = null; }
 
+watch(reducedMotion, handleMotion);
 onMounted(() => {
-  motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  reduced = motionQuery.matches;
+  reduced = reducedMotion.value;
+  visible = document.visibilityState === "visible";
   finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  motionQuery.addEventListener("change", handleMotion);
+
   nextMeteorAt = performance.now() + 2000;
   resize();
   resizeObserver = new ResizeObserver(() => resize());
@@ -249,10 +251,11 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  visible = onScreen = false;
   stop();
   resizeObserver?.disconnect();
   intersectionObserver?.disconnect();
-  motionQuery?.removeEventListener("change", handleMotion);
+
   document.removeEventListener("visibilitychange", handleVisibility);
   window.removeEventListener("resize", resize);
   window.removeEventListener("scroll", handleScroll);
@@ -274,7 +277,19 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  background:
+    linear-gradient(180deg, #070e20a6 0%, #0710235e 54%, #06122652 78%, #050b1ad4 100%),
+    url("/tarot/cinema/shore.webp") center center / cover no-repeat,
+    linear-gradient(170deg, #070d22, #0f2d4a, #10102d);
+}
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 49% 40%, transparent 27%, #03091847 67%, #030918ac 100%);
+  pointer-events: none;
 }
 
 canvas {
@@ -294,7 +309,7 @@ canvas {
   top: -24%;
   width: 72vmax;
   height: 72vmax;
-  background: radial-gradient(circle, #6b4aa83d 0%, #3b2a6a1f 38%, transparent 66%);
+  background: radial-gradient(circle, #3d498a22 0%, #3b2a6a1f 38%, transparent 66%);
   animation: nebula-drift-a 48s ease-in-out infinite alternate;
 }
 .nebula-blue {
@@ -302,7 +317,7 @@ canvas {
   top: 22%;
   width: 64vmax;
   height: 64vmax;
-  background: radial-gradient(circle, #1f4f8a33 0%, #183a6a1a 40%, transparent 66%);
+  background: radial-gradient(circle, #106b9d36 0%, #183a6a1a 40%, transparent 66%);
   animation: nebula-drift-b 56s ease-in-out infinite alternate;
 }
 .nebula-aura {

@@ -2,6 +2,7 @@
   <div class="matchmaking-page">
     <section v-if="error" class="notice error">
       {{ error }}
+      <button v-if="retryable" type="button" @click="loadReport">重新读取报告</button>
       <router-link class="back-link" to="/tarot-reading">返回月下占卜</router-link>
     </section>
     <p v-if="report" class="legacy-banner" role="note">这是月下占卜上线前保存的旧版报告，仅供只读查看<template v-if="report.expiresAt">，将于 {{ formatDate(report.expiresAt) }} 按保存期限自动清除</template>。</p>
@@ -48,7 +49,7 @@
             <p>02 · 定位体检</p>
             <h2>你的市场定位</h2>
           </div>
-          <button v-if="report.viewerCanDelete" class="delete" @click="deleteReport">删除本报告</button>
+          <button v-if="report.viewerCanDelete" class="delete" :disabled="deleting" @click="deleteReport">删除本报告</button>
         </header>
         <section v-if="report.scores && activeSection === 'overview'" class="overview-section">
         <div class="score-overview">
@@ -250,22 +251,11 @@
   </div>
 </template>
 <script setup>
-import { computed, nextTick, onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import {
-  deleteMatchmakingReport,
-  getMatchmakingReport,
-} from "@/api";
-import { useAuthStore } from "@/stores/auth";
-import { trialDeleteWarning } from "@/utils/matchmakingTrial";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useReport } from "../useReport";
 import RelationshipReportView from "./LegacyRelationshipReport.vue";
-const route = useRoute();
-const router = useRouter();
-const auth = useAuthStore();
-const loading = ref(true),
-  error = ref(""),
-  report = ref(null),
-  copied = ref(false),
+const { report, error, loading, deleting, retryable, loadReport, deleteReport } = useReport({ legacy: true });
+const copied = ref(false),
   selectedDim = ref(""),
   activeSection = ref("overview");
 const isRelationshipReport = computed(
@@ -390,32 +380,24 @@ async function selectSection(key) {
   document.querySelector(key === "overview" ? ".overview-section" : ".panel")
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-onMounted(async () => {
-  try {
-    const res = await getMatchmakingReport(route.params.reportId);
-    report.value = res.data;
-  } catch (e) {
-    error.value = e.message || "报告加载失败";
-  } finally {
-    loading.value = false;
-  }
+let copyTimeout;
+watch(report, () => {
+  clearTimeout(copyTimeout);
+  copied.value = false;
+  selectedDim.value = "";
+  activeSection.value = "overview";
 });
+onBeforeUnmount(() => clearTimeout(copyTimeout));
 async function copyIntro() {
+  const current = report.value;
   try {
-    await navigator.clipboard.writeText(report.value?.narrative?.selfIntro || "");
+    await navigator.clipboard.writeText(current?.narrative?.selfIntro || "");
+    if (current !== report.value) return;
+    clearTimeout(copyTimeout);
     copied.value = true;
-    setTimeout(() => (copied.value = false), 2000);
+    copyTimeout = setTimeout(() => (copied.value = false), 2000);
   } catch {
-    error.value = "复制失败，请手动选择文本复制";
-  }
-}
-async function deleteReport() {
-  if (!window.confirm(trialDeleteWarning(auth.isMatchmakingTrial))) return;
-  try {
-    await deleteMatchmakingReport(route.params.reportId);
-    router.push("/tarot-reading");
-  } catch (e) {
-    error.value = e.message || "删除失败";
+    if (current === report.value) error.value = "复制失败，请手动选择文本复制";
   }
 }
 const money = (value) =>

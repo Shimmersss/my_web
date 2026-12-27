@@ -6,14 +6,17 @@
 
 <script setup>
 import { onBeforeUnmount, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
 
 // Bumping `trigger` releases one short burst of motes; nothing runs between bursts.
 const props = defineProps({ trigger: { type: Number, default: 0 }, color: { type: String, default: "" } });
 const particles = ref([]);
+const { reducedMotion } = useMoonMotion();
+watch(reducedMotion, still => { if (still) particles.value = []; });
 let timer = 0, serial = 0;
 
 watch(() => props.trigger, value => {
-  if (!value || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!value || reducedMotion.value) return;
   const count = window.matchMedia("(max-width: 600px)").matches ? 10 : 20;
   particles.value = Array.from({ length: count }, (_, index) => {
     const angle = (index / count) * Math.PI * 2 + Math.random() * 0.5;

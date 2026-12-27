@@ -1,5 +1,6 @@
 package com.web.backen.auth;
 
+import com.web.backen.moonlit.MoonlitOwner;
 import com.web.backen.matchmaking.MatchmakingTrialService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -96,7 +97,7 @@ public class AuthController {
     public ResponseEntity<?> dailyCheckin(HttpServletRequest request) {
         try {
             authService.requireCsrf(request);
-            AuthUser user = authService.requireUser(request);
+            AuthUser user = MoonlitOwner.check(request, authService.requireUser(request));
             return ResponseEntity.ok(okBody(quotaService.claimDailyCheckin(user.id())));
         } catch (AuthException e) {
             return error(e);

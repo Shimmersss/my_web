@@ -5,12 +5,13 @@
 ## English
 
 The **source code** in this repository is licensed under the [MIT License](LICENSE).
-The **original artwork and images** listed below are licensed separately under
+The **original artwork, films and sound effects** listed below are licensed separately under
 [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/):
 
 | Path | Content |
 | --- | --- |
-| Images and media under `front/public/tarot/` (`.webp`/`.png`/`.jpg`/`.glb`, …) | The 22 base tarot faces, the 110 Moonlit theme covers, line art, layers and holographic flashcard assets |
+| Images and media under `front/public/tarot/` (`.webp`/`.png`/`.jpg`/`.glb`/`.mp3`, …) | The 22 base tarot faces, the 110 Moonlit theme covers, line art, layers, holographic assets, night scenery and sound effects |
+| `front/public/cinema/` | Two original silent short films and their posters |
 | `output/tarot-progression/` | Tarot theme masters, layered projects, review captures and production notes |
 | `front/src/assets/images/` | Home page and Moonlit illustrations |
 | App icons in `front/public/icons/` and `android/` | Site and Android app icons |
@@ -38,12 +39,13 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 
 ## 中文
 
-本仓库的**源代码**采用 [MIT 许可证](LICENSE)。下列**原创美术与图像素材**单独采用
+本仓库的**源代码**采用 [MIT 许可证](LICENSE)。下列**原创美术、影像与声音素材**单独采用
 [知识共享 署名-非商业性使用-相同方式共享 4.0 国际许可协议（CC BY-NC-SA 4.0）](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)：
 
 | 路径 | 内容 |
 | --- | --- |
-| `front/public/tarot/` 下的图片与媒体（`.webp`/`.png`/`.jpg`/`.glb` 等） | 22 张基础塔罗牌面、110 款月下主题卡封面、线稿、分层与全息闪卡素材 |
+| `front/public/tarot/` 下的图片与媒体（`.webp`/`.png`/`.jpg`/`.glb`/`.mp3` 等） | 22 张基础塔罗牌面、110 款月下主题卡封面、线稿、分层、全息闪卡、海湾插画与环境音效 |
+| `front/public/cinema/` | 两部原创无声短片与封面 |
 | `output/tarot-progression/` | 塔罗主题母版、分层工程、审查截图与制作记录 |
 | `front/src/assets/images/` | 首页与月下视觉插图 |
 | `front/public/icons/`、`android/` 中的应用图标 | 站点与 Android 应用图标 |

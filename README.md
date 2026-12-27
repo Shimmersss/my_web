@@ -18,7 +18,7 @@
 
 </div>
 
-> The interface is in Chinese. The new workbench is available as a [local preview](#isolated-local-preview). The new features and design have not been deployed to production.
+> The interface is in Chinese. The new workbench, Moonlit redesign and screening room are available in the [local preview](#isolated-local-preview). These changes have not been deployed.
 
 ## Contents
 
@@ -46,7 +46,7 @@ To make slides from just a few passages, select a PDF in PPT 生成, choose 从 
 
 After signing in, check in from the navigation bar or the home leaderboard. The daily card comes with a stamped ticket. Save it as a PNG with the date, card and theme. The image omits the account name and credit balance. Opening the card again returns the same daily draw.
 
-Tap the sun or moon on the home page to switch between day and night. Open the train window with 看风景 or choose one of four scenes below the timer. Draw fireflies at sunset or connect the stars at night. When it rains, wipe the mist from the glass. Press ⌘ K or Ctrl K and search for “aurora” to jump to the [northern lights](http://127.0.0.1:4173/focus?window=1&sky=aurora). Tap to hide or show the controls. Choose 拍明信片 and open 光绘 to draw in three colors of light. Add a short note and save the scene as a JPEG postcard in your browser. Sound starts only when you choose it. The view stays still when your device prefers reduced motion.
+Tap the sun or moon on the home page to switch between day and night. Open the train window with 看风景 or choose one of four scenes below the timer. Draw fireflies at sunset or connect the stars at night. When it rains, wipe the mist from the glass. Press ⌘ K or Ctrl K and search for “aurora” to jump to the [northern lights](http://127.0.0.1:4175/focus?window=1&sky=aurora). Tap to hide or show the controls. Choose 拍明信片 and open 光绘 to draw in three colors of light. Add a short note and save the scene as a JPEG postcard in your browser. Sound starts only when you choose it. The view stays still when your device prefers reduced motion.
 
 - The Vue 3 frontend calls the site's own `/api/*`. Spring Boot handles external requests, secrets, file proxies, queues and subprocesses.
 - **Accounts and credits** — invite-code sign-up, HttpOnly cookie + CSRF sessions, daily check-in, credits reserved per task, and retryable refunds when a task fails.
@@ -58,16 +58,17 @@ Tap the sun or moon on the home page to switch between day and night. Open the t
 | Module | Route | What it does | Status |
 | --- | --- | --- | --- |
 | My tasks | `/tasks` | Search and filter your own recent work, then return to the original tool | Local preview |
-| Focus train | `/focus` | Focus sessions, breaks, cross-tab timer and [interactive train window](http://127.0.0.1:4173/focus?window=1) | Local preview |
+| Focus train | `/focus` | Focus sessions, breaks, cross-tab timer and [interactive train window](http://127.0.0.1:4175/focus?window=1) | Local preview |
 | Excerpts | `/excerpt` | Read a PDF text layer, pick passages, repair line breaks and undo changes. Includes a four-page illustrated sample. | Local preview |
 | Local references | `/publications` | Import, deduplicate and export BibTeX and RIS in the browser. Up to 1 MB per file and 500 entries total. | Local preview |
 | 📚 Library | `/publications` | Syncs a private Zotero library; browse by collection, keyword and type. The backend proxies PDF / Markdown / snapshot attachments on demand. Citation export included. | ✅ Live |
 | 🌐 Translation | `/translate` | BabelDOC produces Chinese-only and bilingual PDFs that keep layout, figures and formulas. Scanned pages without a text layer go through Tesseract OCR first, and appendices after the references are translated too. PNG/JPG images go through a vision model. | ✅ Live |
 | 📊 Slides | `/contact` | Start from a prompt and/or uploaded material (PDF, Word, PPT, Excel, Markdown, web pages…). **PPTX**: Codex lays out the deck in one of ~30 PPTD design systems, which is then exported as an editable file. **HTML**: 13 reveal.js themes, 13 semantic layouts and four motion levels. Pick 3–30 slides or let it decide, with optional web research and GPT Image 2 visuals. Real renders are quality-checked, and revisions are versioned. | ✅ Live |
 | 🎨 Image studio | `/image-generate` | Text-to-image and reference-image editing with size and quality options. History is kept, downloads require auth, and failed tasks refund credits. | ✅ Live |
-| 🌙 Moonlit collection | `/moonlit-collection` | 22 Major Arcana × 5 independent themes = 110 theme cards, shown as holographic cards with tilt, thickness and foil effects | ✅ Live |
-| ✨ Moonlit draw | `/moonlit-draw` | Spend credits to draw theme cards; the charge and the draw share one transaction, and the price is set in the admin console. Daily check-in also grants a card of the day, and duplicates add to your count. | ✅ Live |
-| 🔮 Moonlit reading | `/tarot-reading` | Ask → choose a spread (single / three-card / either-or) → shuffle and cut → pick from the fan → 3D flip → instant meanings → optional AI deep reading. The server decides card order, orientation and theme; AI readings cost credits. | ✅ Live |
+| 🌙 Moonlit collection | `/moonlit-collection` | 22 Major Arcana with five themes each. Explore 110 animated cards with tilt, depth, side-by-side comparisons and a personal selection. | Original live · redesign local |
+| ✨ Moonlit draw | `/moonlit-draw` | Draw 1, 5 or 10 cards for credits. Review the charge, reveal each card or the whole set, then revisit your history. Daily check-in still uses the main site. | Original live · redesign local |
+| 🔮 Moonlit reading | `/tarot-reading` | Ask a question, pick a spread and cut the deck. Choose from the fan and read the cards together. The server determines order, theme and orientation. AI reports are optional and cost credits. | Original live · redesign local |
+| 🎬 Screening room | `/media` | A private media library, resumable uploads, streaming, playback history, episode matching and search across five public catalogues. | Local preview |
 | 🐙 GitHub radar | `/news` | Featured repositories plus weekly and monthly star rankings of new GitHub projects, with AI summaries. READMEs are fetched through the backend. | ✅ Live |
 | 💬 Guestbook | `/guestbook` | Public messages with single-level replies, likes and in-site notifications. Authors can delete their own posts; root moderates everything. | ✅ Live |
 | 🛠️ Admin | `/admin` | Cumulative credits and charges, settings search, visibility, models, retention, pricing, check-in, invites, users and ledger | Existing tools live, redesigned console in local preview |
@@ -83,7 +84,7 @@ Tap the sun or moon on the home page to switch between day and night. Open the t
 
 <img src="docs/images/screenshots/daily-ticket.png" alt="Daily card and a dated, stamped souvenir ticket" width="600">
 
-The images above show the local preview. The remaining screenshots show the tools in earlier builds.
+The workbench, Moonlit and screening room images show the local preview. The other screenshots show earlier builds.
 
 ### 📚 Zotero library
 
@@ -109,35 +110,36 @@ Give it a prompt, some material, or both. In the local preview, 选择风格 ope
 
 ### 🌙 Moonlit collection and draws
 
-The wall is grouped by the 22 base cards. Open one to switch between its five independent themes and read their meanings.
+Open 深海幻月, touch the water and press F to enter the immersive gallery. Step through the cards or compare all five themes for the same card. Each has its own choreography, timing and composition. The selection stays in your browser. The server stores the actual collection.
 
-<img src="docs/images/screenshots/moonlit-collection.jpg" alt="Moonlit collection" width="860">
+<img src="docs/images/screenshots/moon-cinema.jpg" alt="The Moon underwater in the immersive gallery" width="860">
 
-<table>
-  <tr>
-    <td width="55%"><img src="docs/images/screenshots/moonlit-detail.jpg" alt="Theme detail"></td>
-    <td width="45%"><img src="docs/images/screenshots/moonlit-draw.jpg" alt="Credit draw result"></td>
-  </tr>
-  <tr>
-    <td align="center">Theme detail: five independent themes and owned copies</td>
-    <td align="center">Credit draw: reveal animation and theme meaning</td>
-  </tr>
-</table>
+Confirm the price before drawing. One transaction records the debit, the cards and the count for each theme. After an interruption you can check the original request.
+
+<img src="docs/images/screenshots/moon-cinema-draw.jpg" alt="Ten-card draw with first encounters marked" width="860">
 
 ### 🔮 Moonlit reading
 
-The page has a Canvas night sky, an astrolabe, a heptagram shuffle and FLIP fly-ins. Animations only change transform and opacity, and they respect the reduced-motion setting. These screenshots were taken locally with the frontend mock mode (`VITE_TAROT_MOCK=1`).
+A crystal ball, an astrolabe and a 22-card fan guide single-card, three-card and choice spreads. Use the arrow keys and Enter to pick cards. Reduced motion is supported. The captures below use the isolated local backend.
 
 <table>
   <tr>
-    <td width="68%"><img src="docs/images/screenshots/tarot-reading.jpg" alt="Three-card spread"><br><img src="docs/images/screenshots/tarot-shuffle.jpg" alt="Shuffle and cut"></td>
-    <td width="32%"><img src="docs/images/screenshots/tarot-mobile.jpg" alt="Mobile reading"></td>
-  </tr>
-  <tr>
-    <td align="center">Desktop: three-card spread, shuffle and cut</td>
-    <td align="center">Mobile: instant meanings and series resonance</td>
+    <td width="50%"><img src="docs/images/screenshots/moon-cinema-fan.jpg" alt="Choosing from the fan"></td>
+    <td width="50%"><img src="docs/images/screenshots/moon-cinema-reading.jpg" alt="Revealing the first card and its orientation"></td>
   </tr>
 </table>
+
+### 🎬 Screening room
+
+Start with two original shorts. Create a private series, add authorized files in a batch and check episode gaps and duplicates against a public guide. Search Bangumi, TVmaze, Wikimedia Commons, NASA and Internet Archive. Results link to the source. External videos are never imported automatically.
+
+<img src="docs/images/screenshots/cinema-library.jpg" alt="Resuming a private series" width="860">
+
+Enter lines such as `00:00 Opening` and `00:05 Coast` in an episode description to jump to or loop a chapter. Import a local SRT or WebVTT file and seek by dialogue. The browser decodes the original file using authenticated byte-range requests.
+
+<img src="docs/images/screenshots/cinema-player.jpg" alt="Chapter list and active two-second loop" width="860">
+
+See the [design and references](docs/plans/2026-12-27-moon-cinema.md), [media API](docs/plans/2026-12-27-media-api.md) and [asset tools](tools/cinema/README.md).
 
 ### 🐙 GitHub radar
 
@@ -159,13 +161,13 @@ flowchart LR
   end
   API --> Cache
   API --> SQL[("MySQL / H2<br/>accounts · credits · tasks · collections")]
-  API --> Disk[(".run/ task files<br/>translations · decks · images")]
+  API --> Disk[("Task files and media<br/>documents · images · episodes · covers")]
   API -- subprocess --> Babel["BabelDOC + Tesseract<br/>PDF translation"]
   API -- subprocess --> Worker["Node worker<br/>Codex CLI · reveal.js<br/>PPTD export · Chromium QA"]
   API --> Ext["External services<br/>Zotero · GitHub · LLM<br/>GPT Image · Tavily"]
 ```
 
-- The browser never calls external services directly; downloads and attachments go through authenticated backend proxies.
+- The browser calls the site API. The server handles catalogue requests, thumbnails and authenticated file access. Public source pages open separately when clicked.
 - Each kind of long job has its own bounded queue and a single worker. Moonlit reading tasks recover from SQL, and refund claims are recorded separately.
 - Unfinished jobs are re-queued after a backend restart. Refunds can be retried, and the UI never shows a refund as done before it is.
 
@@ -175,9 +177,9 @@ flowchart LR
 | --- | --- |
 | Frontend | Vue 3, Vite 5, Naive UI, Pinia, Vue Router, vue-i18n, PDF.js, Citation.js, marked + DOMPurify, Sass |
 | Backend | Spring Boot 3.2, Java 17, MyBatis-Plus, Spring JDBC, PDFBox, BCrypt |
-| Data | MySQL (production) / H2 (local), disk-backed task files |
+| Data | MySQL (production) / H2 (local), disk-backed tasks and media, HTTP Range playback |
 | Documents and slides | BabelDOC, Tesseract, PyMuPDF, Docling / MarkItDown, Codex CLI, open-kimi-ppt-skill (PPTD), reveal.js, Playwright + Chromium, LibreOffice, Poppler |
-| 3D cards | three.js (GLTF), Blender (offline authoring) |
+| Moonlit | Canvas 2D, WebGL, CSS 3D and WebP layers. Blender and GLB remain part of the offline art pipeline. |
 | Mobile | Android + Mozilla GeckoView |
 | Ops | `project.sh` local orchestration, systemd + Nginx, release scripts with backup and rollback |
 
@@ -200,14 +202,16 @@ npm --prefix backen ci
 npm --prefix front ci
 mvn -B -ntp -f backen/pom.xml package
 VITE_API_BASE_URL=/api npm --prefix front run build
-npm --prefix front run preview:local
+npm --prefix front run preview:library
 ```
 
-Open <http://127.0.0.1:4173/>. The terminal prints the path to a private file with a regular test account. Each launch starts a fresh in-memory H2 database. Logs, test credentials and any task files remain in a separate `.run/workbench-*/` directory. Keep that directory private. Press Ctrl+C to stop the preview.
+Open [Moonlit](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02) or the [screening room](http://127.0.0.1:4175/media). On macOS, double-click [cinema.command](cinema.command) to start or reopen this preview after building. Press Ctrl+C in its terminal to stop it.
 
-- To explore the admin console, launch with `npm --prefix front run preview:local -- --with-admin`. The extra test account is saved in a separate owner-only file named `preview-admin.local`. Keep real credentials out of this sandbox.
-- On macOS, double-click [preview.command](preview.command) after building to reopen the running preview or start a new instance.
-- Set `SHIMMER_PREVIEW_PORT=4174` to use another port. With the server running, run `npm --prefix front run test:preview` from another terminal with the same port setting and an installed Chrome browser. Use `CHROME_PATH` for a custom Chromium executable.
+- An ordinary account starts with 600 test credits. Its initial credentials live in `.run/cinema-local/preview.local`. The local administrator uses a separate `preview-admin.local` file. Both files are owner-only. Keep credentials out of source control.
+- This profile keeps the database, cards, library and playback history across restarts. Stop the preview before backing up the whole `.run/cinema-local/` directory, including `server/` and `library/`. Use a separate profile for integration tests.
+
+- To try a temporary workspace, run `npm --prefix front run preview:local` or use [preview.command](preview.command) on macOS. Open <http://127.0.0.1:4173/>. This starts a fresh in-memory H2 database. The terminal prints the path to the test account in a private `.run/workbench-*/` folder. Append `-- --with-admin` to the npm command to include an administrator.
+- In another terminal, run `SHIMMER_PREVIEW_PORT=4175 npm --prefix front run test:preview` with Chrome installed. Match the port to your instance. Use `CHROME_PATH` to select a Chromium executable.
 - The service binds to loopback and uses its own home directory. Jobs requiring paid model credentials, a signed-in CLI or a private Zotero account will report their actual configuration errors. Try the excerpts, local references and train window without credentials. Rebuild the sample with `uv run front/scripts/build-reading-sample.py`.
 
 ### Run
@@ -236,7 +240,7 @@ Useful commands:
 ./project.sh stop              # stop everything
 ```
 
-> 💡 Just want to see the Moonlit reading UI? Start the frontend with `VITE_TAROT_MOCK=1 npm --prefix front run dev`. Draws and AI readings then use in-browser mock data and never reach the backend. Production builds do not include the mock code.
+> For Moonlit, use the [isolated preview](#isolated-local-preview) to test actual server draws and recovery. No paid model credentials are provided.
 
 ## Configuration
 
@@ -245,7 +249,8 @@ All secrets are read from the root `.env.local`, which Git ignores. [`.env.local
 | Group | Main variables | Purpose |
 | --- | --- | --- |
 | Accounts | `ROOT_USERNAME`, `ROOT_PASSWORD`, `ADMIN_KEY`, `AUTH_COOKIE_SECURE` | root bootstrap, session cookie |
-| Database | `DB_URL`, `DB_DRIVER`, `DB_USERNAME`, `DB_PASSWORD` | leave blank for H2; point to MySQL in production |
+| Database | `DB_URL`, `DB_DRIVER`, `DB_USERNAME`, `DB_PASSWORD` | H2 for development, MySQL in production |
+| Screening room | `MEDIA_STORAGE_DIR`, `MEDIA_MAX_BYTES`, `MEDIA_MAX_FILE_BYTES`, `MEDIA_MIN_FREE_BYTES` | Private media path, per-owner limit, file limit and minimum free space. The optional loopback catalogue is off by default. |
 | Library | `ZOTERO_API_KEY`, `ZOTERO_USER_ID` | Zotero sync |
 | Text model | `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_VISION_*` | OpenAI-compatible API for image translation, summaries and readings |
 | PDF translation | `BABELDOC_*`, `TRANSLATION_*` | BabelDOC command, model, chunking and resource guards |
@@ -263,7 +268,7 @@ Most models, prices, retention periods and section visibility can also be change
 │   ├── src/main/resources/ application.yml, schema.sql, deck and theme data
 │   └── scripts/            BabelDOC runner, OCR, document parsing, ppt-agent / ppt-codex workers
 ├── front/                  Vue 3 frontend
-│   ├── src/views/          pages (Publications, Translate, PptGenerate, TarotReading, Moonlit* …)
+│   ├── src/views/          pages (Publications, Translate, PptGenerate, TarotReading, Media, Moonlit* …)
 │   ├── src/components/     shared, tarot and Moonlit components
 │   └── public/             PWA, template previews, tarot assets and holographic flashcards
 ├── android/                GeckoView Android client
@@ -286,7 +291,7 @@ mvn -f backen/pom.xml test        # backend tests
 npm --prefix backen test          # PPT / HTML worker tests
 ```
 
-For real MySQL transaction behaviour, run `MatchmakingMySqlIT` against an isolated test database (see WORKFLOW). Passing on H2 does not replace MySQL verification.
+Use an [isolated MySQL instance](docs/WORKFLOW.md#验证矩阵) for transaction and migration tests, including `MatchmakingMySqlIT`, `WorkspaceRecoveryMySqlIT`, `MoonlitMySqlIT` and `MediaMySqlIT`. See the [browser test guide](docs/plans/2026-12-27-moon-cinema.md#可复现的检查) for authenticated draws, media and search.
 
 ## Deployment
 
@@ -303,7 +308,8 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for production steps, backups (always back up
 - [x] Image studio, guestbook with notifications, Android client
 - [x] Moonlit collection: 110 independent theme cards, credit draws, daily check-in
 - [x] Moonlit reading: server-side draws, upright/reversed cards, AI deep readings ([spec](docs/plans/2026-10-13-moonlit-divination.md))
-- [ ] Fully layered 3D theme assets for the remaining 21 cards ([art guidelines](docs/tarot-v2/README.md))
+- [x] Local preview of 110 card animations, portable layers and the screening room
+- [ ] Complete the separate [3D art review](docs/tarot-v2/README.md) for all Blender and GLB projects
 - [ ] Per-task container isolation and egress limits for PPTX generation, before opening it to regular users
 
 ## Contributing

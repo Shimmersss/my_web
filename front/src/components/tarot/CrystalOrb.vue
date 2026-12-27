@@ -3,7 +3,8 @@
     <div class="orb-halo"></div>
     <div class="orb-orbit"></div>
     <div class="orb-glass">
-      <div class="orb-mist"></div>
+      <div v-if="!lit" class="orb-mist"></div>
+      <canvas ref="canvas" class="orb-depth" @webglcontextlost.prevent="contextLost" @webglcontextrestored="connectLens" />
       <div :key="mood.id" class="orb-vision">
         <template v-if="mood.id === 'general'">
           <span class="cosmic-whorl"></span><span class="cosmic-whorl second"></span>
@@ -37,14 +38,17 @@
           <span class="dew-light"></span>
         </template>
       </div>
-      <div class="glass-reflection"></div><div class="glass-rim"></div>
+      <div v-if="!lit" class="glass-reflection"></div><div class="glass-rim"></div>
     </div>
-    <span class="orb-pedestal"></span>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
+import { createOrbLight } from "@/components/divination/orbLight";
+
+const { reducedMotion } = useMoonMotion();
 const props = defineProps({ topicId: { type: String, default: "general" }, charge: { type: [String, Number], default: 0 } });
 const moods = {
   general: { id: "general", color: "#c9b5ff", soft: "#7c60c84d" },
@@ -56,29 +60,102 @@ const moods = {
 };
 const mood = computed(() => moods[props.topicId] || moods.general);
 const connectionPoints = [[22, 37], [50, 22], [78, 37], [68, 70], [32, 70]];
-const orb = ref(null), paused = ref(false);
-let observer = null, onScreen = true;
-function updatePause() { paused.value = document.hidden || !onScreen; }
+const orb = ref(null), canvas = ref(null), paused = ref(false), lit = ref(false);
+const rgb = computed(() => mood.value.color.slice(1).match(/../g).map(component => parseInt(component, 16) / 255));
+const view = { time: 0, x: 0, y: 0, color: [...rgb.value], charge: 0 };
+const cursor = [0, 0];
+let observer = null, onScreen = true, bounds = null, lens = null, frame = 0, previous = 0;
+
+function draw(now) {
+  frame = 0;
+  if (!lens || paused.value) return;
+  const still = reducedMotion.value;
+  if (still || !previous || now - previous > 1000 / 26) {
+    if (!still && previous) view.time += Math.min(90, now - previous);
+    const mix = still ? 1 : .15;
+    view.x += ((still ? 0 : cursor[0]) - view.x) * mix;
+    view.y += ((still ? 0 : cursor[1]) - view.y) * mix;
+    view.color = view.color.map((v,i) => v + (rgb.value[i] - v) * mix);
+    view.charge += (Number(props.charge) - view.charge) * mix;
+    lens.draw(view);
+    previous = now;
+  }
+  if (!still) frame = requestAnimationFrame(draw);
+}
+function invalidate() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  previous = 0;
+  if (lens && !paused.value) frame = requestAnimationFrame(draw);
+}
+function measure() {
+  if (!canvas.value) return;
+  const diameter = canvas.value.clientWidth;
+  if (!diameter) return;
+  const size = Math.min(476, Math.round(diameter * Math.min(2, window.devicePixelRatio || 1)));
+  if (size !== canvas.value.width) {
+    canvas.value.width = size;
+    canvas.value.height = size;
+    invalidate();
+  }
+}
+function tilt(event) {
+  if (paused.value || reducedMotion.value || !lens) return;
+  const rect = canvas.value.getBoundingClientRect();
+  if (!rect.width) return;
+  cursor[0] = Math.max(-1, Math.min(1, (event.clientX - rect.left) / rect.width * 2 - 1));
+  cursor[1] = Math.max(-1, Math.min(1, 1 - (event.clientY - rect.top) / rect.height * 2));
+}
+function connectLens() {
+  if (!canvas.value) return;
+  lens = createOrbLight(canvas.value);
+  lit.value = Boolean(lens);
+  invalidate();
+}
+function contextLost() {
+  lens = null;
+  lit.value = false;
+  invalidate();
+}
+function updatePause() {
+  paused.value = document.hidden || !onScreen;
+  invalidate();
+}
+watch(reducedMotion, invalidate);
+watch([rgb, () => props.charge], () => { if (reducedMotion.value) invalidate(); });
 function particleStyle(index) { return { '--i': index, '--x': `${18 + (index * 31) % 66}%`, '--y': `${20 + (index * 19) % 63}%` }; }
 onMounted(() => {
+  measure();
+  connectLens();
+  bounds = new ResizeObserver(measure);
+  bounds.observe(canvas.value);
   document.addEventListener("visibilitychange", updatePause);
+  document.addEventListener("pointermove", tilt, { passive: true });
   observer = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; updatePause(); });
   observer.observe(orb.value); updatePause();
 });
-onBeforeUnmount(() => { observer?.disconnect(); document.removeEventListener("visibilitychange", updatePause); });
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  bounds?.disconnect();
+  document.removeEventListener("visibilitychange", updatePause);
+  document.removeEventListener("pointermove", tilt);
+  cancelAnimationFrame(frame);
+  lens?.dispose();
+  lens = null;
+});
 </script>
 
 <style scoped>
-.crystal-orb { --charge: 0; position: relative; width: min(232px, 100%); aspect-ratio: 1; isolation: isolate; }
+.crystal-orb { --charge: 0; position: relative; width: 100%; aspect-ratio: 1; isolation: isolate; }
 .orb-halo { position: absolute; inset: -12%; border-radius: 50%; background: radial-gradient(circle, var(--orb-soft), transparent 68%); opacity: calc(.65 + var(--charge) * .35); animation: crystal-breathe 6s ease-in-out infinite; }
 .orb-orbit { position: absolute; inset: 7%; border: 1px solid var(--orb-soft); border-top-color: var(--orb-color); border-radius: 50%; transform: rotate(-25deg); animation: orbit-turn 22s linear infinite; }
 .orb-glass { position: absolute; inset: 15%; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 38% 28%, #bfc6f633, #0f1830 68%, #060b1e); border: 1px solid #dedcff5e; box-shadow: inset -12px -14px 23px #02091bd9, inset 7px 9px 20px #f7efff22, 0 0 24px var(--orb-soft); }
 .orb-mist { position: absolute; inset: -12%; border-radius: 50%; background: radial-gradient(ellipse at 50% 75%, var(--orb-soft), transparent 60%), conic-gradient(from 40deg, transparent, var(--orb-soft), transparent 55%, #ffffff0d, transparent); filter: blur(9px); animation: mist-turn 24s linear infinite; }
-.orb-vision { position: absolute; inset: 0; }
+.orb-depth { position:absolute; inset: 0; width:100%; height:100%; display: block; }
+.orb-vision { position: absolute; inset: 4%; mix-blend-mode: screen; }
 .orb-vision span { position: absolute; }
 .glass-reflection { position: absolute; left: 18%; top: 11%; width: 36%; height: 18%; border-radius: 50%; background: linear-gradient(145deg, #fff9efba, #ffffff0d); filter: blur(2px); transform: rotate(-32deg); opacity: .5; }
 .glass-rim { position: absolute; inset: 3%; border-radius: 50%; border-top: 1px solid #ffffff69; border-left: 1px solid #fff2; box-shadow: inset 0 -5px 14px var(--orb-soft); }
-.orb-pedestal { position: absolute; left: 26%; right: 26%; bottom: 10%; height: 8%; border-radius: 50%; border-bottom: 2px solid #d2b98688; background: radial-gradient(ellipse, var(--orb-soft), #0a102000 70%); box-shadow: 0 9px 20px #0006; }
 .cosmic-whorl { inset: 27% 13%; border: 1px solid var(--orb-color); border-radius: 50%; transform: rotate(-32deg); box-shadow: 0 0 9px var(--orb-soft); animation: cosmic-tilt 8s ease-in-out infinite alternate; }
 .cosmic-whorl.second { inset: 14% 29%; animation-delay: -4s; }
 .guiding-star { left: 42%; top: 35%; color: #fff4d5; font-size: 32px; text-shadow: 0 0 17px var(--orb-color); animation: glimmer 4s ease-in-out infinite; }
@@ -121,6 +198,5 @@ onBeforeUnmount(() => { observer?.disconnect(); document.removeEventListener("vi
 @keyframes sprout-sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @keyframes leaf-sway { 50% { translate: 0 -3px; } }
 .paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
-@media (max-width: 760px) { .crystal-orb { width: 164px; } }
 @media (prefers-reduced-motion: reduce) { .crystal-orb *, .crystal-orb *::before, .crystal-orb *::after { animation: none !important; } }
 </style>

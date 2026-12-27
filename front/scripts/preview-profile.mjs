@@ -1,0 +1,178 @@
+// Local-only state. Never derive keys from or read a user's development/production environment.
+import { createHash, randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+export const password = () => randomBytes(16).toString('hex')
+const unix = process.platform !== 'win32'
+const noFollow = constants.O_NOFOLLOW || 0
+const privateJson = 'initializing.local'
+
+async function check(file, { directory = false, privateMode = false } = {}) {
+  let stat
+  try { stat = await fs.lstat(file) }
+  catch (e) {
+    if (e.code === 'ENOENT') return false
+    throw e
+  }
+  if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1) ||
+      (unix && (stat.uid !== process.getuid() || (privateMode && (stat.mode & 0o077))))) {
+    throw new Error('请使用独立的本机预览文件和私有目录。已保留原文件 ' + file)
+  }
+  return true
+}
+
+async function directory(dir, privateMode) {
+  if (!await check(dir, { directory:true, privateMode })) await fs.mkdir(dir, { mode:0o700 })
+}
+
+export async function readPrivate(file) {
+  if (!await check(file, { privateMode:true })) return null
+  const input = await fs.open(file, constants.O_RDONLY | noFollow)
+  try {
+    return JSON.parse(await input.readFile('utf8'))
+  } catch {
+    throw new Error('本地预览账号文件不完整。已保留原文件 ' + file)
+  } finally { await input.close() }
+}
+
+// A power loss between link() and unlink() leaves two names for the same
+// fully written inode. Finish only that publication, inside this private
+// profile. A link elsewhere, a symlink or any other file still fails check().
+async function readPublished(file) {
+  const info = await fs.lstat(file, { bigint:true }).catch(error => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (info?.isFile() && info.nlink === 2n && info.ino !== 0n &&
+      (!unix || (info.uid === BigInt(process.getuid()) && !(info.mode & 0o077n)))) {
+    const dir = path.dirname(file)
+    const prefix = path.basename(file) + '.'
+    for (const name of await fs.readdir(dir)) {
+      if (!name.startsWith(prefix) || !/^[a-f0-9]{32}\.tmp$/.test(name.slice(prefix.length))) continue
+      const candidate = path.join(dir,name)
+      const other = await fs.lstat(candidate, { bigint:true })
+      if (other.isFile() && other.dev === info.dev && other.ino === info.ino && other.nlink === 2n) {
+        await fs.unlink(candidate)
+        break
+      }
+    }
+  }
+  return readPrivate(file)
+}
+
+// Publish only complete records. An interrupted first launch can resume after any of
+// the Java startup, account creation, or per-account file publication steps.
+async function publish(file, record) {
+  const temp = file + '.' + password() + '.tmp'
+  const out = await fs.open(temp, 'wx', 0o600)
+  try {
+    await out.writeFile(JSON.stringify(record, null, 2) + '\n')
+    await out.sync()
+  } finally { await out.close() }
+  try { await fs.link(temp, file) }
+  finally { await fs.unlink(temp) }
+}
+
+export async function prepareProfile(run, library, profile, withAdmin) {
+  if (library && !/^cinema-[a-z0-9-]{1,32}$/.test(profile)) throw new Error('本地资料库名称不符合要求')
+  await directory(run, false)
+  const home = library ? path.join(run, profile) : await fs.mkdtemp(path.join(run, 'workbench-'))
+  const cwd = path.join(home, 'server')
+  const tmp = path.join(home, 'tmp')
+  await directory(home, true)
+  await directory(cwd, true)
+  await directory(tmp, true)
+  for (const dir of ['library', '.run', '.codex']) await check(path.join(home, dir), { directory:true })
+  const logPath = path.join(home, 'server.log')
+  const runtime = path.join(home, 'runtime.jar')
+  await check(runtime)
+  await check(logPath, { privateMode:true })
+  const database = await check(path.join(cwd, 'cinema.mv.db'))
+  for (const name of ['cinema.trace.db', 'cinema.lock.db', 'cinema.tempFile', 'cinema.newFile']) {
+    await check(path.join(cwd, name))
+  }
+  // A different profile may reuse this port and the same numeric account IDs.
+  const stat = await fs.stat(home, { bigint:true })
+  const instance = createHash('sha256').update([home, stat.dev, stat.ino, stat.birthtimeNs].join('/')).digest('hex').slice(0, 24)
+  const memberPath = path.join(home, 'preview.local')
+  const adminPath = path.join(home, 'preview-admin.local')
+  const pendingPath = path.join(home, privateJson)
+  const member = await readPublished(memberPath)
+  const admin = await readPublished(adminPath)
+  let pending = await readPublished(pendingPath)
+  const problem = () => new Error('本地账号记录与资料库不匹配。已保留所有文件，请检查目录 ' + home)
+  const valid = (user, name) => user?.username === name && /^[a-f0-9]{32}$/.test(user?.password)
+  if ((member && !valid(member, 'station')) || (admin && !valid(admin, 'root'))) throw problem()
+  if (pending) {
+    if (!valid(pending.member, 'station') || !valid(pending.root, 'root') || typeof pending.withAdmin !== 'boolean' ||
+        (member && member.password !== pending.member.password) || (admin && admin.password !== pending.root.password)) {
+      throw problem()
+    }
+  } else if (database || member || admin) {
+    if (!database || !member) throw problem()
+  } else {
+    pending = {
+      root: { username:'root', password:password() },
+      member: { username:'station', password:password() },
+      withAdmin
+    }
+    await publish(pendingPath, pending)
+  }
+  return {
+    home, cwd, tmp, runtime, logPath, instance, pending, database,
+    async logStream() {
+      const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | noFollow
+      return (await fs.open(logPath, flags, 0o600)).createWriteStream()
+    },
+    async finish() {
+      if (pending) {
+        if (!member) await publish(memberPath, pending.member)
+        if (!admin && pending.withAdmin) await publish(adminPath, pending.root)
+        await fs.unlink(pendingPath)
+      }
+      return { account:memberPath, admin:withAdmin && (admin || pending?.withAdmin) ? adminPath : null }
+    }
+  }
+}
+
+// Only an explicit launch flag can enable the loopback catalogue. Do not inherit
+// any user's desktop token, external URLs or credentials from shell variables.
+export async function desktopCatalogue(home) {
+  const filename = path.join(home, 'desktop.local')
+  const source = await readPrivate(filename)
+  if (!Number.isInteger(source?.port) || source.port < 1024 || source.port > 65535 ||
+      typeof source.token !== 'string' || !/^[!-~]{8,512}$/.test(source.token)) {
+    throw new Error('请在私有文件 ' + filename + ' 中配置本机片单的 port 和 token')
+  }
+  return { MEDIA_DESKTOP_PORT:String(source.port), MEDIA_DESKTOP_TOKEN:source.token }
+}
+
+// Only this loopback preview injects the instance ID. It is a namespace, never an access credential.
+export function previewInstance(front, instance, headers) {
+  return {
+    name: 'shimmer-preview-instance',
+    configurePreviewServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const pathname = (req.url || '/').split('?')[0]
+        if (pathname.startsWith('/api/')) {
+          const expected = req.headers['x-shimmer-instance']
+          if (expected && expected !== instance) {
+            res.writeHead(409, { 'Content-Type':'application/json', 'Cache-Control':'no-store' })
+            res.end(JSON.stringify({ code:409, message:'当前端口已切换资料库，请刷新页面。' }))
+            return
+          }
+        } else if (['GET', 'HEAD'].includes(req.method) && (pathname === '/index.html' || !pathname.includes('.'))) {
+          try {
+            const html = await fs.readFile(path.join(front, 'dist/index.html'), 'utf8')
+            res.writeHead(200, { ...headers, 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store' })
+            res.end(html.replace('<html ', '<html data-shimmer-instance="' + instance + '" '))
+          } catch (error) { next(error) }
+          return
+        }
+        next()
+      })
+    }
+  }
+}

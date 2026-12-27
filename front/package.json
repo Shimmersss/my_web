@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "prepare:pptd-editor": "node scripts/prepare-pptd-editor.mjs",
-    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run test:workbench && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
+    "build": "npm run prepare:pptd-editor && node ../backen/scripts/check_html_template_previews.mjs && npm run check:navigation && npm run test:workbench && npm run check:matchmaking-trial && npm run test:tarot-reading && npm run test:moon && npm run test:media && npm run test:task-poller && npm run check:android-webview && vite build && npm run check:pwa && npm run test:pwa-check && npm run check:pdf-preview -- --dist dist",
     "check:navigation": "node scripts/check-navigation.mjs",
     "check:matchmaking-trial": "node scripts/check-matchmaking-trial.mjs",
     "check:pwa": "node scripts/check-pwa.mjs dist",
@@ -18,6 +18,16 @@
     "test:preview": "node scripts/verify-preview.mjs",
     "test:workbench": "node --test scripts/workbench.test.mjs scripts/bibliography.test.mjs",
     "test:task-poller": "node --test scripts/task-poller.test.mjs scripts/request.test.mjs",
+    "preview:library": "node scripts/preview-local.mjs --library --with-admin",
+    "test:moon": "node --test scripts/moon-cinema.test.mjs scripts/moon-selection.test.mjs scripts/preview-profile.test.mjs",
+    "test:moon:draw": "node scripts/moon-draw.browser.mjs",
+    "test:moon:gallery": "node scripts/moon-gallery.browser.mjs",
+    "test:moon:depth": "node scripts/moon-depth.browser.mjs",
+    "test:moon:effects": "node scripts/moon-effects.browser.mjs",
+    "test:media": "node --test scripts/media.test.mjs scripts/media-state.test.mjs",
+    "test:media:accounts": "node scripts/media-accounts.mjs",
+    "test:media:browser": "node scripts/media-browser.mjs",
+    "test:media:seasons": "node scripts/media-seasons.browser.mjs",
     "test:tarot-reading": "node --test scripts/tarot-reading.test.mjs"
   },
   "dependencies": {

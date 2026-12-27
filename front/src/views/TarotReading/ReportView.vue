@@ -2,54 +2,33 @@
   <div class="tarot-page">
     <CelestialBackdrop />
     <div class="tarot-shell">
-      <p v-if="error" class="tarot-notice error" role="alert">
-        {{ error }} <router-link class="tarot-text-button" to="/tarot-reading">返回月下占卜</router-link>
-      </p>
-      <p v-else-if="loading" class="tarot-notice" role="status">正在展开占卜报告…</p>
-      <TarotReadingReport v-else-if="report" :report="report" @delete="deleteReport" />
+      <section v-if="!report" class="report-state">
+        <AstrolabeSigil />
+        <h1>占卜报告</h1>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <p v-else-if="loading" role="status">正在展开占卜报告…</p>
+        <button v-if="retryable" class="tarot-button primary" type="button" @click="loadReport">重新读取报告</button>
+        <router-link class="tarot-button quiet" to="/tarot-reading">返回月下占卜</router-link>
+      </section>
+      <p v-else-if="error" class="tarot-notice error" role="alert">{{ error }}</p>
+      <TarotReadingReport v-if="report" :key="report.id" :report="report" :deleting="deleting" @delete="deleteReport" />
     </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { deleteMatchmakingReport, getMatchmakingReport } from "@/api/tarotReading";
-import { useAuthStore } from "@/stores/auth";
-import { trialDeleteWarning } from "@/utils/matchmakingTrial";
-import { TAROT_READING_VERSION } from "@/utils/tarotReading";
+import { useReport } from "./useReport";
+import AstrolabeSigil from "@/components/tarot/AstrolabeSigil.vue";
 import CelestialBackdrop from "@/components/tarot/CelestialBackdrop.vue";
 import TarotReadingReport from "./TarotReadingReport.vue";
 import "@/styles/tarot-reading.scss";
 
-const route = useRoute();
-const router = useRouter();
-const auth = useAuthStore();
-const loading = ref(true), error = ref(""), report = ref(null);
-
-onMounted(async () => {
-  try {
-    const response = await getMatchmakingReport(route.params.reportId);
-    // Reports saved before 月下占卜 keep their own read-only viewer until they expire.
-    if (response.data?.reportVersion !== TAROT_READING_VERSION) {
-      await router.replace(`/tarot-reading/legacy/${route.params.reportId}`);
-      return;
-    }
-    report.value = response.data;
-  } catch (e) {
-    error.value = e.message || "报告加载失败";
-  } finally {
-    loading.value = false;
-  }
-});
-
-async function deleteReport() {
-  if (!window.confirm(trialDeleteWarning(auth.isMatchmakingTrial))) return;
-  try {
-    await deleteMatchmakingReport(route.params.reportId);
-    await router.push("/tarot-reading");
-  } catch (e) {
-    error.value = e.message || "删除失败";
-  }
-}
+const { loading, error, report, deleting, retryable, loadReport, deleteReport } = useReport();
 </script>
+
+<style scoped>
+.report-state { min-height: 62svh; display: grid; justify-items: center; align-content: center; gap: 14px; text-align: center; }
+.report-state .astrolabe { width: min(164px,54%); margin-bottom: 12px; }
+.report-state h1 { margin: 0; font: 500 clamp(26px,4vw,36px)/1.4 var(--tarot-type); letter-spacing: .12em; }
+.report-state p { margin: 0 0 12px; color: #d3e1f6; text-shadow: 0 1px 6px #041125; }
+</style>

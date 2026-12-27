@@ -1,45 +1,53 @@
 <template>
-  <svg class="astrolabe" :class="{ active }" viewBox="0 0 300 300" aria-hidden="true" focusable="false">
+  <svg class="astrolabe" :class="{ active }" viewBox="-256 -256 512 512" aria-hidden="true" focusable="false" fill="none">
     <defs>
-      <radialGradient :id="`${uid}-core`" cx="50%" cy="46%" r="55%">
-        <stop offset="0" stop-color="#fff6d8" />
-        <stop offset=".55" stop-color="#e3c27c" />
-        <stop offset="1" stop-color="#a47c3c" />
+      <linearGradient :id="uid + '-brass'" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#d49e51" />
+        <stop offset=".24" stop-color="#fff4c8" />
+        <stop offset=".5" stop-color="#b68047" />
+        <stop offset=".7" stop-color="#ffecb5" />
+        <stop offset="1" stop-color="#cc975c" />
+      </linearGradient>
+      <radialGradient :id="uid + '-light'">
+        <stop stop-color="#fffcea" />
+        <stop offset=".08" stop-color="#ffe3a2" />
+        <stop offset=".35" stop-color="#ffbe6a" stop-opacity=".35" />
+        <stop offset="1" stop-color="#ffbe6a" stop-opacity="0" />
       </radialGradient>
-      <radialGradient :id="`${uid}-halo`" cx="50%" cy="50%" r="50%">
-        <stop offset="0" stop-color="#f5d996" stop-opacity=".34" />
-        <stop offset="1" stop-color="#f5d996" stop-opacity="0" />
-      </radialGradient>
-      <path :id="`${uid}-ring`" d="M150 6 a144 144 0 1 1 -0.01 0" />
+      <path :id="uid + '-star'" d="M0-14 C1-4 2-2 9 0 C2 2 1 4 0 14 C-1 4-2 2-9 0 C-2-2-1-4 0-14" />
     </defs>
-    <circle class="halo" cx="150" cy="150" r="148" :fill="`url(#${uid}-halo)`" />
-    <circle class="charge-ring" cx="150" cy="150" r="153" />
-    <g class="ring ring-text">
-      <text><textPath :href="`#${uid}-ring`">{{ RING_TEXT }}</textPath></text>
-    </g>
-    <g class="ring ring-zodiac">
-      <circle cx="150" cy="150" r="138" />
-      <circle cx="150" cy="150" r="117" />
-      <line v-for="tick in 72" :key="`t${tick}`" x1="150" y1="12" x2="150" :y2="tick % 6 === 0 ? 22 : 17" :transform="`rotate(${tick * 5} 150 150)`" />
-      <text v-for="(sign, index) in zodiac" :key="sign" x="150" y="134" :transform="`rotate(${index * 30 + 15} 150 150) translate(0 -${106})`">{{ sign }}</text>
-    </g>
-    <g class="ring ring-arcana">
-      <circle cx="150" cy="150" r="100" />
-      <circle cx="150" cy="150" r="88" stroke-dasharray="2 5" />
-      <g v-for="index in 22" :key="`a${index}`" :transform="`rotate(${(index - 1) * (360 / 22)} 150 150)`">
-        <line x1="150" y1="50" x2="150" y2="58" />
-        <circle cx="150" cy="64" r="1.6" class="dot" />
+    <g :stroke="brass" stroke-width=".85" vector-effect="non-scaling-stroke">
+      <circle r="238" opacity=".43" />
+      <circle r="232" stroke-width="1.2" opacity=".75" />
+      <circle r="207" opacity=".5" />
+      <circle r="200" stroke-dasharray=".7 3" opacity=".88" />
+      <circle r="160" stroke-opacity=".62" />
+      <circle r="156" stroke-opacity=".35" />
+      <g class="spin">
+        <path :d="tickPath" opacity=".7" stroke-width="1" />
+        <path d="M0 -207 179.3 103.5 -179.3 103.5 Z M0 207 179.3 -103.5 -179.3 -103.5 Z" stroke-opacity=".34" />
+        <g v-for="n in 12" :key="n" :transform="'rotate(' + n * 30 + ')'">
+          <path d="M-4 -232 L0 -239 4 -232 0 -225 Z" fill="#caa66c" stroke="none" />
+          <circle cy="-200" r="1.6" fill="#fbdda4" stroke="none" />
+        </g>
+      </g>
+      <g class="spin reverse">
+        <ellipse v-for="n in 3" :key="n" :transform="'rotate(' + n*60 + ')'" rx="188" ry="116" stroke-opacity=".5" />
+        <g v-for="n in 6" :key="n" :transform="'rotate(' + (n*60+30) + ')'">
+          <path d="M-10-193Q0-198 10-193 M0-197V-158" stroke-opacity=".56" />
+          <use :href="'#'+uid+'-star'" transform="translate(0 -177) scale(.62)" stroke="none" fill="#f8dda1" />
+        </g>
       </g>
     </g>
-    <g class="ring ring-star">
-      <polygon :points="triangle(0)" />
-      <polygon :points="triangle(180)" />
-      <circle cx="150" cy="150" r="58" />
+    <g class="spin beacon">
+      <g v-for="n in 3" :key="n" :transform="'rotate('+(n*120-44)+') translate(0 -232)'">
+        <circle r="24" :fill="'url(#'+uid+'-light)'" />
+        <use :href="'#'+uid+'-star'" fill="#ffefc9" />
+      </g>
     </g>
-    <g class="core">
-      <circle cx="150" cy="150" r="34" class="core-disc" />
-      <path :fill="`url(#${uid}-core)`" d="M150 124 A26 26 0 1 0 150 176 A20 22 0 1 1 150 124 Z" />
-      <path class="spark" d="M174 132 l2.6 7.4 7.4 2.6 -7.4 2.6 -2.6 7.4 -2.6 -7.4 -7.4 -2.6 7.4 -2.6 z" />
+    <g v-for="n in 4" :key="n" :transform="'rotate('+n*90+')'" stroke="#f2d599" stroke-width=".8">
+      <path d="M-29-236Q-12-237 0-252Q12-237 29-236 M-8-238 L0-246 8-238 0-230Z" />
+      <circle cy="-238" r="2.2" fill="#fff5d6" />
     </g>
   </svg>
 </template>
@@ -47,79 +55,25 @@
 <script setup>
 import { useId } from "vue";
 
-defineProps({ active: { type: Boolean, default: false } });
-const uid = `astro-${useId()}`;
-const RING_TEXT = "✦ MAJOR ARCANA ✦ MOONLIT DIVINATION ✦ 月下占卜 ✦ THE FOOL TO THE WORLD ✦ AS ABOVE, SO BELOW ✦";
-// U+FE0E forces text glyphs so platforms do not swap in colour emoji.
-const zodiac = ["♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓"].map(sign => `${sign}︎`);
-
-function triangle(offset) {
-  return [0, 120, 240].map(angle => {
-    const radians = ((angle + offset - 90) * Math.PI) / 180;
-    return `${(150 + Math.cos(radians) * 78).toFixed(1)},${(150 + Math.sin(radians) * 78).toFixed(1)}`;
-  }).join(" ");
-}
+defineProps({ active: Boolean });
+const uid = 'oracle-dial-' + useId();
+const brass = 'url(#' + uid + '-brass)';
+// One path for the 180 engraved graduations keeps the scene cheap to animate.
+const tickPath = Array.from({ length: 180 }, (_, i) => {
+  const a = i * Math.PI / 90;
+  const point = r => (Math.sin(a) * r).toFixed(2) + ' ' + (Math.cos(a) * r).toFixed(2);
+  return 'M' + point(228) + 'L' + point(i % 5 ? 223 : i % 15 ? 217 : 211);
+}).join(' ');
 </script>
 
 <style scoped>
-.astrolabe {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  color: #e0be78;
-}
-
-.astrolabe circle,
-.astrolabe line,
-.astrolabe polygon {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: .8;
-}
-
-.ring circle,
-.ring polygon { stroke-opacity: .5; }
-.ring line { stroke-opacity: .55; }
-.ring text {
-  fill: #f1d79e;
-  font: 15px/1 "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", serif;
-  text-anchor: middle;
-  opacity: .85;
-}
-.dot { fill: currentColor !important; stroke: none !important; }
-.halo { stroke: none !important; opacity: .6; transition: opacity .8s ease; }
-.charge-ring {
-  stroke-dasharray: 3 9;
-  stroke-opacity: 0;
-  transition: stroke-opacity .6s ease;
-}
-.core-disc { fill: #10172b !important; stroke-opacity: .6; }
-.spark { fill: #fff3cf; }
-
-.ring, .charge-ring, .core .spark {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-}
-.ring-text text { fill: #e9cf93; font: 600 8.6px/1 "Moonlit Serif", serif; letter-spacing: 1.6px; opacity: .7; }
-.ring-text { animation: astro-spin 90s linear infinite reverse; }
-.ring-zodiac { animation: astro-spin 160s linear infinite; }
-.ring-arcana { animation: astro-spin 110s linear infinite reverse; }
-.ring-star { animation: astro-spin 220s linear infinite; }
-.charge-ring { animation: astro-spin 30s linear infinite reverse; }
-.spark { animation: astro-twinkle 4.8s ease-in-out infinite; transform-box: fill-box; }
-
-.active .ring-zodiac { animation-duration: 18s; }
-.active .ring-arcana { animation-duration: 12s; }
-.active .ring-star { animation-duration: 26s; }
-.active .ring-text { animation-duration: 14s; }
-.active .charge-ring { stroke-opacity: .85; }
-.active .halo { opacity: 1; }
-
-@keyframes astro-spin { to { transform: rotate(360deg); } }
-@keyframes astro-twinkle { 50% { opacity: .35; transform: scale(.7); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .ring, .charge-ring, .spark { animation: none !important; }
-}
+.astrolabe { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
+.spin { transform-origin: 0 0; animation: orbit 160s linear infinite; }
+.spin.reverse { animation-duration: 104s; animation-direction: reverse; }
+.spin.beacon { animation-duration: 48s; }
+.active .spin { animation-duration: 20s; }
+.active .spin.reverse { animation-duration: 13s; }
+.active .spin.beacon { animation-duration: 6s; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>

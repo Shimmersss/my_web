@@ -88,6 +88,41 @@
         <rect x="24" y="54" width="13" height="6" rx="2" fill="#645b56"/>
       </g>
     </g>
+    <g v-else-if="name === 'Media'" stroke="#423641">
+      <path d="M31 49 22 66m21-17 10 17M37 51v13" stroke-width="3.6" />
+      <rect x="12" y="27" width="46" height="29" rx="6" fill="#724f69"/>
+      <rect x="12" y="25" width="46" height="27" rx="6" fill="#c97961"/>
+      <rect x="54" y="33" width="8" height="11" rx="2" fill="#ffdc9e"/>
+      <path d="m61 33 10-5v21l-10-5z" fill="#5c7983"/>
+      <path d="M19 41h18m-18 5h12" />
+      <circle cx="48" cy="43" r="3" fill="#ffdf99"/>
+      <g v-for="cx in [23,47]" :key="cx">
+        <circle :cx="cx" cy="20" r="12" fill="#eeb984"/>
+        <g class="reel">
+          <circle v-for="n in 4" :key="n" :cx="cx" cy="14" r="2.55" fill="#6c5251" stroke="none" :transform="'rotate(' + (n*90) + ' ' + cx + ' 20)'"/>
+          <circle :cx="cx" cy="20" r="1.5" fill="#fce8b5"/>
+        </g>
+      </g>
+      <path d="M71 38h6m-3-8 3-2m-3 18 3 2" stroke="#e6ac5c"/>
+    </g>
+    <g v-else-if="name === 'MoonlitDraw'" stroke="#683d31">
+      <path d="M9 45 29 34l40 9v10L49 66 9 57Z" fill="#cc7c53"/>
+      <path d="M9 45 29 34l40 9-20 13Z" fill="#ffdaa0"/>
+      <path d="M9 49 49 59l20-13m-60 7 40 10 20-13" stroke="#fff1c7" stroke-width="1.4"/>
+      <path d="M49 56v10"/>
+      <g transform="rotate(-13 38 29)">
+        <g class="book">
+          <rect x="22" y="10" width="32" height="43" rx="4" fill="#efab57"/>
+          <rect x="22" y="7" width="32" height="43" rx="4" fill="#ffc777"/>
+          <rect x="25.5" y="10.5" width="25" height="36" rx="2.5" fill="#b65942" stroke="#fff2c2" stroke-width="1.4"/>
+          <circle cx="38" cy="28.5" r="9" stroke="#ffe1a0" stroke-width="1.1"/>
+          <path d="M38 13Q40 26 49 28.5Q40 31 38 44Q36 31 27 28.5Q36 26 38 13Z" fill="#ffe3a5" stroke="none"/>
+          <circle cx="38" cy="28.5" r="2.1" fill="#dc7651" stroke="none"/>
+        </g>
+      </g>
+      <path class="flare" d="M62 5Q63 13 71 15Q63 17 62 25Q61 17 53 15Q61 13 62 5Z" fill="#ffe08c"/>
+      <path d="M70 25v7m-3-3.5h6M12 20v9m-4-4.5h8"/>
+    </g>
     <g v-else-if="name === 'Matchmaking'" stroke="#453e60">
       <g transform="rotate(12 40 38)">
         <rect x="20" y="9" width="40" height="56" rx="5" fill="#ac91be"/>
@@ -120,7 +155,7 @@ defineProps({ name: String })
 <style lang="scss" scoped>
 .art { display: block; width: 64px; }
 @media (prefers-reduced-motion: no-preference) {
-  .art :is(.page, .slide, .book, .plot, .flare, .pencil, .car, .fan) {
+  .art :is(.page, .slide, .book, .plot, .flare, .pencil, .car, .fan, .reel) {
     transform-box: fill-box; transform-origin: center; animation-duration: .65s;
     animation-timing-function: var(--desk-ease);
   }
@@ -132,9 +167,11 @@ defineProps({ name: String })
     .flare { animation-name: flare; }
     .pencil { animation-name: write; }
     .car { animation-name: roll; }
+    .reel { animation-name: spin-reel; }
     .fan { animation-name: fan; transform-origin: bottom; }
   }
 }
+@keyframes spin-reel { to { transform: rotate(180deg); } }
 @keyframes leaf { 40% { transform: translate(-4px, -4px) rotate(-8deg); } }
 @keyframes slide { 40% { transform: translate(5px, -1px) rotate(6deg); } }
 @keyframes lift { 40% { transform: translateY(-7px) rotate(4deg); } }

@@ -1,0 +1,83 @@
+// All styles stay within the signed-in room, including native modal dialogs.
+.cine-room {
+  min-height: calc(100svh - 200px);
+  padding-block: clamp(14px, 2.2vw, 30px) 72px;
+  --frame-radius: clamp(16px, 1.7vw, 24px);
+
+  :where(button, input, select, textarea, a) { color: inherit; }
+  :where(button, a) {
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color .18s, color .18s, border-color .18s, box-shadow .18s, transform .24s var(--desk-ease);
+  }
+  :where(button) { border: 0; background: transparent; }
+  :where(button):disabled { cursor: default; opacity: .52; }
+  :where(button):active:enabled { transform: scale(.98); }
+  :where(h2, h3, h4, p, button, a, span, label, strong) { overflow-wrap: anywhere; }
+  :where(h2, h3, h4) { font-weight: 600; line-height: 1.45; }
+  :where(.n-icon) { flex-shrink: 0; vertical-align: middle; }
+  :where(ul, ol) { list-style: none; }
+  :where(input, textarea, select, progress) { accent-color: var(--desk-accent); }
+
+  .cine-action, .cine-bare, .cine-icon-button, .cine-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: .5em; line-height: 1.35; padding: 9px 15px; border-radius: 11px;
+    min-height: 42px; min-width: 0; max-width: 100%; font-size: 14px; font-weight: 550;
+    text-align: center; color: var(--desk-text);
+  }
+  .cine-action { background: var(--desk-surface); border: 1px solid var(--desk-border); }
+  .cine-action.primary { background: var(--desk-accent); border-color: transparent; color: var(--station-on-accent); }
+  .cine-bare { background: none; padding-inline: 7px; color: var(--desk-muted); }
+  .cine-icon-button { padding: 0; width: 40px; min-height: 40px; border-radius: 50%; flex: none; }
+  .cine-pill { padding: 6px 12px; min-height: 36px; color: var(--desk-muted); border-radius: 20px; }
+  .cine-pill[aria-pressed=true] { color: var(--desk-text); background: var(--desk-soft); }
+  .danger { color: var(--desk-accent); }
+  .cine-action.danger { background: var(--desk-tint); border-color: var(--desk-accent); }
+  @media (hover: hover) {
+    .cine-icon-button:hover:enabled, .cine-bare:hover:enabled, .cine-pill:hover:enabled,
+    .cine-action:not(.primary, .danger):hover:enabled { background-color: var(--desk-soft); color: var(--desk-accent); }
+    .cine-action.primary:hover:enabled { background-color: var(--desk-accent-hover); }
+  }
+  .cine-h2 {
+    font: 600 clamp(21px, 2vw, 27px)/1.4 var(--station-serif);
+    letter-spacing: -.025em; color: var(--desk-text);
+  }
+  .cine-caption { color: var(--desk-muted); font-size: 13px; line-height: 1.65; }
+  .cine-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .cine-field { display: grid; gap: 6px; color: var(--desk-muted); font-size: 14px; min-width: 0; }
+  .cine-field :where(input, textarea, select), .cine-select, .cine-query {
+    display: block; padding: 9px 12px; border: 1px solid var(--desk-border);
+    min-width: 0; width: 100%; color: var(--desk-text); background: var(--desk-bg);
+    font-size: 16px; line-height: 1.5; border-radius: 11px;
+  }
+  .cine-field textarea { resize: vertical; min-height: 84px; }
+  .cine-select { width: auto; font-size: 14px; min-height: 42px; max-width: 100%; }
+  .cine-query { display: flex; align-items: center; gap: 10px; color: var(--desk-muted); }
+  .cine-query input { flex: 1; width: 0; color: var(--desk-text); border: 0; outline: none; background: transparent; }
+  .cine-query:focus-within { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
+  .cine-error {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 10px 14px; border-radius: 12px; color: var(--desk-accent); background: var(--desk-tint); font-size: 14px;
+  }
+  .cine-error > span { flex: 1; min-width: 120px; }
+  .cine-error button { text-decoration: underline; min-height: 36px; text-underline-offset: 4px; }
+  .cine-note {
+    color: var(--desk-muted); background: var(--desk-soft); border-radius: 12px; padding: 14px;
+    overflow-wrap: anywhere; font-size: 14px;
+  }
+  .cards {
+    display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,355px),1fr)); gap: 18px;
+    li { min-width: 0; }
+  }
+  .cine-trim { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  .cine-meter { display: block; height: 4px; border-radius: 20px; background: var(--desk-border); overflow: hidden; }
+  .cine-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--desk-accent); }
+  .cine-hidden {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  @media (max-width: 520px) {
+    .cine-action { font-size: 14px; padding-inline: 12px; min-height: 44px; }
+    .cine-select { font-size: 16px; }
+  }
+}

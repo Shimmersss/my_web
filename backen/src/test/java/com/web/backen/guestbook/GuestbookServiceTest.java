@@ -21,6 +21,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GuestbookServiceTest {
     @Test
+    void restartingPreviewWithTheFirstIndexAlreadyPresentCompletesAllIndexes() {
+        TestServices services = newServices();
+        try {
+            services.jdbc().execute("CREATE INDEX idx_guestbook_entries_parent_created ON guestbook_entries(parent_id, created_at, id)");
+            GuestbookIndexInitializer setup = new GuestbookIndexInitializer(services.db());
+            setup.ensureIndexes();
+            setup.ensureIndexes();
+            assertEquals(4, services.jdbc().queryForObject("""
+                    SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES
+                    WHERE INDEX_NAME LIKE 'IDX_GUESTBOOK_%' AND TABLE_SCHEMA='PUBLIC'
+                    """, Integer.class));
+        } finally {
+            services.db().shutdown();
+        }
+    }
+
+    @Test
     void supportsMessagesRepliesLikesNotificationsAndCascadeDelete() throws Exception {
         TestServices services = newServices();
         Map<String, Object> message = services.service().createMessage(services.alice(), "  <b>第一条</b>\r\n留言  ");

@@ -5,6 +5,7 @@ import com.web.backen.auth.AuthService;
 import com.web.backen.auth.AuthUser;
 import com.web.backen.auth.RuntimeConfigService;
 import com.web.backen.auth.QuotaService;
+import com.web.backen.moonlit.MoonlitOwner;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -60,7 +61,17 @@ public class MatchmakingController {
         try { AuthUser user=access(request); auth.requireCsrf(request); if(user.isMatchmakingTrial()) throw new AuthException(403,"内测身份不能清空全部数据"); return ResponseEntity.ok(ok(service.deleteAll(user))); }
         catch(AuthException e) { return error(e); }
     }
-    private AuthUser access(HttpServletRequest request) { AuthUser user=auth.requireSessionUser(request); if(user.isMatchmakingTrial()){ trials.requireEnabled(user.id()); return user; } if("ROOT".equalsIgnoreCase(runtime.visibilityLevel("Matchmaking"))&&!user.isRoot()) throw new AuthException(403,"无权访问该节目"); return user; }
+    private AuthUser access(HttpServletRequest request) {
+        AuthUser user = MoonlitOwner.check(request, auth.requireSessionUser(request));
+        if (user.isMatchmakingTrial()) {
+            trials.requireEnabled(user.id());
+            return user;
+        }
+        if ("ROOT".equalsIgnoreCase(runtime.visibilityLevel("Matchmaking")) && !user.isRoot()) {
+            throw new AuthException(403, "无权访问该节目");
+        }
+        return user;
+    }
     private Map<String,Object> ok(Object data) { return Map.of("code",200,"data",data); }
     private ResponseEntity<?> error(AuthException e) { return ResponseEntity.status(e.getStatus()).body(Map.of("code",e.getStatus(),"message",e.getMessage())); }
 }

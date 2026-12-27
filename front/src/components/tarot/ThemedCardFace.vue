@@ -4,7 +4,11 @@
     :class="[`phase-${phase}`, { reversed, compact, covered: Boolean(theme) }]"
     :style="faceStyle"
   >
-    <TarotHoloCard :src="theme?.cover || fallbackSrc" :alt="alt" :compact="compact" :reversed="reversed" :title="title" :subtitle="subtitle" @image-load="imageReady = true" @image-error="imageReady = true" />
+    <TarotHoloCard ref="artwork" :key="theme?.variantId || fallbackSrc"
+      :variant-id="theme?.variantId" :src="theme?.cover || fallbackSrc" :alt="alt"
+      :compact="compact" :reversed="reversed" :title="title" :subtitle="subtitle"
+      :depth="manifest && phase === 'done' ? 'auto' : ''"
+      @image-load="imageReady = true" @image-error="imageReady = true" />
     <span v-if="theme?.lineart && phase !== 'done'" class="manifest-layer" aria-hidden="true">
       <img class="lineart" :src="theme.lineart" alt="" decoding="async" />
       <span class="lineart-tint"></span>
@@ -15,6 +19,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
 import TarotHoloCard from "@/components/matchmaking/TarotHoloCard.vue";
 
 // Moonlit covers carry a screenshot stage, so the art is cropped exactly like MoonlitCardArtwork.
@@ -32,20 +37,28 @@ const props = defineProps({
 
 const emit = defineEmits(["manifested"]);
 const imageReady = ref(false);
+const artwork = ref(null);
+defineExpose({ replay: () => artwork.value?.replay() });
 const faceStyle = computed(() => ({
   "--aura": props.theme?.aura || "#e9c983",
 }));
-const phase = ref(props.manifest && props.theme?.lineart ? "drawing" : "done");
+const { reducedMotion } = useMoonMotion();
+const phase = ref(!reducedMotion.value && props.manifest && props.theme?.lineart ? "drawing" : "done");
 const timers = [];
 watch([phase, imageReady], ([current, loaded]) => {
   if (current === "done" && loaded) emit("manifested");
 }, { flush: "post" });
 
+watch([reducedMotion, () => props.manifest], ([still, play]) => {
+  if (still || !play) {
+    timers.forEach(window.clearTimeout);
+    phase.value = "done";
+  }
+});
 onMounted(() => {
   if (phase.value !== "drawing") return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { phase.value = "done"; return; }
-  timers.push(window.setTimeout(() => { phase.value = "emerging"; }, 950));
-  timers.push(window.setTimeout(() => { phase.value = "done"; }, 2100));
+  timers.push(window.setTimeout(() => { phase.value = "emerging"; }, 600));
+  timers.push(window.setTimeout(() => { phase.value = "done"; }, 1350));
 });
 onBeforeUnmount(() => timers.forEach(window.clearTimeout));
 </script>
@@ -53,9 +66,9 @@ onBeforeUnmount(() => timers.forEach(window.clearTimeout));
 <style scoped>
 .themed-face { position: relative; width: 100%; height: 100%; }
 
-.themed-face :deep(.tarot-art) { transition: opacity .9s ease; }
-.themed-face.covered :deep(.tarot-art) { transform: translate3d(var(--art-offset-x), var(--art-offset-y), 2px) scale(1.08); }
-.themed-face.covered.reversed :deep(.tarot-art) { transform: translate3d(calc(var(--art-offset-x) * -1), calc(var(--art-offset-y) * -1), 2px) rotate(180deg) scale(1.08); }
+.themed-face :deep(.tarot-art) { transition: opacity .68s ease; }
+.themed-face.covered :deep(.tarot-art:not(.plate)) { transform: translate3d(var(--art-offset-x), var(--art-offset-y), 2px) scale(1.08); }
+.themed-face.covered.reversed :deep(.tarot-art:not(.plate)) { transform: translate3d(calc(var(--art-offset-x) * -1), calc(var(--art-offset-y) * -1), 2px) rotate(180deg) scale(1.08); }
 .themed-face.covered.compact :deep(.tarot-art) { transform: scale(1.08); }
 .themed-face.covered.compact.reversed :deep(.tarot-art) { transform: rotate(180deg) scale(1.08); }
 .phase-drawing :deep(.tarot-art) { opacity: 0; }
@@ -77,8 +90,8 @@ onBeforeUnmount(() => timers.forEach(window.clearTimeout));
 .lineart { display: block; width: 100%; height: 100%; object-fit: fill; filter: invert(1); }
 .reversed .lineart { transform: rotate(180deg); }
 .lineart-tint { position: absolute; inset: 0; background: linear-gradient(165deg, #fffbe9 8%, var(--aura) 52%, #fff1c6 92%); mix-blend-mode: multiply; }
-.phase-drawing .manifest-layer { animation: manifest-in .9s ease-out forwards; }
-.phase-emerging .manifest-layer { opacity: 1; animation: manifest-out 1.1s ease-in forwards; }
+.phase-drawing .manifest-layer { animation: manifest-in .55s ease-out forwards; }
+.phase-emerging .manifest-layer { opacity: 1; animation: manifest-out .72s ease-in forwards; }
 @keyframes manifest-in { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
 @keyframes manifest-out { to { opacity: 0; } }
 
@@ -92,7 +105,7 @@ onBeforeUnmount(() => timers.forEach(window.clearTimeout));
   mix-blend-mode: screen;
   opacity: .6;
   transform: translateY(-110%);
-  animation: scan .95s cubic-bezier(.45, 0, .25, 1) forwards;
+  animation: scan .58s cubic-bezier(.45, 0, .25, 1) forwards;
 }
 @keyframes scan { to { transform: translateY(380%); } }
 

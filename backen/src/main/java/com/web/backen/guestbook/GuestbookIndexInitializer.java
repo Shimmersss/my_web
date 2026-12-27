@@ -1,5 +1,6 @@
 package com.web.backen.guestbook;
 
+import com.web.backen.config.SchemaIndexes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -8,10 +9,7 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 
 /** Adds optional guestbook indexes without putting vendor-specific DDL in schema.sql. */
 @Component
@@ -41,16 +39,8 @@ public class GuestbookIndexInitializer {
     }
 
     private void ensureIndex(Connection connection, String table, String index, String ddl) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
-        try (ResultSet indexes = metadata.getIndexInfo(connection.getCatalog(), null, table, false, false)) {
-            while (indexes.next()) {
-                String existing = indexes.getString("INDEX_NAME");
-                if (index.equalsIgnoreCase(existing)) return;
-            }
-        }
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(ddl);
-            log.info("已创建留言板索引: {}", index);
+        if (SchemaIndexes.createIfMissing(connection, table, index, ddl)) {
+            log.info("已创建留言板索引 {}", index);
         }
     }
 }

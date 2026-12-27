@@ -23,6 +23,10 @@ class MoonlitMySqlIT {
   var admin=new JdbcTemplate(new DriverManagerDataSource(url,user,password));String db="moonlit_test_"+UUID.randomUUID().toString().replace("-","");admin.execute("CREATE DATABASE "+db);
   String host=url.substring(0,url.indexOf('/',"jdbc:mysql://".length()));var ds=new DriverManagerDataSource(host+"/"+db+"?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8",user,password);
   new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);var jdbc=new JdbcTemplate(ds);var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));var quota=new QuotaService(jdbc);quota.initializeDefaults();
+  var schema=new MoonlitSchemaMigration(jdbc);
+  assertTrue(schema.ensureHistoryIndex());
+  schema.migrate();
+  assertFalse(schema.ensureHistoryIndex());
   jdbc.update("INSERT INTO users(id,username,password_hash,role,credits) VALUES(1,'one','x','USER',100),(2,'two','x','USER',0),(3,'three','x','USER',0),(4,'legacy-daily','x','USER',0)");
   jdbc.update("INSERT INTO moonlit_collections(user_id,card_id,acquisitions) VALUES(1,'major-18',8),(2,'major-00',2)");
   var migration=new MoonlitVariantMigration(jdbc,tx);migration.migrate();migration.migrate();
@@ -48,6 +52,28 @@ class MoonlitMySqlIT {
   var spendingPool=Executors.newFixedThreadPool(4);var drawFutures=new ArrayList<Future<?>>();for(int i=0;i<4;i++)drawFutures.add(spendingPool.submit(()->service.draw(1,"credits",1)));for(var f:drawFutures)f.get(15,TimeUnit.SECONDS);spendingPool.shutdownNow();
   assertEquals(6,jdbc.queryForObject("SELECT acquisitions FROM moonlit_collections WHERE user_id=1 AND card_id='major-00-theme-05'",Integer.class));assertEquals(82,quota.balance(1));
   assertEquals(110,MoonlitDeck.catalogue().size());assertEquals(110,MoonlitDeck.catalogue().stream().map(c->c.get("dailyGuidanceZh")).distinct().count());
+  String receiptId=UUID.randomUUID().toString();
+  var confirmPool=Executors.newFixedThreadPool(4);
+  try {
+   var confirmations=new ArrayList<Future<Map<String,Object>>>();
+   for(int i=0;i<4;i++)confirmations.add(confirmPool.submit(()->service.draw(1,"credits",10,receiptId,3)));
+   var confirmed=confirmations.get(0).get(20,TimeUnit.SECONDS);
+   for(var confirmation:confirmations)assertEquals(confirmed,confirmation.get(20,TimeUnit.SECONDS));
+   assertEquals(confirmed,new MoonlitService(jdbc,tx,quota).receipt(1,receiptId));
+   assertEquals(Map.of("confirmed",false),service.receipt(2,receiptId));
+   assertEquals(52,quota.balance(1));
+   assertEquals(10,jdbc.queryForObject("SELECT COUNT(*) FROM moonlit_draw_receipts WHERE user_id=1",Integer.class));
+   var slots=(List<?>)confirmed.get("results");
+   var recent=(List<?>)service.state(1).get("history");
+   for (int i=0;i<10;i++) {
+    assertEquals(((Map<?,?>)slots.get(9-i)).get("drawId"), ((Map<?,?>)recent.get(i)).get("drawId"));
+   }
+   assertThrows(AuthException.class,()->service.draw(1,"credits",5,receiptId,3));
+   jdbc.update("UPDATE users SET enabled=FALSE WHERE id=1");
+   assertEquals(403,assertThrows(AuthException.class,()->service.draw(1,"credits",1,UUID.randomUUID().toString(),3)).getStatus());
+   assertEquals(52,quota.balance(1));
+  } finally { confirmPool.shutdownNow(); }
+  MoonlitStateChecks.concurrentClaimAndDraw(jdbc,tx,quota);
   // Keep the disposable database as verification evidence; removal requires user authorization.
   System.out.println("Moonlit MySQL checks passed; retained isolated database "+db);
  }

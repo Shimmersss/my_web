@@ -22,7 +22,7 @@
   --station-serif: 'Station Serif', 'Noto Serif SC', 'Songti SC', Georgia, serif;
 }
 
-:root.dark {
+:root.dark, .nocturne {
   color-scheme: dark;
   --desk-bg: #101924;
   --desk-surface: #192534;
@@ -42,6 +42,17 @@
   --station-teal-soft: #1b383c;
 }
 
+.nocturne {
+  --desk-bg: #0a1b2b;
+  --desk-accent: #f3d49b;
+  --desk-accent-hover: #ffe9ba;
+  --desk-tint: #302d2b;
+  --desk-border: #b5cde224;
+  background: var(--desk-bg);
+}
+.nocturne .notification-trigger { color: var(--desk-text); }
+.nocturne .notification-trigger:hover { color: var(--desk-accent); }
+:root.dark .nocturne { --desk-bg: #040c15; }
 .station-width {
   width: min(1280px, 91%);
   margin-inline: auto;

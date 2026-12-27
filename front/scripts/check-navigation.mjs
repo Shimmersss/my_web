@@ -16,6 +16,8 @@ const guest = {
 }
 const rows = visibleTools(guest, true)
 const lookup = (list, key) => list.find(item => item.key === key)
+assert.equal(lookup(rows, 'Media').needsLogin, true)
+assert.equal(findTools(rows, '资源站')[0].path, '/media')
 assert.equal(lookup(rows, 'Translate').needsLogin, true)
 assert.equal(lookup(rows, 'Matchmaking').needsLogin, false)
 for (const key of ['Contact', 'Admin', 'DownloadApp', 'ImageGenerate']) assert.ok(!lookup(rows, key))
@@ -24,7 +26,7 @@ assert.deepEqual(findTools(rows, 'ｚｏｔｅｒｏ').map(t => t.key), ['Public
 assert.equal(findTools(rows, 'star')[0].path, '/news')
 assert.equal(findTools(rows, 'ppt').length, 0)
 const trial = visibleTools({ ...guest, isLoggedIn: true, isMatchmakingTrial: true })
-for (const key of ['Translate', 'Tasks', 'MoonlitDraw', 'ImageGenerate', 'Admin']) assert.ok(!lookup(trial, key))
+for (const key of ['Translate', 'Tasks', 'Media', 'MoonlitDraw', 'ImageGenerate', 'Admin']) assert.ok(!lookup(trial, key))
 assert.ok(lookup(trial, 'Matchmaking'))
 assert.equal(findTools(trial, '极光').length, 0)
 assert.equal(findTools(rows, '  ＡＵＲＯＲＡ  ')[0].path, '/focus?window=1&sky=aurora')

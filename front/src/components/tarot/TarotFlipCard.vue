@@ -1,13 +1,12 @@
 <template>
-  <button
-    type="button"
+  <component :is="focused ? 'div' : 'button'"
+    :type="focused ? undefined : 'button'"
     class="tarot-flip-card"
-    :class="{ turned, charging, reversed: card?.orientation === 'reversed' }"
+    :class="{ turned, charging, focused, instant, reversed: card?.orientation === 'reversed' }"
     :style="{ '--aura': card?.theme?.aura || '#e9c983' }"
-    :disabled="!card || disabled"
-    
-    :aria-label="label"
-    @click="$emit('reveal')"
+    :disabled="focused ? undefined : !card || disabled"
+    :aria-label="focused ? undefined : label"
+    @click="!focused && $emit('reveal')"
   >
     <span class="charge-halo" aria-hidden="true"></span>
     <span class="flip-inner">
@@ -15,7 +14,7 @@
       <span class="flip-face flip-front">
         <ThemedCardFace
           v-if="card && turned"
-          compact
+          :compact="!focused"
           @manifested="faceManifested"
           :theme="card.theme"
           :fallback-src="cardImage(card.cardId)"
@@ -27,11 +26,13 @@
     </span>
     <span v-if="shockwave" :key="shockwave" class="shockwave" aria-hidden="true"></span>
     <GoldBurst :trigger="burst" :color="card?.theme?.aura || ''" />
-  </button>
+  </component>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useMoonMotion } from "@/composables/useMoonMotion";
+import { moonCue } from "@/composables/useMoonSound";
 import TarotCardBack from "./TarotCardBack.vue";
 import ThemedCardFace from "./ThemedCardFace.vue";
 import GoldBurst from "./GoldBurst.vue";
@@ -43,11 +44,14 @@ const props = defineProps({
   order: { type: Number, required: true },
   revealed: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
+  focused: Boolean,
+  instant: Boolean,
 });
 const emit = defineEmits(["reveal", "manifested"]);
 
 // Reveal sequence: the theme's light gathers (charging), the card turns, then the face manifests.
-const CHARGE_MS = 520;
+const { reducedMotion } = useMoonMotion();
+const CHARGE_MS = 310;
 const turned = ref(props.revealed);
 const charging = ref(false);
 const animateFace = ref(false);
@@ -61,17 +65,29 @@ function faceManifested() {
   else emit("manifested");
 }
 
-watch(() => props.revealed, (now, before) => {
-  if (!now || before !== false) { turned.value = now; return; }
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { turned.value = true; return; }
-  turnFinishesAt = performance.now() + CHARGE_MS + 850;
+// Only the actual turn in the spotlight sounds. Its miniature copy stays silent.
+watch(turned, now => { if (now && props.focused) moonCue("flip"); });
+watch([() => props.revealed, () => props.instant, reducedMotion], ([now, instant, still], [previous]) => {
+  if (!now || instant || still) {
+    timers.forEach(window.clearTimeout);
+    charging.value = false;
+    animateFace.value = false;
+    shockwave.value = 0;
+    turned.value = now;
+    return;
+  }
+  if (previous) return;
+  turnFinishesAt = performance.now() + CHARGE_MS + 700;
   charging.value = true;
   timers.push(window.setTimeout(() => {
     charging.value = false;
-    animateFace.value = true;
+    animateFace.value = props.focused;
     turned.value = true;
   }, CHARGE_MS));
-  timers.push(window.setTimeout(() => { burst.value += 1; shockwave.value += 1; }, CHARGE_MS + 420));
+  if (props.focused) timers.push(window.setTimeout(() => {
+    burst.value += 1;
+    shockwave.value += 1;
+  }, CHARGE_MS + 350));
 });
 onBeforeUnmount(() => timers.forEach(window.clearTimeout));
 
@@ -97,20 +113,23 @@ const label = computed(() => {
   cursor: pointer;
   perspective: 900px;
 }
-.tarot-flip-card:disabled, .tarot-flip-card.turned { cursor: default; }
+.tarot-flip-card:disabled, .tarot-flip-card.focused { cursor: default; }
+button.turned { cursor: zoom-in; }
+.tarot-flip-card.instant .flip-inner { transition: none; }
 .tarot-flip-card:focus-visible { outline: 3px solid #f1d18b; outline-offset: 4px; }
-.tarot-flip-card:not(:disabled):not(.turned):not(.charging):hover .flip-inner { transform: translateY(-6px); }
+button.tarot-flip-card:not(:disabled):not(.turned):not(.charging):hover .flip-inner { transform: translateY(-6px); }
 
 .charge-halo {
   position: absolute;
-  inset: -22%;
+  inset: 0;
   border-radius: 50%;
   background: radial-gradient(circle, var(--aura) 0%, transparent 62%);
   opacity: 0;
   transform: scale(.6);
   pointer-events: none;
 }
-.charging .charge-halo { animation: halo-gather .52s ease-in forwards; }
+.focused .charge-halo { inset: -18%; }
+.charging .charge-halo { animation: halo-gather .31s ease-in forwards; }
 .turned .charge-halo { opacity: .28; transform: scale(1); transition: opacity 1.4s ease; }
 @keyframes halo-gather { to { opacity: .75; transform: scale(1); } }
 
@@ -120,9 +139,9 @@ const label = computed(() => {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform .85s cubic-bezier(.3, .9, .25, 1);
+  transition: transform .7s cubic-bezier(.3, .9, .25, 1);
 }
-.charging .flip-inner { animation: card-tremble .52s ease-in-out; }
+.charging .flip-inner { animation: card-tremble .31s ease-in-out; }
 @keyframes card-tremble {
   0% { transform: translateY(0); }
   30% { transform: translateY(-8px) rotate(-1.5deg); }
@@ -140,7 +159,7 @@ const label = computed(() => {
   border-radius: 9px;
 }
 .flip-front { transform: rotateY(180deg); }
-.turned .flip-front::after {
+.focused.turned .flip-front::after {
   content: "";
   position: absolute;
   inset: -4px;
@@ -171,6 +190,6 @@ const label = computed(() => {
 @media (prefers-reduced-motion: reduce) {
   .flip-inner { transition: none; }
   .charging .flip-inner, .shockwave { animation: none; }
-  .turned .flip-front::after { animation: none; opacity: .5; }
+  .focused.turned .flip-front::after { animation: none; opacity: .5; }
 }
 </style>

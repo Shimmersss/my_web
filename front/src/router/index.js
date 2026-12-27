@@ -17,6 +17,12 @@ const routes = [
     meta: { title: '首页' }
   },
   {
+    path: '/media',
+    name: 'Media',
+    component: () => import('@/views/Media/index.vue'),
+    meta: { title: '放映馆', requiresLogin: true, regularOnly: true }
+  },
+  {
     path: '/tasks',
     name: 'Tasks',
     component: () => import('@/views/Tasks/index.vue'),
@@ -89,7 +95,7 @@ const routes = [
     path: '/moonlit-draw',
     name: 'MoonlitDraw',
     component: () => import('@/views/MoonlitDraw/index.vue'),
-    meta: { title: '月下抽卡' }
+    meta: { title: '月下抽卡', regularOnly: true }
   },
   {
     path: '/publications',
@@ -121,7 +127,7 @@ const router = createRouter({
   routes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
-    if (from.name === 'Admin' && to.name === 'Admin') return false
+    if (from.name === to.name && ['Admin', 'MoonlitCollection'].includes(to.name)) return false
     if (to.hash === '#quick-access') return { el: to.hash }
     return { top: 0 }
   }

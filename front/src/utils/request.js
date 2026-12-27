@@ -3,6 +3,7 @@
  */
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const previewInstance = globalThis.document?.documentElement?.dataset?.shimmerInstance
 
 export function apiUrl(path = '') {
   const suffix = String(path || '')
@@ -36,6 +37,7 @@ export function getCsrfToken() {
 async function request(url, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
+    ...(previewInstance ? { 'X-Shimmer-Instance': previewInstance } : {}),
     ...options.headers
   }
   const method = (options.method || 'GET').toUpperCase()

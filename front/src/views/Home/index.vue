@@ -12,7 +12,8 @@
             type="button" @click="selected = category">{{ category }}</button>
         </div>
       </div>
-      <TransitionGroup name="tool" tag="div" class="tool-grid" appear>
+      <TransitionGroup name="tool" tag="div" class="tool-grid"
+        :class="{ 'wide-set': shown.length >= 9 || shown.length === 5 }" appear>
         <article v-for="(tool, index) in shown" :key="tool.key" class="tool" :style="{ '--order': index }"
           @pointermove="spotlight">
           <router-link :to="tool.path" class="tool-link">
@@ -56,7 +57,7 @@ const desk = useWorkbench()
 const focus = useFocus()
 const message = useMessage()
 const selected = ref('全部')
-const tools = computed(() => desk.sorted.filter(item => !['社区', '个人'].includes(item.group) && item.key !== 'MoonlitDraw'))
+const tools = computed(() => desk.sorted.filter(item => !['社区', '个人'].includes(item.group)))
 const categories = computed(() => ['全部', ...['研究', '创作', '休闲'].filter(category => tools.value.some(t => group(t) === category)), '已固定'])
 const current = computed(() => categories.value.includes(selected.value) ? selected.value : '全部')
 const shown = computed(() => tools.value.filter(item => {
@@ -103,7 +104,7 @@ h2 { color: var(--desk-text); font-size: clamp(22px, 1.75vw, 26px); line-height:
 .tool-copy { min-width: 0; }
 .tool-copy h3 { font-size: 18px; font-weight: 650; line-height: 1.4; gap: 8px; }
 .tool-copy .n-icon { color: var(--desk-subtle); }
-.tool-copy p { font-size: 13px; color: var(--desk-muted); line-height: 1.6; margin-top: 5px; }
+.tool-copy p { font-size: 13px; color: var(--desk-muted); line-height: 1.6; margin-top: 5px; text-wrap: balance; }
 .art { margin-left: -3px; transition: transform .25s var(--desk-ease); }
 .pin { display: grid; place-items: center; border-radius: 50%; position: absolute; top: 8px; right: 8px; width: 38px; height: 38px; color: var(--desk-subtle); }
 .pin[aria-pressed=true] { color: #be741b; }
@@ -117,6 +118,12 @@ html.dark .pin[aria-pressed=true] { color: #ffc071; }
 @media (max-width: 1110px) {
   .tool-link { padding: 16px; }
   .tool-grid { gap: 12px; }
+}
+@media (min-width: 921px) {
+  .tool-grid.wide-set {
+    grid-template-columns: repeat(5, minmax(0,1fr));
+    .tool-link { padding-inline: clamp(13px, 1.35vw, 19px); }
+  }
 }
 @media (max-width: 920px) {
   .tool-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }

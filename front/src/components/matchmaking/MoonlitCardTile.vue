@@ -1,16 +1,51 @@
 <template>
-  <button class="moonlit-tile" type="button" :class="{ locked: !count }" :aria-label="label" @click="$emit('select', card)">
-    <span v-if="count" class="tile-art-frame"><img class="tile-art" :src="card.image" :alt="card.name" loading="lazy" /></span>
-    <span v-else class="locked-back" aria-hidden="true"><i>✦</i><small>未收藏</small></span>
-    <span class="tile-copy"><strong>{{ card.name }}</strong><small>NO. {{ card.number }} · {{ card.ownedThemes }} / 5 主题</small></span>
+  <button class="library-tile" type="button" :aria-label="label" @click="$emit('select', card)">
+    <span class="moon-cover">
+      <img :src="card.image" alt="" loading="lazy" decoding="async" />
+      <span v-if="marked" class="bookmark"><MoonGlyph name="save" solid /></span>
+      <span v-if="copies" class="number">{{ copies }} 张</span>
+    </span>
+    <span class="tile-name"><small>{{ group.number }}</small>{{ group.name }}</span>
+    <span v-if="subheading" class="tile-caption">{{ shortTitle(card) }}</span>
+    <span v-else-if="mine" class="tile-caption">
+      <span class="five-themes"><i v-for="theme in group.themes" :key="theme.id" :class="{ acquired: counts[theme.id] }"/></span>
+      {{ collected }} / 5
+    </span>
   </button>
 </template>
 <script setup>
 import { computed } from 'vue'
-const props = defineProps({ card: { type: Object, required: true }, count: { type: Number, default: 0 } })
+import { shortTitle } from '@/data/moonlitDeck'
+import MoonGlyph from '@/components/moon/MoonGlyph.vue'
+
+const props = defineProps({
+  group: { type: Object, required: true },
+  card: { type: Object, required: true },
+  counts: { type: Object, required: true },
+  mine: Boolean, subheading: Boolean, marked: Boolean
+})
 defineEmits(['select'])
-const label = computed(() => `查看${props.card.name}的五个主题，已收藏${props.card.ownedThemes}个主题`)
+const collected = computed(() => props.group.themes.filter(t => props.counts[t.id]).length)
+const copies = computed(() => props.group.themes.reduce((amount, t) => amount + (props.counts[t.id] || 0), 0))
+const label = computed(() => props.group.name + ' · ' + shortTitle(props.card) +
+  (props.mine ? '，已收藏 ' + collected.value + ' 个主题，共 ' + copies.value + ' 张' : '，查看五个主题'))
 </script>
 <style scoped>
-.moonlit-tile{min-width:0;padding:0;border:0;background:transparent;color:#fff9eb;cursor:pointer;text-align:center}.moonlit-tile:focus-visible{outline:3px solid #efd38d;outline-offset:5px;border-radius:13px}.tile-art-frame,.locked-back{display:block;width:100%;aspect-ratio:2/3;border-radius:10px}.tile-art-frame{overflow:hidden}.tile-art{display:block;width:100%;height:100%;object-fit:cover;transform:scale(1.08)}.locked-back{box-sizing:border-box;display:grid;place-content:center;gap:8px;border:1px solid #b99455;background:radial-gradient(circle at 50% 34%,#30395b,#11172b 68%);box-shadow:inset 0 0 0 5px #151c34,inset 0 0 0 6px #c7a86a66;color:#d9bb78}.locked-back i{font-style:normal;font-size:28px}.locked-back small{font-size:10px}.tile-copy{display:block;margin-top:9px}.tile-copy strong,.tile-copy small{display:block;overflow-wrap:anywhere}.tile-copy strong{font:500 14px/1.4 "Moonlit Serif",serif}.tile-copy small{margin-top:4px;color:#9da4bc;font-size:10px}.locked .tile-copy{color:#c8c9d3}
+.library-tile { position:relative; display:flex; flex-direction:column; align-items:stretch; width:100%; min-width:0; gap:6px; }
+.moon-cover { width:100%; border-color:#e1be806b; border-radius:9px; box-shadow:0 10px 22px #0005; transition:transform .42s var(--ease), box-shadow .4s; }
+.moon-cover::after { content:''; position:absolute; inset:-30%; pointer-events:none; background:linear-gradient(110deg,transparent 40%,#fff4cd52,transparent 60%); transform:translateX(-100%); transition:transform .73s ease; }
+.library-tile:is(:hover,:focus-visible) .moon-cover::after { transform:translateX(100%); }
+.library-tile:is(:hover,:focus-visible) .moon-cover { transform:translateY(-6px); box-shadow:0 14px 35px #0008, 0 0 25px #d7b67722; border-color:var(--honey) }
+.tile-name, .tile-caption, .five-themes { display:flex; align-items:center; justify-content:center; }
+.tile-name { margin-top:8px; gap:7px; color:var(--ivory); font:500 clamp(17px,1.42vw,22px)/1.3 var(--type); letter-spacing:.05em; }
+.tile-name small { color:var(--honey); font:12px/1 Georgia, serif; letter-spacing:.04em; }
+.tile-caption { color:var(--cool); line-height:1.45; font-size:12px; gap:11px; }
+.five-themes { gap:5px; }
+.five-themes i { width:5px; height:5px; background:#ffffff35; transform:rotate(45deg); }
+.five-themes .acquired { background:#ffe0a1; box-shadow:0 0 6px #ffcd835c; }
+.bookmark, .number { position:absolute; background:#051320db; padding:3px 8px; font-size:12px; color:var(--ivory); }
+.bookmark { top:-1px; right:8px; padding:5px 3px 3px; line-height:1; color:var(--honey); border-radius:0 0 3px 3px; }
+.bookmark svg { width:15px; }
+.number { bottom:6px; right:6px; border-radius:7px; }
+@media(max-width:380px){ .tile-name { font-size:16px } }
 </style>

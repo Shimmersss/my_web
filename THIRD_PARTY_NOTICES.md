@@ -130,6 +130,22 @@ When the matching keys are configured, the backend calls the services below; fol
 - [Tavily](https://tavily.com/)、[Semantic Scholar](https://www.semanticscholar.org/product/api) — 联网研究 / web and scholarly research
 - [Wikimedia Commons](https://commons.wikimedia.org/)、[Openverse](https://openverse.org/) — 带复用授权信息的图片检索；生成结果会保留来源与授权状态。<br>Image search with reuse metadata; outputs keep source and license status.
 
+### 放映馆 / Screening room
+
+用户提交搜索后，后端按所选目录向以下来源查询公开题录和缩略图。番组计划和 TVmaze 另有按需读取的分集目录。下列来源内容沿用各自的许可与署名，原件存储、站内分享需另核实相应权利。[检索与来源说明](docs/plans/2026-12-27-media-api.md#跨来源检索)
+
+The server queries the selected public catalogues when a viewer submits a search. Credits and rights follow each source. Check the original terms before importing or sharing media.
+
+- [Bangumi API](https://github.com/bangumi/api/blob/master/open-api/v0.yaml) / [番组计划](https://bgm.tv/)
+- [TVmaze](https://www.tvmaze.com/api#licensing) · Programme and episode metadata under CC BY-SA, linked to the source / 节目与分集题录标注来源及 CC BY-SA
+- [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) · See each file page / 以文件页许可为准
+- [NASA Image and Video Library](https://images.nasa.gov/) · [Media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+- [Internet Archive](https://archive.org/advancedsearch.php) · Check each item / 逐项核对
+
+[实现参考与取舍](docs/plans/2026-12-27-moon-cinema.md#项目参考)列出研究过的开源实现。放映馆未打包这些项目的播放器或服务端。两部内置无声短片使用[本站渲染代码](tools/cinema/README.md)生成。项目牌面、插图与音效见[素材说明](LICENSE-ASSETS.md)。
+
+The [design notes](docs/plans/2026-12-27-moon-cinema.md#项目参考) record open-source references. The player and catalogue service are implemented here. The films are locally rendered, with no music or third-party footage.
+
 ## 7. 致谢 / Acknowledgements
 
 感谢以上所有项目的作者与维护者。若你发现遗漏或许可描述有误，欢迎提交 Issue 或 PR。

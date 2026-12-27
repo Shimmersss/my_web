@@ -2,7 +2,8 @@
   <div
     ref="card"
     class="tarot-holo-card"
-    :class="{ compact, reversed }"
+    :class="{ compact, reversed, animated: !!score, still: reducedMotion }"
+    :data-variant="score ? identity : undefined"
     @pointerdown="startTouchInteraction"
     @pointerenter="setPointerPosition"
     @pointermove="setPointerPosition"
@@ -13,11 +14,17 @@
   >
     <span class="card-thickness" aria-hidden="true"></span>
     <div class="card-surface">
-      <img v-if="!imageFailed" class="tarot-art" :src="src" :alt="alt" loading="lazy" decoding="async" @load="$emit('image-load')" @error="handleImageError" />
+      <img v-if="!imageFailed" class="tarot-art" :class="{ plate: !!plate }" :srcset="plate" :src="src"
+        :alt="alt" loading="lazy" decoding="async" @load="$emit('image-load')" @error="handleImageError" />
       <span v-else class="tarot-art tarot-art-fallback" role="img" :aria-label="`${alt}加载失败`">✦</span>
+      <DepthLayers v-if="loadDepth" :key="depth" :variant-id="identity" :reversed="reversed"
+        :original="depth === 'original'" :automatic="depth === 'auto'"
+        @ready="emit('depth-ready', $event)" @error="emit('depth-error', $event)" />
       <span class="card-depth" aria-hidden="true"></span>
       <span class="foil" aria-hidden="true"></span>
-      <img v-if="!compact" class="celestial-particles" src="/tarot/layers/celestial-particles.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
+      <CardEffects v-if="score && !compact && !reducedMotion && !imageFailed" ref="movement"
+        :key="identity" :score="score" :reversed="reversed" />
+      <img v-if="!compact && !score" class="celestial-particles" src="/tarot/layers/celestial-particles.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
       <img v-if="!compact" class="relief-frame" src="/tarot/layers/relief-frame.webp" alt="" aria-hidden="true" loading="lazy" decoding="async" />
       <span class="edge-light" aria-hidden="true"></span>
       <div v-if="title || subtitle" class="card-caption">
@@ -29,21 +36,50 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
+import { scores } from "@/components/moon/effects/scores";
+import { useMoonMotion } from "@/composables/useMoonMotion";
+const CardEffects = defineAsyncComponent(() => import("@/components/moon/CardEffects.vue"));
 
-const emit = defineEmits(["image-error", "image-load"]);
+const DepthLayers = defineAsyncComponent(() => import("@/components/moon/depth/DepthLayers.vue"));
+
+const emit = defineEmits(["image-error", "image-load", "depth-ready", "depth-error"]);
 const props = defineProps({
+  variantId: { type: String, default: "" },
   src: { type: String, required: true },
   alt: { type: String, required: true },
   title: { type: String, default: "" },
   subtitle: { type: String, default: "" },
   compact: { type: Boolean, default: false },
+  depth: { type:String, default:"" },
   // Tarot reversals turn only the artwork; frame, foil and caption stay upright.
   reversed: { type: Boolean, default: false },
 });
 
+const { reducedMotion } = useMoonMotion();
+const movement = ref(null);
+const identity = computed(() => props.variantId || props.src.match(/(major-\d{2}-theme-0[1-5])\.jpg(?:\?|$)/)?.[1]);
+const score = computed(() => scores.get(identity.value));
+defineExpose({ replay: () => movement.value?.replay() });
+
 const card = ref(null);
 const imageFailed = ref(false);
+const plateFailed = ref(false);
+// Full-size, front-facing cards can use the larger print. Compact tiles, metered
+// connections requesting reduced data, and missing prints keep the original cover.
+const plate = computed(() => score.value && !props.compact && !plateFailed.value &&
+  !globalThis.navigator?.connection?.saveData
+  ? '/tarot/cinema/plates/' + identity.value + '.webp 1x'
+  : undefined);
+// Only a single featured work can opt into auto depth. Tiles and the
+// comparison grid never prefetch planes. Explicit viewing remains available.
+const loadDepth = computed(() => {
+  if (!props.depth || !score.value || props.compact) return false;
+  if (props.depth !== "auto") return true;
+  const { connection, deviceMemory } = globalThis.navigator || {};
+  return !!plate.value && !reducedMotion.value && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType)
+    && !(deviceMemory && deviceMemory < 4);
+});
 let pointerFrame = 0;
 let pendingPointer = null;
 let activeTouchId = null;
@@ -52,7 +88,7 @@ let touchDragged = false;
 let suppressNextClick = false;
 
 function reducedMotionRequested() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return reducedMotion.value;
 }
 
 function applyPointerPosition() {
@@ -95,6 +131,7 @@ function setPointerPosition(event) {
 }
 
 function startTouchInteraction(event) {
+  if (event.button === 0) movement.value?.touch(event);
   if (props.compact || event.pointerType !== "touch" || reducedMotionRequested()) return;
   suppressNextClick = false;
   activeTouchId = event.pointerId;
@@ -155,11 +192,16 @@ function resetPointerPosition() {
 }
 
 function handleImageError() {
+  if (plate.value) {
+    plateFailed.value = true;
+    return;
+  }
   imageFailed.value = true;
   emit("image-error");
 }
 
-watch(() => props.src, () => { imageFailed.value = false; });
+watch(reducedMotion, value => { if (value) resetPointerPosition(); });
+watch(() => props.src, () => { imageFailed.value = false; plateFailed.value = false; });
 watch(() => props.compact, (compact) => { if (compact) resetPointerPosition(); });
 onBeforeUnmount(() => {
   if (pointerFrame) window.cancelAnimationFrame(pointerFrame);
@@ -398,6 +440,9 @@ onBeforeUnmount(() => {
   }
 }
 
+.animated:not(.compact) .foil { opacity: .29; }
+.animated .relief-frame { opacity: .47; }
+.still, .still .card-surface { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .tarot-holo-card,
   .card-surface {

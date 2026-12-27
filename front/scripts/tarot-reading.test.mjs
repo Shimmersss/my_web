@@ -10,7 +10,8 @@ import {
   spreadProblem,
   validatePicks,
 } from "../src/utils/tarotReading.js";
-import { fanLayout, spreadSlotLayout } from "../src/utils/tarotLayout.js";
+import { drawRecovery } from "../src/views/TarotReading/drawRecovery.js";
+import { fanLayout, spreadSlotLayout, verticalNeighbor } from "../src/utils/tarotLayout.js";
 import { THEME_FAMILIES, createThemeResolver, fallbackThemeId, themeResonance } from "../src/utils/tarotThemes.js";
 
 const catalogue = JSON.parse(await readFile(new URL("../src/data/tarotReading.json", import.meta.url), "utf8"));
@@ -18,6 +19,79 @@ const variants = JSON.parse(await readFile(new URL("../src/data/moonlitVariants.
 const resolveTheme = createThemeResolver(variants);
 const legacyDeck = JSON.parse(await readFile(new URL("../../backen/src/main/resources/tarot-major-v1.json", import.meta.url), "utf8"));
 const BANNED = /婚恋|相亲|伴侣|MBTI|人格|会客厅/;
+
+// Exercise the actual reactive flow in Node. Resolve the Vite paths locally, and control
+// only the API replies so a lost selection response can be tested without a browser.
+async function readingFlow() {
+  const file = path => new URL("../src/" + path, import.meta.url).href;
+  const moduleUrl = source => "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+  const service = moduleUrl(`
+    export const api = {};
+    export const createTarotDraw = (...args) => api.start(...args);
+    export const pickTarotCards = (...args) => api.pick(...args);
+    export const getCurrentMatchmakingTarot = (...args) => api.read(...args);
+    export const readingError = (_, fallback) => fallback;
+  `);
+  const themes = (await readFile(new URL(file("data/tarotThemeLibrary.js")), "utf8"))
+    .replace('"./moonlitVariants.json"', '"' + file("data/moonlitVariants.json") + '" with { type: "json" }')
+    .replace('"@/utils/tarotThemes"', JSON.stringify(file("utils/tarotThemes.js")));
+  const source = (await readFile(new URL(file("views/TarotReading/useReadingFlow.js")), "utf8"))
+    .replace('"vue"', JSON.stringify(import.meta.resolve("vue")))
+    .replace('"@/data/tarotReading.json"', '"' + file("data/tarotReading.json") + '" with { type: "json" }')
+    .replace('"@/composables/useMoonMotion"', JSON.stringify(file("composables/useMoonMotion.js")))
+    .replace('"./drawRecovery"', JSON.stringify(file("views/TarotReading/drawRecovery.js")))
+    .replace('"@/api/tarotReading"', JSON.stringify(service))
+    .replace('"@/utils/tarotReading"', JSON.stringify(file("utils/tarotReading.js")))
+    .replace('"@/data/tarotThemeLibrary"', JSON.stringify(moduleUrl(themes)));
+  return { ...await import(moduleUrl(source)), ...await import(service) };
+}
+
+test("selection recovery keeps the viewer, and the sky follows reveal order until a final resonance", async () => {
+  const { api, useReadingFlow } = await readingFlow();
+  const flow = useReadingFlow(signal => ({ signal, owner: 37 }));
+  const shuffled = { drawId: "same-deck", state: "shuffled", spreadId: "triangle", topicId: "general", question: "下一步可以先做什么？" };
+  const cards = ["past", "present", "future"].map((position, index) => ({
+    position, cardId: "major-0" + index, themeId: "theme-0" + (index + 1), orientation: "upright",
+  }));
+  const picked = { ...shuffled, state: "picked", cards, picks: [2, 0, 1] };
+  const calls = [];
+  let saved = shuffled, attempts = 0;
+  api.start = (_, options) => { calls.push(options); return { data: shuffled }; };
+  api.read = options => { calls.push(options); return { data: { draw: saved } }; };
+  api.pick = (id, positions, options) => {
+    assert.equal(id, shuffled.drawId);
+    assert.deepEqual(positions, picked.picks);
+    calls.push(options);
+    if (++attempts === 1) throw new Error("Reply interrupted");
+    return { data: picked };
+  };
+  flow.form.question = shuffled.question;
+  await flow.beginShuffle();
+  flow.finishShuffle();
+  for (const index of picked.picks) await flow.pick({ index });
+  assert.equal(flow.recovery.value, "picks");
+  assert.equal(attempts, 1);
+  await flow.recover();
+  assert.equal(flow.phase.value, "revealing");
+  flow.reveal(2);
+  assert.equal(flow.aura.value, THEME_FAMILIES[2].aura);
+  flow.reveal(0);
+  assert.equal(flow.aura.value, THEME_FAMILIES[0].aura);
+  flow.reveal(2);
+  assert.equal(flow.aura.value, THEME_FAMILIES[0].aura);
+  flow.reveal(1);
+  assert.equal(flow.aura.value, THEME_FAMILIES[1].aura);
+  flow.restart();
+  assert.equal(flow.aura.value, "");
+  assert.ok(calls.every(({ signal }) => signal.aborted));
+  saved = { ...picked, cards: [{ ...cards[0], themeId: "theme-02" }, cards[1], cards[2]] };
+  await flow.restore();
+  assert.equal(flow.aura.value, "");
+  flow.revealAll();
+  assert.equal(flow.aura.value, THEME_FAMILIES[1].aura);
+  assert.equal(calls.length, 5);
+  assert.ok(calls.every(({ owner }) => owner === 37));
+});
 
 test("catalogue covers the 22 major arcana with both orientations", () => {
   assert.equal(catalogue.version, "tarot-reading-v1");
@@ -112,6 +186,51 @@ test("fan keeps every card reachable at desktop, 390px and 320px", () => {
   assert.equal(fanLayout(22, 334).rows, 4);
 });
 
+test("a keyboard user can reach the nearest unpicked card in the next fan row", () => {
+  for (const width of [1040, 759, 420, 419, 354, 296]) {
+    const layout = fanLayout(22, width);
+    for (const item of layout.items) {
+      for (const direction of [1, -1]) {
+        const candidates = layout.items.filter(other => other.row === item.row + direction);
+        const index = verticalNeighbor(layout, item.index, direction, new Set());
+        if (!candidates.length) {
+          assert.equal(index, null);
+          continue;
+        }
+        assert.ok(candidates.some(other => other.index === index));
+        assert.equal(Math.abs(layout.items[index].x - item.x), Math.min(...candidates.map(other => Math.abs(other.x - item.x))));
+        assert.notEqual(verticalNeighbor(layout, item.index, direction, new Set([index])), index);
+      }
+    }
+  }
+  const narrow = fanLayout(22, 296);
+  assert.equal(verticalNeighbor(narrow, 0, 1, new Set([6, 7, 8, 9, 10, 11])), 12);
+  assert.equal(verticalNeighbor(narrow, 0, 0, new Set()), null);
+});
+
+test("selection slots stay in pick order, then expand without overlap or changing identity", () => {
+  for (const spread of catalogue.spreads) {
+    for (const width of [900, 640, 397, 354, 296, 276, 240]) {
+      const hand = spreadSlotLayout(spread, width, true);
+      const table = spreadSlotLayout(spread, width);
+      assert.deepEqual(hand.slots.map(slot => slot.id), spread.positions.map(position => position.id));
+      assert.deepEqual(table.slots.map(slot => slot.id), hand.slots.map(slot => slot.id));
+      assert.ok(hand.cardHeight <= table.cardHeight);
+      for (const slot of hand.slots) {
+        assert.ok(slot.left >= 0 && slot.left + hand.cardWidth <= width);
+        assert.equal(slot.top, hand.slots[0].top);
+        if (slot.order > 0) assert.ok(slot.left >= hand.slots[slot.order - 1].left + hand.cardWidth);
+      }
+      for (const slot of table.slots) {
+        for (const other of table.slots.slice(slot.order + 1)) {
+          assert.ok(Math.abs(slot.left - other.left) >= table.cardWidth + 8
+            || Math.abs(slot.top - other.top) >= table.cardHeight + 38, `${spread.id} keeps labels clear at ${width} px`);
+        }
+      }
+    }
+  }
+});
+
 test("spread boards keep slots inside the board", () => {
   for (const spread of catalogue.spreads) {
     for (const width of [640, 334, 276]) {
@@ -185,4 +304,26 @@ test("recommendations are valid, specific to each topic, varied and refreshable"
     assert.notDeepEqual(first, recommendedQuestions(catalogue, topic.id, [], 3, () => 0.9));
   }
   assert.ok(catalogue.topics.find(topic => topic.id === "romance").examples.every(example => /恋爱|关系|亲密/.test(example)));
+});
+
+test("a lost shuffle reply can resume only the same unanswered question and ordered alternatives", () => {
+  const question = { question: "我该如何安排周末？", topicId: "general", spreadId: "choice" };
+  const options = { optionA: "爬山", optionB: "游泳" };
+  const draft = { ...question, ...options };
+  const saved = { ...question, drawId: "first", state: "shuffled", options };
+  assert.equal(drawRecovery(draft, saved), "resume");
+  assert.equal(drawRecovery(draft, null), "missing");
+  assert.equal(drawRecovery(draft, { ...saved, question: "一个旧问题" }), "missing");
+  assert.equal(drawRecovery(draft, { ...saved, state: "picked" }), "missing");
+  assert.equal(drawRecovery(draft, { ...saved, options: { optionA: "游泳", optionB: "爬山" } }), "missing");
+});
+
+test("recovering picks differentiates committed, unsaved, expired and concurrent selections", () => {
+  const draft = { drawId: "first", picks: [2, 19, 0] };
+  assert.equal(drawRecovery(draft, null), "expired");
+  assert.equal(drawRecovery(draft, { ...draft, state: "shuffled", picks: null }), "confirm");
+  assert.equal(drawRecovery(draft, { ...draft, state: "picked" }), "resume");
+  assert.equal(drawRecovery(draft, { ...draft, state: "consumed" }), "resume");
+  assert.equal(drawRecovery(draft, { ...draft, state: "picked", picks: [19, 2, 0] }), "conflict");
+  assert.equal(drawRecovery(draft, { drawId: "second", state: "shuffled" }), "replaced");
 });

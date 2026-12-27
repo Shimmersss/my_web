@@ -38,13 +38,14 @@
 | --- | --- | --- |
 | 纯 Markdown | 链接目标、命令存在性、陈旧/冲突规则、`git diff --check` | 本地归档仍受忽略；无敏感信息进入公共文件 |
 | Vue/JS/样式 | `npm --prefix front run build` | 受影响路由、桌面/移动、控制台、权限/空态/错误态。隔离预览运行时可用 `npm --prefix front run test:preview` 做游客回归 |
+| 月下动效、抽卡与放映馆 | [专项检查](plans/2026-12-27-moon-cinema.md#可复现的检查) | 动态像素、离屏释放、触控和键盘。扣费、上传、断点恢复与分享测试仅在专用隔离实例执行 |
 | Java 业务 | 定向测试，随后 `mvn -f backen/pom.xml test` | 相关API、错误码、事务与权限 |
 | Node PPT/HTML worker | `npm --prefix backen test` | 改渲染时验真实产物、预览、字体与质量报告 |
 | SQL/计费/异步任务 | Java测试 + 隔离MySQL集成 | 并发、回滚、重启、退款失败、删除竞态 |
 | Android 容器/文件链路 | Android文档中的构建与测试 | 模拟器/真机上传、下载、深链；需要时发布APK |
 | 部署流程 | shell语法、发布前完整门禁、恢复方案审查 | 按DEPLOYMENT执行线上验证 |
 
-MySQL 专项验证使用独立测试实例。设置 `WEB_TEST_MYSQL_URL`、`WEB_TEST_MYSQL_USER`、`WEB_TEST_MYSQL_PASSWORD` 后，在仓库根目录运行 `mvn -f backen/pom.xml -Dtest=MatchmakingMySqlIT,MoonlitMySqlIT,WorkspaceRecoveryMySqlIT test`。测试会创建和删除随机测试库，需要相应权限。核对测试报告中的执行数与跳过数。禁止使用生产地址或生产用户。
+MySQL 专项验证使用独立测试实例。设置 `WEB_TEST_MYSQL_URL`、`WEB_TEST_MYSQL_USER`、`WEB_TEST_MYSQL_PASSWORD` 后，在仓库根目录运行 `mvn -f backen/pom.xml -Dtest=MatchmakingMySqlIT,MoonlitMySqlIT,WorkspaceRecoveryMySqlIT,MediaMySqlIT test`。测试会创建和删除随机测试库，需要相应权限。核对测试报告中的执行数与跳过数。禁止使用生产地址或生产用户。
 
 同一代码与依赖状态下已通过的检查可以复用，记录命令和结果；后续相关改动或失败才重跑。发布脚本仍执行它要求的门禁。没有现成 lint/CI 命令就不要写“lint/CI已通过”。
 

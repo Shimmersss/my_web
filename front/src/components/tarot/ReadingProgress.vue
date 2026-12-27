@@ -1,21 +1,20 @@
 <template>
   <section class="reading-progress" :class="task.status" aria-labelledby="reading-progress-title">
     <div class="orbits" aria-hidden="true">
-      <span class="orbit orbit-1"><i></i></span>
-      <span class="orbit orbit-2"><i></i></span>
-      <span class="orbit orbit-3"><i></i></span>
-      <span class="orbit-core"></span>
+      <span class="orbit"><i /></span><span class="orbit"><i /></span><span class="orbit-core" />
     </div>
     <div class="progress-copy">
-      <p class="tarot-eyebrow">AI READING · #{{ String(task.id || "").slice(0, 8) }}</p>
-      <h2 id="reading-progress-title">{{ stageText }}</h2>
-      <div class="progress-track" role="progressbar" aria-label="AI 深度解读进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progress">
-        <span :style="{ transform: `scaleX(${progress / 100})` }"></span>
-      </div>
+      <p class="tarot-eyebrow">AI 深度解读</p>
+      <h2 id="reading-progress-title" aria-live="polite">{{ stageText }}</h2>
+      <ol v-if="!finished" class="steps" aria-label="生成进度">
+        <li v-for="(stage,i) in stages" :key="stage.id" :class="{ reached: i <= current }"
+          :aria-current="i === current ? 'step' : undefined">{{ stage.label }}</li>
+      </ol>
       <p aria-live="polite">{{ message }}</p>
       <p v-if="pollError" class="poll-error" role="status">{{ pollError }}</p>
-      <router-link v-if="task.status === 'done' && task.reportId" class="tarot-button primary" :to="`/tarot-reading/report/${task.reportId}`">打开占卜报告 <span aria-hidden="true">→</span></router-link>
     </div>
+    <router-link v-if="task.status === 'done' && task.reportId" class="tarot-button primary"
+      :to="`/tarot-reading/report/${task.reportId}`">打开占卜报告 <span aria-hidden="true">→</span></router-link>
   </section>
 </template>
 
@@ -27,59 +26,55 @@ const props = defineProps({
   pollError: { type: String, default: "" },
 });
 
-const STAGES = {
-  queued: ["正在等待星盘转动", 8],
-  preparing: ["正在整理牌阵与问题", 26],
-  writing: ["正在解读牌面的低语", 62],
-  saving: ["正在把解读收进记录", 92],
-  done: ["解读已经完成", 100],
-  error: ["这次解读没有完成", 100],
-};
-const stageText = computed(() => STAGES[props.task.stage]?.[0] || "正在准备…");
-const progress = computed(() => STAGES[props.task.stage]?.[1] ?? 0);
+const stages = [
+  { id: "queued", label: "排队", title: "正在等待解读" },
+  { id: "preparing", label: "准备", title: "正在整理牌阵与问题" },
+  { id: "writing", label: "解读", title: "正在解读各牌位的含义" },
+  { id: "saving", label: "保存", title: "正在保存占卜报告" },
+];
+const current = computed(() => stages.findIndex(stage => stage.id === props.task.stage));
+const finished = computed(() => ["error", "done"].includes(props.task.status));
+const stageText = computed(() => {
+  if (props.task.status === "done") return "解读已经完成";
+  if (props.task.status === "error") return "这次解读没有完成";
+  return stages[current.value]?.title || "正在准备…";
+});
 const message = computed(() => {
-  if (props.task.status === "error") return props.task.error || "正在处理补偿，请稍后查看。";
-  if (props.task.status === "done") return "报告已保存，你可以随时回来阅读。";
-  return "可以离开这里，服务器会继续完成解读；回来后会接着显示进度。";
+  if (props.task.status === "error") {
+    if (props.task.compensationPending) return "正在处理失败补偿，请稍后再查看。";
+    return props.task.error || "请稍后查看任务状态。";
+  }
+  if (props.task.status === "done") return "报告已保存，可在有效期内从占卜记录打开。";
+  return "关掉页面后解读会继续，下次回来可查看进度。";
 });
 </script>
 
 <style scoped>
 .reading-progress {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 26px;
-  align-items: center;
-  padding: 26px 28px;
-  border: 1px solid #e0be7866;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #141c36ee, #2a2340ee);
+  display: grid; grid-template-columns: 68px minmax(0,1fr) auto; gap: 22px;
+  align-items: center; padding: 18px clamp(16px,3vw,32px);
+  border: 1px solid var(--tarot-line); border-radius: 14px; background: var(--tarot-glass);
 }
-.orbits { position: relative; width: 120px; aspect-ratio: 1; }
-.orbit { position: absolute; border: 1px solid #e0be7855; border-radius: 50%; animation: orbit-spin linear infinite; }
-.orbit i { position: absolute; top: -4px; left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: #f6dc9c; box-shadow: 0 0 10px #f6dc9c; }
-.orbit-1 { inset: 0; animation-duration: 6s; }
-.orbit-2 { inset: 16px; animation-duration: 4.2s; animation-direction: reverse; }
-.orbit-2 i { background: #c8bcff; box-shadow: 0 0 10px #c8bcff; }
-.orbit-3 { inset: 32px; animation-duration: 2.8s; }
-.orbit-core { position: absolute; inset: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6d8, #e0be78 60%, #8f6a2f); }
+.orbits { position: relative; width: 100%; aspect-ratio: 1; }
+.orbit { position: absolute; inset: 0; border: 1px solid #e0be7855; border-radius: 50%; animation: orbit-spin 7s linear infinite; }
+.orbit i { position: absolute; top: -3px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: #f6dc9c; box-shadow: 0 0 10px #f6dc9c; }
+.orbit:nth-child(2) { inset: 18%; animation: orbit-spin 4.2s linear infinite reverse; }
+.orbit:nth-child(2) i { background: #c8bcff; box-shadow: 0 0 10px #c8bcff; }
+.orbit-core { position: absolute; inset: 34%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6d8, #e0be78 60%, #8f6a2f); }
 .done .orbit, .error .orbit { animation-play-state: paused; }
 .error .orbit-core { background: radial-gradient(circle at 40% 35%, #ffe2d8, #c97a6c 60%, #6d3530); }
 @keyframes orbit-spin { to { transform: rotate(360deg); } }
-
-.progress-copy h2 { margin: 0; color: #fff4dc; font: 500 25px/1.3 "Moonlit Serif", serif; }
-.progress-copy p:not(.tarot-eyebrow) { margin: 12px 0 0; color: #c7cbd8; font-size: 14px; line-height: 1.7; }
-.progress-track { height: 6px; margin-top: 16px; overflow: hidden; border-radius: 99px; background: #ffffff14; }
-.progress-track span { display: block; height: 100%; background: linear-gradient(90deg, #8f7cff, #f6dc9c); transform-origin: left; transition: transform .6s ease; }
-.poll-error { color: #f2c9a8 !important; }
-.progress-copy .tarot-button { display: inline-flex; margin-top: 16px; }
-
-@media (max-width: 600px) {
-  .reading-progress { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 22px 18px; }
-  .progress-copy { width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orbit { animation: none; }
-  .progress-track span { transition: none; }
+.progress-copy h2 { margin: 0; font: 500 20px/1.35 var(--tarot-type); }
+.progress-copy p:not(.tarot-eyebrow) { margin: 7px 0 0; color: var(--tarot-muted); font-size: 13px; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: #a8bad2; }
+.steps li { display: flex; align-items: center; gap: 8px; }
+.steps li:not(:first-child)::before { content: ""; width: clamp(8px,2vw,26px); height: 1px; background: currentColor; }
+.steps li.reached { color: #f0d199; }
+.steps li[aria-current] { color: white; font-weight: 600; }
+.progress-copy .poll-error { color: #f2c9a8 !important; }
+@media(max-width: 640px) {
+  .reading-progress { grid-template-columns: 42px minmax(0,1fr); gap: 12px; padding: 14px 12px; }
+  .reading-progress .tarot-button { grid-column: 1/-1; }
+  .progress-copy h2 { font-size: 17px; }
 }
 </style>

@@ -14,14 +14,26 @@ export function sampleThemedCards(count = 3) {
   });
 }
 
-/** Warms the cover and line art of picked cards so the reveal never waits on the network. */
-export function preloadThemes(themes) {
+/** Warm covers first. Full-resolution line art is decorative and unused in still mode. */
+export function preloadThemes(themes, { animate = true } = {}) {
   if (typeof Image === "undefined") return;
+  const pending = new Set();
+  const warmLineart = animate && !globalThis.navigator?.connection?.saveData;
   themes.filter(Boolean).forEach(theme => {
-    [theme.cover, theme.lineart].filter(Boolean).forEach(src => {
+    [theme.cover, warmLineart && theme.lineart].filter(Boolean).forEach(src => {
       const image = new Image();
       image.decoding = "async";
+      if (src === theme.lineart) image.fetchPriority = "low";
+      pending.add(image);
+      image.onload = image.onerror = () => pending.delete(image);
       image.src = src;
     });
   });
+  return () => {
+    for (const image of pending) {
+      image.onload = image.onerror = null;
+      image.removeAttribute("src");
+    }
+    pending.clear();
+  };
 }

@@ -66,6 +66,13 @@ async function loadApi() {
   return import(await apiModuleUrl())
 }
 
+async function readingModuleUrl() {
+  const apiSource = (await readFile(new URL('../src/api/tarotReading.js', import.meta.url), 'utf8'))
+    .replace('"@/api"', JSON.stringify(await apiModuleUrl()))
+    .replaceAll('import.meta.env.DEV', 'false')
+  return 'data:text/javascript;base64,' + Buffer.from(apiSource).toString('base64')
+}
+
 // Resolve the same Pinia store and request functions as the site. Controlling
 // fetch completion order lets the two account races run without timing sleeps.
 async function dailyStore(t, respond) {
@@ -156,6 +163,67 @@ test('an uncertain daily write is reconciled by one read, never another POST', a
   assert.equal(result.tarotCard.name, '星星')
   assert.equal(result.granted, undefined)
   assert.equal(auth.credits, 32)
+})
+
+test('a stale check-in is pinned to the original account and never credited to the replacement', async t => {
+  const calls = []
+  const prior = console.error
+  console.error = () => {}
+  t.after(() => { console.error = prior })
+  const auth = await dailyStore(t, (url, options) => {
+    calls.push(url)
+    if (url === '/api/auth/daily-checkin') {
+      assert.equal(options.headers['X-Moonlit-Owner'], '1')
+      assert.equal(options.headers['X-CSRF-Token'], 'second-tab')
+      throw Object.assign(new Error('账号已切换'), { status: 403 })
+    }
+    return { id: 2, credits: 14, dailyCheckin: { claimed: false } }
+  })
+  setCsrfToken('second-tab')
+  assert.equal(await auth.checkIn(), undefined)
+  assert.deepEqual(calls, ['/api/auth/daily-checkin', '/api/auth/me'])
+  assert.equal(auth.user.id, 2)
+  assert.equal(auth.credits, 14)
+  assert.equal(auth.dailyCheckin.claimed, false)
+  assert.equal(auth.checkingIn, false)
+})
+
+test('reading sessions bind reads, polling, retries and deletes to the viewer independently of archive filters', async t => {
+  const original = { fetch, storage: globalThis.localStorage }
+  t.after(() => { globalThis.fetch = original.fetch; globalThis.localStorage = original.storage })
+  const api = await import(await readingModuleUrl())
+  const session = api.readingSession(17)
+  const requests = []
+  globalThis.localStorage = { getItem: () => 'second-tab' }
+  globalThis.fetch = async (url, { headers, method }) => {
+    requests.push({ url, method, headers })
+    return Response.json({ code: 200, data: {} })
+  }
+  const options = session.options()
+  await api.getMatchmakingStatus(options)
+  await api.getMatchmakingTasks(options)
+  await api.getMatchmakingTask('job', session.options(new AbortController().signal))
+  await api.createTarotDraw({ question: '今天应先处理什么？' }, options)
+  await api.pickTarotCards('deck', [1], options)
+  await api.getCurrentMatchmakingTarot(options)
+  await api.pickTarotCards('deck', [1], session.options())
+  await api.createTarotReadingReport('deck', options)
+  await api.getMatchmakingReportArchive(1, 10, 'viewer-b', options)
+  await api.getMatchmakingReport('report', options)
+  await api.deleteMatchmakingReport('report', options)
+  await api.deleteMatchmakingData(options)
+  assert.equal(requests.length, 12)
+  assert.match(requests[8].url, /owner=viewer-b/)
+  assert.equal(requests.at(-1).method, 'DELETE')
+  for (const { headers, method } of requests) {
+    assert.equal(headers['X-Moonlit-Owner'], '17')
+    if (method !== 'GET') assert.equal(headers['X-CSRF-Token'], 'second-tab')
+  }
+  session.abort()
+  assert.equal(options.signal.aborted, true)
+  assert.equal(api.readingSession().options().owner, 0)
+  await (await loadApi()).redeemMatchmakingTrial('example')
+  assert.equal(requests.at(-1).headers['X-Moonlit-Owner'], undefined)
 })
 
 test('admin quota save transmits moonlit draw price with the existing billing fields', async () => {

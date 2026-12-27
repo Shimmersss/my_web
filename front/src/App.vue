@@ -3,12 +3,14 @@
     <n-message-provider>
       <n-dialog-provider>
         <a class="skip-link" href="#main-content">跳到主要内容</a>
-        <AppHeader />
+        <AppHeader :class="{ nocturne: showMoonNav }" />
         <ServicePauseNotice />
         <main id="main-content" tabindex="-1">
-          <router-view :key="viewKey" />
+          <MoonSession v-if="showMoonNav || moonReport" :navigation="showMoonNav"><router-view :key="viewKey" /></MoonSession>
+          <router-view v-else :key="viewKey" />
         </main>
-        <AppFooter />
+        <div v-if="showMoonNav" class="nocturne"><AppFooter /></div>
+        <AppFooter v-else />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -25,6 +27,7 @@ import {
   NDialogProvider,
   darkTheme
 } from 'naive-ui'
+import MoonSession from './components/moon/MoonSession.vue'
 import AppHeader from './components/common/AppHeader.vue'
 import AppFooter from './components/common/AppFooter.vue'
 import ServicePauseNotice from './components/common/ServicePauseNotice.vue'
@@ -37,7 +40,9 @@ const route = useRoute()
 const auth = useAuthStore()
 // A protected workspace owns requests, form data and Blob URLs for one session.
 // A new owner or a different deep link must go through a full unmount first.
-const viewKey = computed(() => ['Contact', 'Translate', 'ImageGenerate', 'Tasks', 'Publications', 'Guestbook', 'Admin'].includes(route.name)
+const showMoonNav = computed(() => ['MoonlitDraw', 'MoonlitCollection', 'TarotReading'].includes(route.name))
+const moonReport = computed(() => ['TarotReadingReport', 'TarotReadingLegacyReport'].includes(route.name))
+const viewKey = computed(() => ['Contact', 'Translate', 'ImageGenerate', 'Tasks', 'Media', 'MoonlitDraw', 'MoonlitCollection', 'Publications', 'Guestbook', 'Admin'].includes(route.name)
   ? [route.name, auth.user?.id || '', route.query.taskId || ''].join(':')
   : undefined)
 watchEffect(() => {
@@ -46,7 +51,7 @@ watchEffect(() => {
   document.title = timer + title
 })
 watchEffect(() => {
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeStore.isDark ? '#101924' : '#faf9f5')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', showMoonNav.value ? '#071420' : themeStore.isDark ? '#101924' : '#faf9f5')
 })
 
 const theme = computed(() => themeStore.isDark ? darkTheme : null)

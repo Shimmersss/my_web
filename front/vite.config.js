@@ -10,7 +10,17 @@ import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
 // requested. The browser build never imports their HTTP clients.
 const offlineOnly = fileURLToPath(new URL('./src/views/Publications/localOnly.js', import.meta.url))
 
+// The heavyweight, separately maintained originals need not be present in a
+// clean checkout. Advertise the extra resolution only for complete sets.
+const variants = JSON.parse(fs.readFileSync(new URL('./src/data/moonlitVariants.json', import.meta.url), 'utf8'))
+const originals = variants.cards.filter(card => {
+  const base = new URL('./public' + card.viewerUrl.split('?')[0], import.meta.url)
+  return ['card-config.json', 'assets/background.png', 'assets/subject.png', 'assets/effects.png', 'assets/text.png', 'assets/lineart.png']
+    .every(file => fs.existsSync(new URL(file, base)))
+}).map(card => card.variantId)
+
 export default defineConfig({
+  define: { __MOON_ORIGINALS__: JSON.stringify(originals) },
   plugins: [
     vue(),
     {

@@ -219,6 +219,20 @@ CREATE TABLE IF NOT EXISTS moonlit_draws (
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS moonlit_draw_receipts (
+  user_id BIGINT NOT NULL,
+  request_id VARCHAR(36) NOT NULL,
+  slot_no INT NOT NULL,
+  quantity INT NOT NULL,
+  unit_price INT NOT NULL,
+  batch_id VARCHAR(36) NOT NULL,
+  spend_id BIGINT,
+  draw_id VARCHAR(36) NOT NULL UNIQUE,
+  PRIMARY KEY (user_id, request_id, slot_no),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (draw_id) REFERENCES moonlit_draws(id)
+);
+
 CREATE TABLE IF NOT EXISTS moonlit_variant_migrations (
     user_id BIGINT NOT NULL,
     card_id VARCHAR(32) NOT NULL,

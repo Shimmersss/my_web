@@ -14,7 +14,7 @@
 import { computed } from 'vue'
 import StationTicket from './StationTicket.vue'
 import MoonlitCardArtwork from '@/components/matchmaking/MoonlitCardArtwork.vue'
-import { cardForResult } from '@/data/moonlitCollectionDemo'
+import { cardForResult } from '@/data/moonlitDeck'
 
 const props = defineProps({ card: { type: Object, required: true } })
 const variant = computed(() => cardForResult(props.card))

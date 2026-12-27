@@ -47,9 +47,18 @@ Codex PPT/HTML的已保存服务Key优先；无Key时，服务账号有经过管
 
 因此，本脚本不是完整的SQL迁移发布器。2026-09-08发布曾使用一次性包装补齐专项备份与回滚控制；该包装在本地`.run`，不属于新克隆可用的标准工具。后续发布必须审阅并落实表中缺口，不能假定已经永久修复脚本。
 
+## 月下与放映馆的本地预览分支
+
+当前改版只交付本机，以下是以后获授权发布时需要增加的检查。完整变更见[月下与放映馆](docs/plans/2026-12-27-moon-cinema.md)及[媒体接口](docs/plans/2026-12-27-media-api.md)。
+
+- 前后端按同一版本部署。先核对账号、签到、收藏、抽取和积分表，包含新增 `moonlit_draw_receipts`。旧版本能识别的业务数据继续保留，新版按请求号恢复扣费结果的能力依赖新接口及其记录。中途回退需先处理未确认的抽取请求。
+- 备份与恢复必须同时覆盖媒体相关表及 `MEDIA_STORAGE_DIR`。核对该目录的实际位置与属主，切勿放到静态目录内。停止上传、完成入库和删除操作后再取一致快照，保留已上传文件、待续传分块和回收记录。回滚代码时保留全部新增表和媒体文件。不要把本机 `cinema-*` 预览库、密钥或测试账号打包到服务器。
+- 检查 Nginx 请求体、超时和缓存策略。核对 1 MiB 数据分块、最大 5 MiB 封面、单段 Range 的 206/416、取消下载及撤回分享后的权限。带身份的响应不能进共享缓存。核对磁盘预留和并发读取时的任务内存。外部目录需服务器出站访问，本机目录默认关闭。
+- 运行站点需分发 `front/public/tarot/cinema/`、`front/public/cinema/` 与原有 `tarot/flashcards/` 资源。仅当构建时检测到完整的高分辨率分层时才启用对应原画，构建和安装应使用同一份资源清单。下面的静态增量脚本只覆盖闪卡目录，无法单独发布本次改版。
+
 ## 独立全息闪卡的静态增量发布
 
-独立全集入口已改为跳转月下收藏库 https://shimmer.help/moonlit-collection。资源目录仍为 https://shimmer.help/tarot/flashcards/，收藏/抽卡/今日牌仅加载 covers/ 内已渲染卡面，不嵌入完整3D界面。运行资源保存在 `front/public/tarot/flashcards/`，常规前端构建会继续包含它们。现有已验证工程可用 `python3 deploy/build-flashcards.py` 重建；本批压缩入口为 `tar -czf output/tarot-progression/v2/deploy-20261009/flashcards-v20261009.tar.gz -C front/public/tarot flashcards`，发布执行 `bash deploy/deploy-flashcards-static.sh`。
+独立全集入口已改为跳转月下收藏库 https://shimmer.help/moonlit-collection。资源目录仍为 https://shimmer.help/tarot/flashcards/，原版收藏/抽卡/今日牌仅加载 covers/ 内已渲染卡面，不嵌入完整3D界面。运行资源保存在 `front/public/tarot/flashcards/`，常规前端构建会继续包含它们。现有已验证工程可用 `python3 deploy/build-flashcards.py` 重建；本批压缩入口为 `tar -czf output/tarot-progression/v2/deploy-20261009/flashcards-v20261009.tar.gz -C front/public/tarot flashcards`，发布执行 `bash deploy/deploy-flashcards-static.sh`。
 
 该脚本只发布新的独立静态目录，执行磁盘、服务、配置指纹、归档/逐文件哈希检查，并通过同文件系统 rename 原子上线；它拒绝覆盖已存在的同名入口，不重启应用或写数据库、不自动清理。包中仅有公开运行资源，连接参数仍来自私有 `.deploy.local`。原应用、SQL、任务/退款凭据不进入本次安装与恢复范围；如果发布范围扩展到业务代码，必须执行下方完整应用发布流程。
 

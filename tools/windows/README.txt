@@ -21,5 +21,5 @@
 浏览器建议使用最新的 Edge 或 Chrome。请将数据放在当前用户的本地 NTFS 目录中。
 
 源代码及版本在 versions.json。站点代码许可见 LICENSE，美术与短片见 LICENSE-ASSETS.md。
-第三方说明见 THIRD_PARTY_NOTICES.md、runtime\node\LICENSE、runtime\java\legal
+第三方说明见 THIRD_PARTY_NOTICES.md、frontend-notices.txt、runtime\node\LICENSE、runtime\java\legal
 和 front\node_modules 下各项目的许可文件。SHA256SUMS.txt 为包内文件校验清单。

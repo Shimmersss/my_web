@@ -1,6 +1,7 @@
 ﻿# Desktop smoke test. Run only against our freshly unpacked Windows artifact.
-param([Parameter(Mandatory = $true)][string]$Directory)
+param([string]$Directory = (Join-Path $env:RUNNER_TEMP '闪闪小站 Windows\Shimmer-Windows-x64'))
 $ErrorActionPreference = 'Stop'
+$Directory = (Resolve-Path -LiteralPath $Directory).Path
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -33,7 +34,10 @@ $null = New-Item -ItemType Directory -Path $env:LOCALAPPDATA
 $profileDirectory = Join-Path $env:LOCALAPPDATA "ShimmerWeb\$env:SHIMMER_LIBRARY_PROFILE"
 $address = "http://127.0.0.1:$env:SHIMMER_PREVIEW_PORT/"
 $binary = Join-Path $Directory 'Shimmer.exe'
-$child = Start-Process -FilePath $binary -ArgumentList '--no-open' -WorkingDirectory $Directory -PassThru
+$launch = [Diagnostics.ProcessStartInfo]::new($binary, '--no-open')
+$launch.UseShellExecute = $false
+$launch.WorkingDirectory = $Directory
+$child = [Diagnostics.Process]::Start($launch)
 try {
     Wait-ForPreviewCondition {
         $child.Refresh()
@@ -73,7 +77,7 @@ try {
     $dialog.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Wait-ForPreviewCondition { $window.Current.IsEnabled } 'Account window did not close'
 
-    $second = Start-Process -FilePath $binary -ArgumentList '--no-open' -WorkingDirectory $Directory -PassThru
+    $second = [Diagnostics.Process]::Start($launch)
     if (-not $second.WaitForExit(20000) -or $second.ExitCode -ne 0 -or $child.HasExited) {
         throw 'Duplicate launch did not reuse the original service'
     }

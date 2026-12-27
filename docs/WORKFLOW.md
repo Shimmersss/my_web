@@ -39,6 +39,7 @@
 | 纯 Markdown | 链接目标、命令存在性、陈旧/冲突规则、`git diff --check` | 本地归档仍受忽略；无敏感信息进入公共文件 |
 | Vue/JS/样式 | `npm --prefix front run build` | 受影响路由、桌面/移动、控制台、权限/空态/错误态。隔离预览运行时可用 `npm --prefix front run test:preview` 做游客回归 |
 | 月下动效、抽卡与放映馆 | [专项检查](plans/2026-12-27-moon-cinema.md#可复现的检查) | 动态像素、离屏释放、触控和键盘。扣费、上传、断点恢复与分享测试仅在专用隔离实例执行 |
+| Windows 启动与打包 | [Windows 与 CI](plans/2026-12-27-windows-ci.md) | 中文路径、凭据遮挡、临时与持久预览、重启恢复、退出释放、无外部运行时的解压包 |
 | Java 业务 | 定向测试，随后 `mvn -f backen/pom.xml test` | 相关API、错误码、事务与权限 |
 | Node PPT/HTML worker | `npm --prefix backen test` | 改渲染时验真实产物、预览、字体与质量报告 |
 | SQL/计费/异步任务 | Java测试 + 隔离MySQL集成 | 并发、回滚、重启、退款失败、删除竞态 |
@@ -80,4 +81,4 @@ MySQL 专项验证使用独立测试实例。设置 `WEB_TEST_MYSQL_URL`、`WEB_
 
 ## 流程能力的实际边界
 
-目前测试和发布入口以本地命令为主；不要宣称已有持续集成平台、自动全库备份、四模块统一任务排空或SQL兼容回滚。现有发布脚本的具体缺口见DEPLOYMENT。未来补齐自动化时，应先添加实现及失败路径验证，再更新这些说明。
+[Shimmer Web CI](../.github/workflows/web-ci.yml)验证当前提交的 Linux 与 Windows 构建、数据库和浏览器场景。以目标提交的实际运行结果为准。工作流不会发布到生产，也没有自动全库备份、四模块统一任务排空或 SQL 兼容回滚。现有发布脚本的具体缺口见 [DEPLOYMENT](../DEPLOYMENT.md)。

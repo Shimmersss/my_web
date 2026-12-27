@@ -146,6 +146,12 @@ The server queries the selected public catalogues when a viewer submits a search
 
 The [design notes](docs/plans/2026-12-27-moon-cinema.md#项目参考) record open-source references. The player and catalogue service are implemented here. The films are locally rendered, with no music or third-party footage.
 
+## Windows 本机预览 / Windows local preview
+
+The Windows archive includes [Node.js](https://github.com/nodejs/node) and a `jlink` runtime built from [Eclipse Temurin 17](https://github.com/adoptium/temurin17-binaries). Check `versions.json` for source links and build versions. The original runtime notices are included in `runtime/node/LICENSE` and `runtime/java/legal/`. Vite and its runtime dependencies retain their package licenses under `front/node_modules/`.
+
+Windows 包在 `versions.json` 中记录构建版本和对应源码链接。随包保留 Node.js 原许可、Temurin 17 运行时各模块许可与 Vite 依赖的许可。Windows 桌面启动器使用系统提供的 .NET Framework，未捆绑安装程序。
+
 ## 7. 致谢 / Acknowledgements
 
 感谢以上所有项目的作者与维护者。若你发现遗漏或许可描述有误，欢迎提交 Issue 或 PR。

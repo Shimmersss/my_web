@@ -62,6 +62,24 @@ async function addNode() {
   }
   await collect('vite')
   assert.ok(versions['@esbuild/win32-x64'] && versions['@rollup/rollup-win32-x64-msvc'])
+  const notices = []
+  for (const [location,item] of Object.entries(packages)) {
+    if (!location || item.dev || item.optional) continue
+    const folder = join(root,'front',location)
+    const pkg = await json(join(folder,'package.json'))
+    assert.equal(pkg.version,item.version)
+    const details = [
+      pkg.name + ' ' + pkg.version + ' · ' + item.license,
+      'https://www.npmjs.com/package/' + pkg.name + '/v/' + pkg.version
+    ]
+    for (const name of (await readdir(folder)).sort()) {
+      if (!/^(?:license|licence|notice|copying)(?:[.-].+)?$/i.test(name)) continue
+      const file = join(folder,name)
+      if ((await lstat(file)).isFile()) details.push(await readFile(file,'utf8'))
+    }
+    notices.push(details.join('\n'))
+  }
+  await writeFile(join(output,'frontend-notices.txt'),notices.join('\n\n---\n\n'))
   return versions
 }
 

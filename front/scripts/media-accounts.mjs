@@ -61,4 +61,4 @@ try {
   }
   await post(admin,'auth/logout',{},manager)
 } finally { await admin.dispose() }
-console.log('Two isolated test accounts ready under .run/' + profile)
+console.log('Two isolated test accounts ready for ' + profile)

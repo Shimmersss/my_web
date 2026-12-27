@@ -151,6 +151,9 @@ try {
     await assert.rejects(lstat(join(home,'server','cinema.mv.db')), { code:'ENOENT' })
     await assert.rejects(lstat(join(home,'preview-admin.local')), { code:'ENOENT' })
     await check('verify-preview')
+  } else if (process.argv.includes('--measure')) {
+    const { measurePreview } = await import('./preview-performance.mjs')
+    await measurePreview(address,profileHome,process.argv[process.argv.indexOf('--measure') + 1])
   } else {
     await relaunch(true)
     await checkStorage(address, profileHome, async () => { await stop(); await start() })

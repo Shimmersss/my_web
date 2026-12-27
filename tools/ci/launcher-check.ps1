@@ -43,6 +43,10 @@ try {
         $child.Refresh()
         if ($child.HasExited) { throw 'The launcher exited before becoming ready' }
         if (-not $child.MainWindowHandle) { return $false }
+        $current = [Windows.Automation.AutomationElement]::FromHandle($child.MainWindowHandle)
+        if (Find-PreviewElement $current '无法运行。请确认解压完整，或用 cinema.cmd 查看启动提示。') {
+            throw 'The launcher reported a startup error'
+        }
         try {
             $request = [Net.WebRequest]::Create($address)
             $request.Method = 'HEAD'
@@ -53,6 +57,7 @@ try {
             finally { $result.Dispose() }
         } catch { return $false }
     } 'The desktop app did not start its own isolated library' 120
+    Write-Output 'Windows launcher is serving the selected test library'
     $window = [Windows.Automation.AutomationElement]::FromHandle($child.MainWindowHandle)
     foreach ($name in @('月下收藏库','月下抽卡','月下占卜','放映馆','查看账号','资料目录','退出小站')) {
         Wait-ForPreviewCondition { (Find-PreviewElement $window $name).Current.IsEnabled } "Missing desktop control: $name"

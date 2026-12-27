@@ -163,6 +163,8 @@ if (verify) {
   for (const file of ['front/dist/.well-known/assetlinks.json','front/dist/cinema/tide.mp4','runtime/node/node.exe',
     'runtime/java/bin/java.exe','runtime/node/LICENSE','cinema.cmd','preview.cmd','Shimmer.exe']) await access(join(output,file))
   console.log('PASS extracted package verified:',saved.trim().split('\n').length,'files')
+  const { windowsJava } = await import('../../front/scripts/preview-profile.mjs')
+  execFileSync(await windowsJava(join(output,'runtime/java'),output),['-version'],{stdio:'inherit'})
 } else {
   await assemble()
   await writeFile(join(output,manifest),await inventory(output),{ flag:'wx' })

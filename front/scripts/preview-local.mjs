@@ -2,7 +2,7 @@
 // No production configuration, persistent database, developer login or vendor key is required.
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { desktopCatalogue, password, prepareProfile, previewInstance, previewRunRoot } from './preview-profile.mjs'
+import { desktopCatalogue, password, prepareProfile, previewInstance, previewRunRoot, windowsJava } from './preview-profile.mjs'
 import fs from 'node:fs/promises'
 import { createServer } from 'node:net'
 import path from 'node:path'
@@ -173,9 +173,9 @@ async function start() {
   }
   let java = 'java'
   if (windows && process.execPath.toLowerCase() === path.join(root,'runtime/node/node.exe').toLowerCase()) {
-    java = path.join(root,'runtime/java/bin/java.exe')
+    java = await windowsJava(path.join(root,'runtime/java'),state.tmp)
   } else if (windows && process.env.JAVA_HOME) {
-    java = path.join(process.env.JAVA_HOME,'bin/java.exe')
+    java = await windowsJava(process.env.JAVA_HOME,state.tmp)
   }
   const env = {
     PATH: process.env.PATH,

@@ -93,6 +93,7 @@ async function start() {
     const log = await readFile(file,'utf8').catch(() => '')
     // Never print a stack trace or user configuration to an Actions log.
     const errors = [...new Set(log.match(/\b[a-zA-Z.$]+(?:Exception|Error)\b/g) || [])]
+    if (/could not find java.dll|Could not find Java SE Runtime Environment/i.test(log)) errors.push('JRE native libraries could not be found')
     if (log.includes('Unable to access jarfile')) errors.push('Jar path could not be resolved')
     if (log.includes('Could not create the Java Virtual Machine')) errors.push('JVM launch failed')
     throw new Error('Preview exited before startup (' + result + '). JVM log bytes: ' + log.length + '. ' + errors.join(', '))

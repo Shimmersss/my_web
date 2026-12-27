@@ -1,8 +1,9 @@
 // Local-only state. Never derive keys from or read a user's development/production environment.
 import { createHash, randomBytes } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { constants } from 'node:fs'
+import { constants, lstatSync, rmdirSync, unlinkSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -48,6 +49,44 @@ async function windowsPrivacy(home, fresh) {
   } catch {
     throw new Error('无法确认资料目录的私有权限。请使用当前用户的本地 NTFS 目录，已保留文件 ' + home)
   }
+}
+
+// The JDK 17 native Windows launcher looks up java.dll via the system ANSI
+// code page, before -Dfile.encoding takes effect. Keep all vendor binaries
+// unmodified. Only the short path used to start the runtime is temporary.
+export async function windowsJava(runtime, profileTmp) {
+  const usable = dir => /^[A-Za-z]:\\[\x20-\x7e]+$/.test(dir) && dir.length < 165
+  const executable = dir => path.join(dir,'bin/java.exe')
+  if (usable(runtime)) return executable(runtime)
+  const temp = [profileTmp, tmpdir()].find(usable)
+  if (!temp) {
+    // A Windows profile name can itself require Unicode. Try its NTFS alias.
+    const shell = path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe')
+    const short = await promisify(execFile)(shell, [
+      '-NoProfile','-NonInteractive','-Command',
+      '$p=(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:SHIMMER_JAVA_HOME).ShortPath; if ($p -notmatch "[^ -~]") { $p }'
+    ],{ windowsHide:true, timeout:12000, env:{...process.env,SHIMMER_JAVA_HOME:runtime} }).catch(() => null)
+    const alias = short?.stdout.trim()
+    if (alias && usable(alias) && await fs.realpath(alias) === await fs.realpath(runtime)) return executable(alias)
+    return executable(runtime)
+  }
+  const box = await fs.mkdtemp(path.join(temp,'shimmer-jre-'))
+  const link = path.join(box,'jre')
+  try {
+    if (temp !== profileTmp) await windowsPrivacy(box,true)
+    await fs.symlink(runtime,link,'junction')
+  } catch (error) {
+    await fs.rmdir(box).catch(() => {})
+    throw error
+  }
+  process.once('exit', () => {
+    // Never recurse into a junction, even after a failed startup.
+    try {
+      if (lstatSync(link).isSymbolicLink()) unlinkSync(link)
+      rmdirSync(box)
+    } catch { console.warn('临时 Java 目录未能移除 ' + box) }
+  })
+  return executable(link)
 }
 
 async function check(file, { directory = false, privateMode = false } = {}) {

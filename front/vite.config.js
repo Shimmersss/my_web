@@ -117,7 +117,15 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Keep the shared deck together without pulling its transitive
+        // dependencies or lazy depth renderer into the initial route.
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
+          if (id.includes('/src/') && (
+            /\/components\/matchmaking\/(?:TarotHoloCard|MoonlitCardArtwork)\.vue/.test(id) ||
+            /\/data\/(?:moonlitDeck\.js|moonlitVariants\.json)$/.test(id) ||
+            /\/components\/moon\/(?:effects\/(?:scores|motifs)\.js|depth\/optics\.json)$/.test(id)
+          )) return 'moon-cards'
           if (/\/node_modules\/(?:@vue|vue|vue-router|pinia)\//.test(id)) return 'vue-runtime'
           // Shared SVGs would otherwise become dozens of individual requests on cold routes.
           if (id.includes('/node_modules/@vicons/')) return 'icons'

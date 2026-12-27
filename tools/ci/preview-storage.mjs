@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 const { chromium, request } = createRequire(new URL('../../backen/package.json', import.meta.url))('playwright-core')
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -25,7 +25,8 @@ async function session(baseURL, member, visit) {
       if (Buffer.isBuffer(data)) headers['Content-Type'] = 'application/octet-stream'
       const response = await client.fetch('/api/media' + route, { method, headers, data, maxRedirects:0 })
       assert.equal(response.status(), 200, method + ' ' + route)
-      return (await response.json()).data
+      try { return (await response.json()).data }
+      finally { await response.dispose() }
     }
     const write = async (item, source, limit = source.length) => {
       let offset = item.offset
@@ -39,6 +40,15 @@ async function session(baseURL, member, visit) {
     }
     return await visit(call, write, client)
   } finally { await client.dispose() }
+}
+
+export async function withTestLibrary(address, home, visit) {
+  assert.match(address,/^http:\/\/127\.0\.0\.1:\d+\/$/)
+  assert.match(basename(home),/^cinema-test-[a-f0-9]{18}$/)
+  const probe = await fetch(address, { method:'HEAD', redirect:'error', signal:AbortSignal.timeout(5000) })
+  assert.equal(probe.headers.get('x-shimmer-profile'), basename(home))
+  const { member } = await account(home)
+  return session(address, member, visit)
 }
 
 async function playback(address, member) {

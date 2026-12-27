@@ -184,6 +184,9 @@ try {
   } else if (process.argv.includes('--measure')) {
     const { measurePreview } = await import('./preview-performance.mjs')
     await measurePreview(address,profileHome,process.argv[process.argv.indexOf('--measure') + 1])
+  } else if (process.argv.includes('--long-series')) {
+    const { checkEpisodes } = await import('./preview-episodes.mjs')
+    await checkEpisodes(address, profileHome, 500)
   } else {
     await relaunch(true)
     await checkStorage(address, profileHome, async () => { await stop(); await start() })
@@ -194,6 +197,8 @@ try {
       await check('moon-draw.browser')
       await check('media-accounts')
       await check('media-browser')
+      const { checkEpisodes } = await import('./preview-episodes.mjs')
+      await checkEpisodes(address, profileHome, 49)
     }
   }
   await stop()

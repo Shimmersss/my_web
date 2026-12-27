@@ -78,8 +78,8 @@
         <EpisodeGuide v-if="guide && !arranging" :key="reference.url" :url="reference.url" :source="guide"
           :index="seasons" :client="media" @play="play" />
         <div class="episode-label">
-          <h3>分集<span v-if="arranging"> · {{ series.episodes.length }}</span></h3>
-          <button v-if="series.mine && series.episodes.length > 1" class="cine-bare" :aria-pressed="arranging" :disabled="busy" @click="arranging=!arranging">
+          <h3>分集<span v-if="arranging || windowed.pages > 1"> · {{ episodes.length }}</span></h3>
+          <button v-if="series.mine && series.episodes.length > 1" class="cine-bare" :aria-pressed="arranging" :disabled="busy" @click="toggleOrdering">
             <CineIcon name="list" />{{ arranging ? '完成调序' : '调整顺序' }}
           </button>
         </div>
@@ -96,7 +96,7 @@
             </label>
             <button class="cine-action" :disabled="busy || origin === target">移动</button>
           </form>
-          <p class="cine-caption">拖动分集或用箭头调整顺序，每次移动自动保存。</p>
+          <p class="cine-caption">拖动分集或用箭头调整顺序，每次移动自动保存。<template v-if="windowed.pages > 1">输入集数可以跨组移动。</template></p>
         </div>
         <template v-else>
           <SeasonSummary :index="seasons" />
@@ -110,10 +110,11 @@
           </div>
           <p v-if="season" role="status" class="cine-hidden">已筛选 {{ episodes.length }} 集，播放仍按片库顺序。</p>
         </template>
+        <EpisodePages ref="pages" :windowed="windowed" :count="episodes.length" :busy="busy" @turn="turnPage" />
         <p v-if="!series.episodes.length" class="cine-note">{{ series.mine ? '选择「上传分集」添加视频或音频。' : '还未添加分集。' }}</p>
         <p v-else-if="!episodes.length" class="cine-note" role="status">没有匹配的分集。</p>
-        <ol v-else class="episodes">
-          <li v-for="(item, i) in episodes" :key="item.id" :data-ep="item.id"
+        <ol v-else class="episodes" :start="windowed.start + 1">
+          <li v-for="item in windowed.items" :key="item.id" :data-ep="item.id"
             :draggable="arranging && !busy" :class="{ moving: dragged === item.id, destination: over === item.id }"
             @dragstart="drag($event, item)" @dragover="hover($event, item)" @drop.prevent="drop(item)" @dragend="endDrag">
             <button class="ep" :disabled="busy" @click="play(item)" :aria-label="'播放' + episodeTitle(item)">
@@ -125,15 +126,18 @@
                   <span v-if="seasons.marks.has(item)" class="episode-code" :class="{ duplicate: seasons.marks.get(item).duplicate }">
                     {{ seasons.marks.get(item).code }}{{ seasons.marks.get(item).duplicate ? ' · 重号' : '' }}
                   </span>
-                  <CineIcon :name="item.mime.startsWith('audio/') ? 'audio' : 'film'" :size="14" />
-                  <template v-if="duration(item)">{{ elapsed(duration(item)) }} · </template>{{ size(item.bytes) }}
+                  <span class="format">
+                    <CineIcon :name="item.mime.startsWith('audio/') ? 'audio' : 'film'" :size="14" />
+                    <template v-if="duration(item)">{{ elapsed(duration(item)) }}</template>
+                  </span>
+                  <span>{{ size(item.bytes) }}</span>
                   <span v-if="item.progress" class="progress">{{ item.progress.finished ? '已看完' : '看到 ' + elapsed(position(item)) }}</span>
                 </span>
               </span>
             </button>
             <div v-if="arranging" class="tools">
-              <button class="cine-icon-button" :disabled="busy || i === 0" :aria-label="'上移第 ' + item.order + ' 集'" @click="move(i,-1)"><CineIcon name="up" /></button>
-              <button class="cine-icon-button" :disabled="busy || i === series.episodes.length - 1" :aria-label="'下移第 ' + item.order + ' 集'" @click="move(i,1)"><CineIcon name="down" /></button>
+              <button class="cine-icon-button" :disabled="busy || item.order === 1" :aria-label="'上移第 ' + item.order + ' 集'" @click="move(item.order - 1,-1)"><CineIcon name="up" /></button>
+              <button class="cine-icon-button" :disabled="busy || item.order === series.episodes.length" :aria-label="'下移第 ' + item.order + ' 集'" @click="move(item.order - 1,1)"><CineIcon name="down" /></button>
             </div>
             <div v-else class="tools">
               <button v-if="item.progress" class="cine-icon-button" title="清除观看记录" :disabled="busy" :aria-label="'清除第 ' + item.order + ' 集观看记录'" @click="change('clear', item)">
@@ -145,6 +149,8 @@
             </div>
           </li>
         </ol>
+        <button v-if="windowed.pages > 1" type="button" class="cine-action more" :disabled="busy"
+          @click="nextGroup">{{ windowed.current === windowed.pages ? '返回分集导航' : '查看下一组' }}</button>
         <p class="cine-hidden" role="status">{{ status }}</p>
       </template>
 
@@ -192,6 +198,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cleanTitle, duration, elapsed, episodeTitle, kinds, kindTitle, messageFor, pad, parseTags, position, resumeFor, size } from './catalogue'
 import { seasonEpisodes, seasonIndex } from './seasons'
+import { episodeWindow, pageSize } from './episodeWindow'
+import EpisodePages from './EpisodePages.vue'
 import { guideSource } from './episodeGuide'
 import { chapterSheet } from './chapters'
 import SeasonSelect from './SeasonSelect.vue'
@@ -241,10 +249,12 @@ const arranging = ref(false)
 const episodeQuery = ref('')
 const season = ref('')
 const seasons = computed(() => seasonIndex(series.value?.episodes || []))
-const episodes = computed(() => {
-  const list = series.value?.episodes || []
-  return arranging.value ? list : seasonEpisodes(seasons.value, season.value, list.length > 8 ? episodeQuery.value : '')
-})
+const allEpisodes = computed(() => series.value?.episodes || [])
+const filtered = computed(() => seasonEpisodes(seasons.value, season.value, allEpisodes.value.length > 8 ? episodeQuery.value : ''))
+const episodes = computed(() => arranging.value ? allEpisodes.value : filtered.value)
+const page = ref(1)
+const pages = ref()
+const windowed = computed(() => episodeWindow(episodes.value, page.value))
 const origin = ref(1)
 const target = ref(2)
 const dragged = ref(null)
@@ -270,11 +280,36 @@ watch(files, batch => {
 })
 watch(series, item => { if (key.value && !item && !busy.value) emit('close') })
 watch(season, () => { episodeQuery.value = '' })
-watch(arranging, active => {
-  if (active) nextTick(() => { if (panel.value) panel.value.parentElement.scrollTop = 0 })
-})
+watch([episodeQuery, season], () => { page.value = 1 })
+watch(() => windowed.value.pages, count => { page.value = Math.min(page.value, count) })
 onMounted(() => { if (mode.value === 'new' && !props.initialSource) titleInput.value?.focus({ preventScroll: true }) })
 onBeforeUnmount(() => lifetime.abort())
+
+function toggleOrdering() {
+  // Anchor the group to the same episode when switching between a filtered
+  // season and the complete order. Page numbers in the two lists differ.
+  const id = windowed.value.items[0]?.id
+  arranging.value = !arranging.value
+  const index = episodes.value.findIndex(item => item.id === id)
+  turnPage(Math.floor(Math.max(0, index) / pageSize) + 1)
+  if (arranging.value) nextTick(() => { if (panel.value) panel.value.parentElement.scrollTop = 0 })
+}
+function turnPage(n) {
+  page.value = n
+  if (arranging.value) {
+    origin.value = windowed.value.start + 1
+    target.value = Math.min(origin.value + 1, episodes.value.length)
+    if (target.value === origin.value) target.value = Math.max(1, origin.value - 1)
+  }
+}
+async function nextGroup() {
+  if (windowed.value.current === windowed.value.pages) return pages.value?.focus()
+  turnPage(windowed.value.current + 1)
+  await nextTick()
+  const first = panel.value?.querySelector('.episodes .ep')
+  first?.focus({ preventScroll: true })
+  first?.scrollIntoView({ block: 'center' })
+}
 
 function close() { if (!busy.value) emit('close') }
 function back() { if (mode.value === 'new') close(); else change('view') }
@@ -394,6 +429,7 @@ async function move(index, direction) {
   const moved = await perform(async () => {
     setSeries(await media.reorder(key.value, ids, signal))
     if (signal.aborted) return
+    page.value = Math.floor((index + direction) / pageSize) + 1
     origin.value = index + direction + 1
     target.value = index + 1
     status.value = '已移动到第 ' + (index + direction + 1) + ' 集'
@@ -476,6 +512,7 @@ form .actions {
 .local-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .local-filter .cine-query { flex: 1 1 200px; }
 .local-filter > * { margin-bottom: 10px; }
+.more { width: 100%; margin-top: 9px; }
 .episode-code { font-variant-numeric: tabular-nums; color: var(--station-teal); }
 .episode-code.duplicate { color: var(--desk-accent); }
 li[draggable=true], li[draggable=true] .ep { cursor: grab; }
@@ -484,10 +521,11 @@ li.destination { background: var(--desk-tint); box-shadow: inset 3px 0 var(--des
 li { justify-content: space-between; border-top: 1px solid var(--desk-border); padding: 11px 0; }
 .ep { flex: 1; min-width: 0; gap: 16px; text-align: left; padding: 4px; }
 .ep:hover strong { color: var(--desk-accent); }
-.order { min-width: 31px; color: var(--desk-muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+.order { flex: none; white-space: nowrap; min-width: 31px; color: var(--desk-muted); font-variant-numeric: tabular-nums; font-size: 14px; }
 .ep-caption { display: grid; gap: 3px; min-width: 0; }
 .ep-caption strong { font-size: 15px; }
 .facts { flex-wrap: wrap; gap: 5px; }
+.format { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .progress { color: var(--station-teal); }
 .tools { flex: none; gap: 1px; }
 @media (max-width: 610px) {
@@ -497,7 +535,7 @@ li { justify-content: space-between; border-top: 1px solid var(--desk-border); p
   .overview { display: flex; flex-wrap: wrap; }
   .fields, fieldset { gap: 13px; }
   .ep { gap: 5px; }
-  .order { min-width: 22px; }
+  .order { min-width: 3ch; }
   .tools .cine-icon-button { width: 36px; }
   li { gap: 2px; }
   .facts { font-size: 12px; }

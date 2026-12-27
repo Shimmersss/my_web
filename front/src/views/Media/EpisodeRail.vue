@@ -9,15 +9,7 @@
       :placeholder="season && season !== 'unknown' ? '本季集号或标题' : '集数或分集标题'" v-model="query" maxlength="100" />
     <p v-if="season" class="order-tip" role="status">选中 {{ playlist.length }} 集，连播仍按片库顺序。</p>
     <p role="status" v-if="!playlist.length" class="no-results">没有匹配的分集。</p>
-    <nav v-if="windowed.pages > 1" aria-label="选集翻页">
-      <button :disabled="windowed.current <= 1" @click="page = windowed.current - 1">上一组</button>
-      <select aria-label="分集范围" :value="windowed.current" @change="page = Number($event.target.value)">
-        <option v-for="n in windowed.pages" :key="n" :value="n">
-          {{ (n - 1) * pageSize + 1 }}–{{ Math.min(n * pageSize, playlist.length) }}
-        </option>
-      </select>
-      <button :disabled="windowed.current >= windowed.pages" @click="page = windowed.current + 1">下一组</button>
-    </nav>
+    <EpisodePages player :windowed="windowed" :count="playlist.length" @turn="page = $event" />
     <ol ref="list" v-if="playlist.length" :start="windowed.start + 1">
       <li v-for="item in windowed.items" :key="item.id">
         <button :aria-current="item.id === selected ? 'true' : undefined" @click="$emit('select', item)">
@@ -40,6 +32,7 @@ import { duration, elapsed, pad, position, size } from './catalogue'
 import { episodeWindow, pageSize } from './episodeWindow'
 import { seasonEpisodes, seasonIndex } from './seasons'
 import SeasonSelect from './SeasonSelect.vue'
+import EpisodePages from './EpisodePages.vue'
 import CineIcon from './CineIcon.vue'
 const props = defineProps({ series: { type: Object, required: true }, selected: String, playing: Boolean, finished: Boolean })
 defineEmits(['select'])
@@ -79,8 +72,8 @@ onMounted(focusCurrent)
 </script>
 
 <style scoped>
-.list-summary, .list-summary label, nav { display: flex; align-items: center; }
-.list-summary, nav { justify-content: space-between; }
+.list-summary, .list-summary label { display: flex; align-items: center; }
+.list-summary { justify-content: space-between; }
 .playlist :is(button, select, input) { scroll-margin-top: 70px; }
 .playlist :focus-visible { outline: 2px solid var(--light); outline-offset: 2px; }
 .playlist { border-left: 1px solid #ffffff20; min-width: 0; display: flex; flex-direction: column; background: #101925; }
@@ -105,16 +98,9 @@ li button:focus-visible { outline-offset: -2px; }
 li strong { font-size: 14px; font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 li small { display: block; font-size: 12px; margin-top: 4px; color: var(--muted); }
 .index { font-size: 13px; font-variant-numeric: tabular-nums; }
-nav { padding: 0 15px 10px; gap: 6px; }
-nav button { color: var(--light); min-height: 38px; padding: 4px 6px; font-size: 13px; }
-nav select {
-  min-width: 0; max-width: 112px; background: #09101a; color: white; font-size: 14px;
-  min-height: 38px; border: 1px solid #ffffff2c; border-radius: 8px; padding-inline: 6px;
-}
 @media (hover: hover) { li button:hover { background: #ffffff14; } }
 @media (max-width: 900px) {
   .playlist { border: 0; border-top: 1px solid #ffffff20; }
   ol { max-height: 40dvh; }
-  nav select { font-size: 16px; }
 }
 </style>

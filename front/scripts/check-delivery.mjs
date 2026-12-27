@@ -43,6 +43,10 @@ for (const file of packed) {
 const html = read('index.html').toString()
 const entry = html.match(/<script[^>]+src="\/(assets\/index-[\w-]+\.js)"/)?.[1]
 assert.ok(entry && read(entry + '.br').length < 115 * 1024, 'Check initial JS size')
+const deck = assets.filter(file => /^moon-cards-[\w-]+\.js$/.test(file))
+assert.equal(deck.length,1,'Keep shared artwork in one lazy chunk')
+assert.ok(!html.includes(deck[0]),'Do not preload the entire deck on the homepage')
+assert.ok(read('assets/' + deck[0] + '.br').length < 32 * 1024, 'Check shared artwork code size')
 const heading = assets.find(file => /^first-[\w-]+\.woff2$/.test(file))
 assert.ok(heading && read('assets/' + heading).length < 64 * 1024, 'Check initial heading font size')
 for (const file of assets.filter(file => file.endsWith('.woff2'))) {

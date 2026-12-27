@@ -3,6 +3,7 @@
 // SHIMMER_MEDIA_PORT=... SHIMMER_MEDIA_ACCOUNTS=... SHIMMER_MEDIA_PUBLIC=1 node front/scripts/media-seasons.browser.mjs
 // Optional SHIMMER_MEDIA_GUIDE=bangumi (default tvmaze), SHIMMER_MEDIA_EVIDENCE and CHROME_PATH.
 import assert from 'node:assert/strict'
+import { pcm } from './media-silence.mjs'
 import { randomUUID } from 'node:crypto'
 import { readFile, mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -31,12 +32,6 @@ const book = '分集资料 · ' + tag
 const name = '海湾双季 · ' + tag
 const names = ['A S02E03', 'Z EP01', 'R 第1季第3集', 'Y 第一季第三话', '0 2024 1080p', 'T S02E01']
 const order = [1, 2, 3, 5, 0, 4].map(i => names[i])
-// Original eight-second silent PCM, small enough for both test profiles.
-const pcm = Buffer.alloc(44 + 8 * 8000 * 2)
-pcm.write('RIFF'); pcm.writeUInt32LE(pcm.length - 8, 4); pcm.write('WAVEfmt ', 8)
-pcm.writeUInt32LE(16, 16); pcm.writeUInt16LE(1, 20); pcm.writeUInt16LE(1, 22)
-pcm.writeUInt32LE(8000, 24); pcm.writeUInt32LE(16000, 28); pcm.writeUInt16LE(2, 32)
-pcm.writeUInt16LE(16, 34); pcm.write('data', 36); pcm.writeUInt32LE(pcm.length - 44, 40)
 const files = names.map(title => ({ name: title + '.wav', mimeType: 'audio/wav', buffer: pcm }))
 const { chromium } = createRequire(new URL('../../backen/package.json', import.meta.url))('playwright-core')
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })

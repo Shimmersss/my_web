@@ -64,6 +64,15 @@ try {
   }
   for (const [i, card] of moonlitCards.entries()) {
     await assertFrame(card)
+    if (i === 0) {
+      const paths = await page.evaluate(() => performance.getEntriesByType('resource')
+        .map(resource => new URL(resource.name).pathname))
+      assert.deepEqual(paths.filter(name => name.startsWith('/tarot/cinema/plates/')),
+        ['/tarot/cinema/plates/' + card.id + '.webp'], 'Load the selected print once')
+      assert.equal(paths.some(name => /^\/tarot\/(?:cinema\/depth|flashcards\/v\d+)\//.test(name)), false)
+      assert.equal(paths.some(name => name.startsWith('/tarot/cinema/thumbs/') &&
+        !name.startsWith('/tarot/cinema/thumbs/' + card.cardId + '-theme-')), false, 'Avoid the hidden wall')
+    }
     if (dir && process.argv.includes('--plates')) {
       await page.locator(selector).screenshot({path:join(dir,card.id + '.jpg'), quality:90, animations:'disabled'})
     }

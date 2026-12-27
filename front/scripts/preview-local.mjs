@@ -2,7 +2,7 @@
 // No production configuration, persistent database, developer login or vendor key is required.
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { desktopCatalogue, password, prepareProfile, previewInstance } from './preview-profile.mjs'
+import { desktopCatalogue, password, prepareProfile, previewInstance, previewRunRoot } from './preview-profile.mjs'
 import fs from 'node:fs/promises'
 import { createServer } from 'node:net'
 import path from 'node:path'
@@ -20,19 +20,60 @@ const withAdmin = process.argv.includes('--with-admin')
 const desktop = library && process.argv.includes('--desktop-catalogue')
 const profile = process.env.SHIMMER_LIBRARY_PROFILE || 'cinema-local'
 const port = Number(process.env.SHIMMER_PREVIEW_PORT || (library ? 4175 : 4173))
+const windows = process.platform === 'win32'
+const controlled = process.argv.includes('--control-stdin')
+const pipeShutdown = windows || controlled
+const shouldOpen = process.argv.includes('--open') && !process.argv.includes('--no-open')
+const address = 'http://' + host + ':' + port + '/'
+const headers = {
+  'X-Shimmer-Preview': 'local',
+  'X-Shimmer-Library': library ? 'persistent' : 'temporary',
+  'X-Shimmer-Profile': library ? profile : 'temporary',
+  'X-Shimmer-Desktop': desktop ? 'enabled' : 'disabled',
+  'Content-Security-Policy': "connect-src 'self' blob: data:"
+}
 process.umask(0o077)
 
 let api
 let web
 let log
+let input
 let shuttingDown = false
 
 function stop(code) {
   if (shuttingDown) return
   shuttingDown = true
   process.exitCode = code
+  input?.close()
   web?.httpServer.close()
-  if (api && api.exitCode === null) api.kill('SIGTERM')
+  web?.httpServer.closeAllConnections()
+  if (api && api.exitCode === null && api.signalCode === null) {
+    if (pipeShutdown) api.stdin.end()
+    else api.kill('SIGTERM')
+    const deadline = setTimeout(() => api.kill('SIGKILL'), 30000)
+    deadline.unref()
+    api.once('close', () => clearTimeout(deadline))
+  }
+}
+
+function ready(reused) {
+  console.log('闪闪小站' + (reused ? '正在本机运行  ' : '本地预览  ') + address)
+  if (controlled) console.log((reused ? '[shimmer-reused] ' : '[shimmer-ready] ') + address)
+  if (shouldOpen && windows) {
+    const target = address + (library ? 'moonlit-collection' : '')
+    const opener = spawn(path.join(process.env.SystemRoot, 'System32/rundll32.exe'),
+      ['url.dll,FileProtocolHandler', target], { windowsHide:true, stdio:'ignore', detached:true })
+    opener.on('error', () => console.warn('请在浏览器中打开 ' + target))
+    opener.unref()
+  }
+}
+
+async function samePreview() {
+  try {
+    const probe = await fetch(address, { method:'HEAD', redirect:'error', signal:AbortSignal.timeout(2500) })
+    return probe.ok && Object.entries(headers).every(([key,value]) =>
+      !key.startsWith('X-Shimmer-') || probe.headers.get(key) === value)
+  } catch { return false }
 }
 
 // Browser cookies cover every port on the same host. Keep a durable preview's
@@ -99,15 +140,23 @@ async function createAccount(base, { pending, database }) {
 
 async function start() {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('无效的本地预览端口')
+  if (library && !/^cinema-[a-z0-9-]{1,32}$/.test(profile)) throw new Error('本地资料库名称不符合要求')
   // Reject an occupied port before creating a new state directory.
-  await new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', reject)
-    probe.listen(port, host, () => probe.close(resolve))
-  })
+  try {
+    await new Promise((resolve, reject) => {
+      const probe = createServer()
+      probe.once('error', reject)
+      probe.listen(port, host, () => probe.close(resolve))
+    })
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE' || !process.argv.includes('--reuse') || !await samePreview()) throw error
+    ready(true)
+    stop(0)
+    return
+  }
   await fs.access(jar)
   await fs.access(path.join(front, 'dist/index.html'))
-  const run = path.join(root, '.run')
+  const run = previewRunRoot()
   const state = await prepareProfile(run, library, profile, withAdmin)
   const { home, cwd, runtime, logPath, instance } = state
   const desktopEnv = desktop ? await desktopCatalogue(home) : {}
@@ -116,11 +165,22 @@ async function start() {
   // atomic replacement lets already-open Unix file descriptors finish safely.
   const candidate = path.join(home, 'runtime-' + password() + '.tmp')
   await fs.copyFile(jar, candidate, constants.COPYFILE_EXCL)
-  await fs.rename(candidate, runtime)
+  try { await fs.rename(candidate, runtime) }
+  catch (error) {
+    await fs.unlink(candidate)
+    if (windows && ['EPERM','EBUSY','EACCES'].includes(error.code)) throw new Error('资料库正在使用中，请先退出上一个预览。')
+    throw error
+  }
+  const java = windows && process.execPath.toLowerCase() === path.join(root,'runtime/node/node.exe').toLowerCase()
+    ? path.join(root,'runtime/java/bin/java.exe') : 'java'
   const env = {
     PATH: process.env.PATH,
     HOME: home,
     TMPDIR: state.tmp,
+    ...(windows ? {
+      SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, SystemDrive: process.env.SystemDrive,
+      USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TEMP: state.tmp, TMP: state.tmp
+    } : {}),
     CODEX_HOME: path.join(home, '.codex'),
     LANG: 'en_US.UTF-8',
     SERVER_ADDRESS: host,
@@ -138,6 +198,8 @@ async function start() {
   }
   const args = [
     '-Xms96m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-Duser.home=' + home,
+    '-Dfile.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8',
+    ...(pipeShutdown ? ['-Dshimmer.preview.parentPipe=true'] : []),
     '-Djava.io.tmpdir=' + state.tmp, '-jar', runtime,
     '--server.port=0', '--spring.h2.console.enabled=false',
     '--spring.datasource.url=jdbc:h2:' + (library
@@ -145,9 +207,12 @@ async function start() {
     '--mybatis-plus.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl'
   ]
 
+  if (shuttingDown) return
   log = await state.logStream()
+  if (shuttingDown) { log.end(); return }
   console.log('正在准备本地测试服务，日志位于 ' + logPath)
-  api = spawn('java', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  api = spawn(java, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide:true })
+  api.stdin.on('error', error => { if (!shuttingDown && error.code !== 'EPIPE') stop(1) })
   api.stdout.pipe(log, { end: false })
   api.stderr.pipe(log, { end: false })
   api.once('close', () => { log.end(); if (!shuttingDown) stop(1) })
@@ -175,35 +240,34 @@ async function start() {
   await createAccount(origin + '/api', state)
   const { account, admin } = await state.finish()
   if (shuttingDown) return
-  const headers = {
-    'X-Shimmer-Preview': 'local',
-    'X-Shimmer-Library': library ? 'persistent' : 'temporary',
-    'X-Shimmer-Profile': library ? profile : 'temporary',
-    'X-Shimmer-Desktop': desktop ? 'enabled' : 'disabled',
-    'Content-Security-Policy': "connect-src 'self' blob: data:"
-  }
   web = await preview({
     configFile: false, envFile: false, root: front,
     plugins: [previewInstance(front, instance, headers)],
     preview: {
-      host, port, strictPort: true, open: process.argv.includes('--open') && (library ? '/moonlit-collection' : true),
+      host, port, strictPort:true, open: !windows && shouldOpen && (library ? '/moonlit-collection' : true),
       headers, proxy: { '/api': localProxy(origin, instance) }
     }
   })
   if (shuttingDown) { web.httpServer.close(); return }
-  console.log('闪闪小站本地预览  http://' + host + ':' + port + '/')
+  ready(false)
   console.log('普通测试账号保存在 ' + account)
   if (admin) console.log('本地预览的管理员账号保存在 ' + admin)
   console.log(library
     ? '重启后保留本地账号、收藏、片库及观看进度。未接入付费模型或私人文献库。' +
       (desktop ? '已为管理员配置本机片单只读入口。' : '本机片单默认关闭。')
     : '未接入付费模型和私人文献库。每次启动使用新数据库，任务文件留在专用目录。')
-  console.log('按 Ctrl+C 结束预览。')
+  console.log(windows ? '输入 q 并回车结束预览。' : '按 Ctrl+C 结束预览。')
 }
 
+if (controlled || (windows && process.stdin.isTTY)) {
+  input = createInterface({ input:process.stdin })
+  input.on('line', line => { if (/^(?:q|stop)$/i.test(line.trim())) stop(0) })
+  input.on('SIGINT', () => stop(0))
+  input.on('close', () => stop(0))
+}
 process.once('SIGINT', () => stop(0))
 process.once('SIGTERM', () => stop(0))
-process.on('exit', () => { if (api && api.exitCode === null) api.kill('SIGTERM') })
+process.on('exit', () => { if (!pipeShutdown && api && api.exitCode === null) api.kill('SIGTERM') })
 start().catch(error => {
   if (shuttingDown) return
   console.error(error.code === 'EADDRINUSE' ? '预览端口已占用，可设置 SHIMMER_PREVIEW_PORT 选择其他端口。' : error.message)

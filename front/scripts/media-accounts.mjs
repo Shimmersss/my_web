@@ -4,8 +4,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { lstat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { password, readPrivate } from './preview-profile.mjs'
+import { password, previewRunRoot, readPrivate } from './preview-profile.mjs'
 
 const { request } = createRequire(new URL('../../backen/package.json',import.meta.url))('playwright-core')
 const profile = process.env.SHIMMER_LIBRARY_PROFILE
@@ -18,7 +17,7 @@ assert.equal(probe.headers.get('x-shimmer-preview'), 'local')
 assert.equal(probe.headers.get('x-shimmer-library'), 'persistent')
 assert.equal(probe.headers.get('x-shimmer-profile'), profile)
 
-const run = fileURLToPath(new URL('../../.run/',import.meta.url))
+const run = previewRunRoot()
 const home = join(run, profile)
 const dir = await lstat(home)
 assert.ok(dir.isDirectory() && !dir.isSymbolicLink())

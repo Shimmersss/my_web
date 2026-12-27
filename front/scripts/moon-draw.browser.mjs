@@ -5,14 +5,14 @@ import { createRequire } from 'node:module'
 import { readFile, mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { previewRunRoot } from './preview-profile.mjs'
 
 const { chromium } = createRequire(new URL('../../backen/package.json',import.meta.url))('playwright-core')
 const profile = process.env.SHIMMER_LIBRARY_PROFILE
 assert.match(profile || '', /^cinema-(?:check|test-[a-z0-9-]+)$/)
 const port = Number(process.env.SHIMMER_PREVIEW_PORT)
 assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535 && port !== 4175)
-const root = fileURLToPath(new URL('../../.run/',import.meta.url))
+const root = previewRunRoot()
 const evidence = process.env.SHIMMER_MOON_EVIDENCE && resolve(process.env.SHIMMER_MOON_EVIDENCE)
 if (evidence) {
   assert.ok(evidence.split(/[\\/]/).includes('.run'))

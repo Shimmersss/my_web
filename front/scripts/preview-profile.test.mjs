@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { link, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { desktopCatalogue, password, prepareProfile, previewInstance } from './preview-profile.mjs'
 
 async function workspace(t) {
@@ -71,14 +71,27 @@ test('power loss after atomic publication recovers only the exact second link in
   assert.equal((await stat(pending)).nlink,2)
 })
 
-test('a symlink in a private profile may not redirect the log', {skip:process.platform==='win32'}, async t => {
+test('a link in a private profile may not redirect logs or media', async t => {
   const root = await workspace(t)
   const instance = await prepareProfile(root,true,'cinema-test-d',false)
-  const target = join(root,'external')
+  const external = join(root,'external')
+  await mkdir(external)
+  const target = join(external, 'sentinel')
   await writeFile(target,'leave unchanged',{mode:0o600})
-  await symlink(target,join(instance.home,'server.log'))
+  if (process.platform === 'win32') await symlink(external,join(instance.home,'library'),'junction')
+  else await symlink(target,join(instance.home,'server.log'))
   await assert.rejects(prepareProfile(root,true,'cinema-test-d',false),/独立/)
   assert.equal(await readFile(target,'utf8'),'leave unchanged')
+})
+
+test('temporary profiles get independent credentials and never initialize the persistent library', async t => {
+  const root = await workspace(t)
+  const first = await prepareProfile(root,false,'cinema-local',false)
+  const next = await prepareProfile(root,false,'cinema-local',false)
+  assert.notEqual(first.home, next.home)
+  assert.notEqual(first.instance, next.instance)
+  assert.ok(first.pending.member.password !== next.pending.member.password)
+  await assert.rejects(stat(join(root,'cinema-local')),{code:'ENOENT'})
 })
 
 test('requests from a tab bound to another library must not reach a new account on the same port', async () => {

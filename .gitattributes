@@ -2,3 +2,8 @@
 vendor/open-kimi-ppt-skill/** -whitespace
 # Gradle's Windows launcher intentionally uses CRLF line endings.
 android/gradlew.bat -whitespace
+# The tokenizer is a byte-verified resource, including on autocrlf checkouts.
+backen/scripts/tiktoken-cache/fb374d419588a4632f3f557e76b4b70aebbca790 binary
+*.cmd text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf

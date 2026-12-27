@@ -107,7 +107,7 @@ class PptInputExtractorTest {
     @Test
     void parserImagesAreCopiedWithinEffectiveBudget() throws Exception {
         PptGenerationConfig config = new PptGenerationConfig();
-        config.setPaperParserCommand("python3");
+        config.setPaperParserCommand(java.io.File.separatorChar == '\\' ? "python" : "python3");
         config.setPaperParserScript(createParserStub().toString());
         PptInputExtractor extractor = new PptInputExtractor(config, new ObjectMapper());
         Path docx = tempDir.resolve("parser.docx");
@@ -125,7 +125,7 @@ class PptInputExtractorTest {
     void parserTimeoutFallsBackToBuiltInDocxExtraction() throws Exception {
         PptGenerationConfig config = new PptGenerationConfig();
         config.setTimeoutSeconds(1);
-        config.setPaperParserCommand("python3");
+        config.setPaperParserCommand(java.io.File.separatorChar == '\\' ? "python" : "python3");
         config.setPaperParserScript(createSleepingParserStub().toString());
         PptInputExtractor extractor = new PptInputExtractor(config, new ObjectMapper());
         Path docx = tempDir.resolve("fallback.docx");

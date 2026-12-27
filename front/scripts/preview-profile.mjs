@@ -1,13 +1,54 @@
 // Local-only state. Never derive keys from or read a user's development/production environment.
 import { createHash, randomBytes } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 export const password = () => randomBytes(16).toString('hex')
 const unix = process.platform !== 'win32'
 const noFollow = constants.O_NOFOLLOW || 0
 const privateJson = 'initializing.local'
+
+export function previewRunRoot() {
+  if (unix) return path.resolve(fileURLToPath(new URL('../../.run/', import.meta.url)))
+  const local = process.env.LOCALAPPDATA
+  if (!local || !/^[A-Za-z]:[\\/]/.test(local)) throw new Error('请使用当前 Windows 用户的本机应用数据目录')
+  return path.join(local, 'ShimmerWeb')
+}
+
+// chmod(0600) cannot protect Windows credentials. Set an inheritable ACL on
+// newly created profiles only. Never rewrite access rules on an existing tree.
+async function windowsPrivacy(home, fresh) {
+  const command = String.raw`
+    $ErrorActionPreference = "Stop"
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $path = $env:SHIMMER_CHECK_HOME
+    if ($env:SHIMMER_NEW_HOME -eq "1") {
+      $rules = New-Object Security.AccessControl.DirectorySecurity
+      $rules.SetAccessRuleProtection($true, $false)
+      $rules.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+        $user, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow"))
+      [IO.Directory]::SetAccessControl($path, $rules)
+    }
+    $acl = [IO.Directory]::GetAccessControl($path)
+    $trusted = @($user.Value, "S-1-5-18", "S-1-5-32-544")
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+      if ($rule.AccessControlType -eq "Allow" -and $trusted -notcontains $rule.IdentityReference.Value) { exit 2 }
+    }
+  `
+  try {
+    const shell = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
+    await promisify(execFile)(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command], {
+      env:{ ...process.env, SHIMMER_CHECK_HOME:home, SHIMMER_NEW_HOME:fresh ? '1' : '0' },
+      windowsHide:true, timeout:15000
+    })
+  } catch {
+    throw new Error('无法确认资料目录的私有权限。请使用当前用户的本地 NTFS 目录，已保留文件 ' + home)
+  }
+}
 
 async function check(file, { directory = false, privateMode = false } = {}) {
   let stat
@@ -24,7 +65,9 @@ async function check(file, { directory = false, privateMode = false } = {}) {
 }
 
 async function directory(dir, privateMode) {
-  if (!await check(dir, { directory:true, privateMode })) await fs.mkdir(dir, { mode:0o700 })
+  if (await check(dir, { directory:true, privateMode })) return false
+  await fs.mkdir(dir, { mode:0o700 })
+  return true
 }
 
 export async function readPrivate(file) {
@@ -81,7 +124,8 @@ export async function prepareProfile(run, library, profile, withAdmin) {
   const home = library ? path.join(run, profile) : await fs.mkdtemp(path.join(run, 'workbench-'))
   const cwd = path.join(home, 'server')
   const tmp = path.join(home, 'tmp')
-  await directory(home, true)
+  const fresh = await directory(home, true)
+  if (!unix) await windowsPrivacy(home, fresh || !library)
   await directory(cwd, true)
   await directory(tmp, true)
   for (const dir of ['library', '.run', '.codex']) await check(path.join(home, dir), { directory:true })

@@ -1,0 +1,107 @@
+name: Shimmer Web CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Web, services and MySQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: isolated-ci-test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backen/package-lock.json
+            front/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install rendering and OCR dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk fontconfig tesseract-ocr tesseract-ocr-eng
+          python -m pip install --only-binary=:all: pymupdf==1.26.7 numpy==2.3.5
+          npm --prefix backen ci
+          npm --prefix front ci
+      - name: Check translation, OCR and offline tokenizer
+        run: python -m unittest discover -s backen/scripts -p 'test_*.py'
+      - name: Test and package Spring Boot
+        run: mvn -B -ntp -f backen/pom.xml clean package
+      - name: Exercise transactions and recovery in disposable MySQL schemas
+        env:
+          WEB_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+          WEB_TEST_MYSQL_USER: root
+          WEB_TEST_MYSQL_PASSWORD: isolated-ci-test
+        run: mvn -B -ntp -f backen/pom.xml -Dtest=MatchmakingMySqlIT,MoonlitMySqlIT,WorkspaceRecoveryMySqlIT,MediaMySqlIT test
+      - name: Test document workers and validate shell scripts
+        run: |
+          for script in preview.command cinema.command project.sh deploy/*.sh; do bash -n "$script"; done
+          npm --prefix backen test
+      - name: Test and build the site
+        env:
+          VITE_API_BASE_URL: /api
+        run: npm --prefix front run build
+      - name: Render all 110 card effects in Chrome
+        run: npm --prefix front run test:moon:effects
+
+  windows:
+    name: Windows x64 preview
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backen/package-lock.json
+            front/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify unmodified offline tokenizer on Windows
+        working-directory: backen/scripts
+        run: python -c "from tokenizer_cache import configure_tokenizer_cache; configure_tokenizer_cache()"
+      - name: Test the source distribution
+        shell: cmd
+        run: call build-windows.cmd

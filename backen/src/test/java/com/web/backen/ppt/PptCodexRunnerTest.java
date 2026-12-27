@@ -25,14 +25,14 @@ class PptCodexRunnerTest {
 
     @Test
     void acceptsCompletedJsonlTurnWhenCompatibleCliWrapperExitsNonZero() throws Exception {
-        String result = invokeRun(List.of("/bin/sh", "-c", "printf '%s\\n' '{\"type\":\"turn.completed\"}'; exit 1"));
+        String result = invokeRun(List.of("node", "-e", "console.log(JSON.stringify({type:'turn.completed'}));process.exitCode=1"));
         assertEquals("{\"type\":\"turn.completed\"}\n", result);
     }
 
     @Test
     void stillRejectsNonZeroExitWithoutCompletedJsonlTurn() throws Exception {
         InvocationTargetException thrown = assertThrows(InvocationTargetException.class,
-                () -> invokeRun(List.of("/bin/sh", "-c", "printf '%s\\n' '{\"type\":\"turn.failed\"}'; exit 1")));
+                () -> invokeRun(List.of("node", "-e", "console.log(JSON.stringify({type:'turn.failed'}));process.exitCode=1")));
         assertEquals("CodexProcessException", thrown.getCause().getClass().getSimpleName());
     }
 

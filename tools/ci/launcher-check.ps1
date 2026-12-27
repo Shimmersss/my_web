@@ -10,6 +10,38 @@ using System;
 using System.Runtime.InteropServices;
 public static class PreviewCapture {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr device, uint flags);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr previous, string className, string caption);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
+    static void CheckWindow(IntPtr window, int owner) {
+        int id;
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out id) == 0 || id != owner)
+            throw new InvalidOperationException("Expected a native control in the preview process");
+    }
+    // Flat WinForms buttons may have no UIA InvokePattern on Windows Server.
+    // Post rather than Send: opening the modal enters a nested message loop.
+    public static void Click(IntPtr parent, int owner, string caption) {
+        CheckWindow(parent, owner);
+        IntPtr control = FindWindowEx(parent, IntPtr.Zero, null, caption);
+        CheckWindow(control, owner);
+        if (!PostMessage(control, 0x00F5, IntPtr.Zero, IntPtr.Zero)) throw new InvalidOperationException("BM_CLICK failed");
+    }
+    public static bool Masked(IntPtr edit, int owner) {
+        CheckWindow(edit, owner);
+        // EM_GETPASSWORDCHAR and WM_GETTEXTLENGTH never retrieve the text.
+        return SendMessage(edit, 0x00D2, IntPtr.Zero, IntPtr.Zero) != IntPtr.Zero &&
+            SendMessage(edit, 0x000E, IntPtr.Zero, IntPtr.Zero).ToInt32() == 32;
+    }
+    public static void CloseDialog(IntPtr window, int owner) {
+        CheckWindow(window, owner);
+        if (!PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero)) throw new InvalidOperationException("WM_CLOSE failed");
+    }
 }
 '@
 
@@ -83,16 +115,19 @@ try {
     if ($drawn) { $image.Save((Join-Path $env:RUNNER_TEMP 'Shimmer-Window.png'), [Drawing.Imaging.ImageFormat]::Png) }
     $image.Dispose()
 
-    $view = Find-PreviewElement $window '查看账号'
-    $view.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    [PreviewCapture]::Click($child.MainWindowHandle, $child.Id, '查看账号')
     Wait-ForPreviewCondition { $null -ne (Find-AccountWindow $window $child.Id) } 'Account window was not displayed'
     $dialog = Find-AccountWindow $window $child.Id
     try {
         foreach ($name in @('普通用户口令','管理员口令')) {
-            Wait-ForPreviewCondition { (Find-PreviewElement $dialog $name).Current.IsPassword } 'Password should be masked'
+            Wait-ForPreviewCondition {
+                $field = Find-PreviewElement $dialog $name
+                if ($null -eq $field -or $field.Current.NativeWindowHandle -eq 0) { return $false }
+                return [PreviewCapture]::Masked([IntPtr]$field.Current.NativeWindowHandle, $child.Id)
+            } "Missing or unmasked field: $name"
         }
     } finally {
-        $dialog.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+        [PreviewCapture]::CloseDialog([IntPtr]$dialog.Current.NativeWindowHandle, $child.Id)
     }
     Wait-ForPreviewCondition { $window.Current.IsEnabled } 'Account window did not close'
 
@@ -100,7 +135,7 @@ try {
     if (-not $second.WaitForExit(20000) -or $second.ExitCode -ne 0 -or $child.HasExited) {
         throw 'Duplicate launch did not reuse the original service'
     }
-    (Find-PreviewElement $window '退出小站').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    [PreviewCapture]::Click($child.MainWindowHandle, $child.Id, '退出小站')
     if (-not $child.WaitForExit(45000) -or $child.ExitCode -ne 0) { throw 'Desktop app did not close' }
     $database = Join-Path $profileDirectory 'server\cinema.mv.db'
     $exclusive = [IO.File]::Open($database, 'Open', 'ReadWrite', 'None')

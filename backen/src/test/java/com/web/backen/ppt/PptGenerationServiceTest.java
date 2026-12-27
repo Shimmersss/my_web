@@ -357,6 +357,42 @@ class PptGenerationServiceTest {
     }
 
     @Test
+    void shutdownWaitsForTheLastMetadataWriteAfterInterruptingTheRunner() throws Exception {
+        var running = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        PptAgentRunner runner = mock(PptAgentRunner.class);
+        doAnswer(invocation -> {
+            running.countDown();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException stop) {
+                interrupted.countDown();
+                release.await(5, TimeUnit.SECONDS);
+                throw stop;
+            }
+            throw new IllegalStateException("Runner was not interrupted");
+        }).when(runner).run(any(), any(), any());
+        PptGenerationService service = service(runner, null);
+        FutureTask<Void> closing = new FutureTask<>(service::shutdown, null);
+        try {
+            var owner = new AuthUser(9, "owner", "USER", 100, true);
+            var task = service.createTask("Stop", null, 100, null, null, owner, "shutdown-test", "html");
+            assertTrue(running.await(4, TimeUnit.SECONDS));
+            new Thread(closing, "ppt-shutdown-test").start();
+            assertTrue(interrupted.await(4, TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.TimeoutException.class, () -> closing.get(150, TimeUnit.MILLISECONDS));
+            release.countDown();
+            closing.get(4, TimeUnit.SECONDS);
+            assertEquals("error", new ObjectMapper().readTree(task.getMetadataPath().toFile()).path("status").asText());
+            assertFalse(Files.exists(task.getTaskDir().resolve("task.json.tmp")));
+        } finally {
+            release.countDown();
+            service.shutdown();
+        }
+    }
+
+    @Test
     void explicitPageAndImageCountsAreStoredAndUsedForTheSingleQuotaCharge() throws Exception {
         PptAgentRunner runner = mock(PptAgentRunner.class);
         doAnswer(invocation -> {

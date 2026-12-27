@@ -141,6 +141,15 @@ public class PptGenerationService {
     public void shutdown() {
         executor.shutdownNow();
         inputExtractor.shutdown();
+        // A terminal status can precede the last task.json write and refund record.
+        // Keep storage and the datasource available while the interrupted worker exits.
+        try {
+            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+                log.warn("PPT 队列关闭超时，重启后需核对未完成任务及退款记录");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Autowired(required = false)

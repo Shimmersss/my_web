@@ -16,6 +16,8 @@ server-upload/
 outputs/
 # Local review copy of the PDF bundled under front/src/assets/documents/.
 /output/pdf/coast-notes.pdf
+# Browser screenshots and downloaded test fixtures stay on the review device.
+/output/playwright/
 deploy/*
 !deploy/
 !deploy/deploy-server-improved.sh

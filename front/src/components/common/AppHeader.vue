@@ -23,6 +23,7 @@
           <label for="shimmer-register-invite">邀请码</label>
           <input class="station-input" v-model="authForm.inviteCode" v-bind="inviteInputProps" placeholder="输入邀请码" />
         </div>
+        <p v-if="hasLocalDraft" class="auth-note" role="status">切换身份会清空各标签页的临时内容。需要保留时，请先关闭弹窗并保存。</p>
         <p v-if="authError" class="auth-error" role="alert">{{ authError }}</p>
         <n-button attr-type="submit" size="large" block type="primary" :loading="authSubmitting">
           {{ authMode === 'login' ? '登录' : '注册' }}
@@ -68,6 +69,8 @@ import { useThemeStore } from '@/stores/theme'
 import { coast, coastSizes } from '@/utils/stationArtwork'
 import ToolSearch from './ToolSearch.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useConfirmation } from '@/composables/useConfirmation'
+import { hasLocalDraft } from '@/composables/useLocalDraft'
 
 const theme = useThemeStore()
 const scene = computed(() => coast(theme.isDark))
@@ -75,6 +78,7 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const message = useMessage()
+const confirm = useConfirmation()
 const authModalOpen = ref(false)
 const authMode = ref('login')
 const authSubmitting = ref(false)
@@ -216,6 +220,7 @@ async function submitPasswordChange() {
 }
 
 async function handleLogout() {
+  if (hasLocalDraft.value && !await confirm('退出登录？', '本页还留有临时内容，退出后会清空。', '退出登录', '继续使用')) return
   try {
     await auth.logout()
     message.success('已退出')
@@ -230,7 +235,7 @@ async function handleLogout() {
   }
 }
 
-watch([() => auth.user?.id, () => auth.dailyCheckin?.date], () => {
+watch([() => auth.user?.id, () => auth.dailyCheckin?.date, () => auth.sessionPending], () => {
   dailyTarotOpen.value = false
   dailyTarotCard.value = null
 }, { flush: 'sync' })
@@ -266,6 +271,7 @@ async function handleDailyCheckin() {
 .account-title .station-mark { width: 27px; height: 27px; }
 .auth-form, .auth-field { display: grid; gap: 16px; }
 .auth-field { gap: 6px; min-width: 0; }
+.auth-note { color: var(--desk-muted); font-size: 14px; line-height: 1.6; }
 .auth-error { color: var(--desk-accent); background: var(--desk-tint); border-radius: 10px; padding: 10px 14px; overflow-wrap: anywhere; }
 .auth-field label { font-weight: 550; color: var(--desk-text); }
 .account-scene { width: 100%; height: clamp(85px, 13dvh, 124px); object-fit: cover; object-position: right 60%; border-radius: 12px; }

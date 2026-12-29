@@ -7,6 +7,7 @@ import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
+import { stationBundleAudit } from './scripts/check-station-bundle.mjs'
 
 // Citation.js ships Node URL importers even when only its text parsers are
 // requested. The browser build never imports their HTTP clients.
@@ -25,6 +26,7 @@ export default defineConfig({
   define: { __MOON_ORIGINALS__: JSON.stringify(originals) },
   plugins: [
     vue(),
+    stationBundleAudit(),
     {
       name: 'precompress-public-bundles',
       apply: 'build',
@@ -61,6 +63,23 @@ export default defineConfig({
             'Citation.js (core, plugin-bibtex, plugin-ris, name, date)',
             license('@citation-js/core/LICENSE.md'), 'moo', license('moo/LICENSE')
           ].join('\n\n')
+        })
+        // Astronomy Engine includes its MIT notice at the start of the ESM file.
+        const astronomy = license('astronomy-engine/esm/astronomy.js').split('*/', 1)[0]
+        if (!astronomy.includes('MIT License') || !/THE\s+SOFTWARE\.$/.test(astronomy.trim())) {
+          this.error('Verify the Astronomy Engine license before shipping')
+        }
+        const localTools = ['mind-elixir', 'ts-fsrs', 'wavesurfer.js', 'matter-js', 'headbreaker', 'chess.js', 'simplex-noise']
+        this.emitFile({
+          type: 'asset', fileName: 'licenses/station-tools.txt',
+          source: [
+            ...localTools.map(name => name + '\n' + license(name + '/LICENSE')),
+            'astronomy-engine\n' + astronomy.slice(astronomy.indexOf('MIT License')).trim()
+          ].join('\n\n')
+        })
+        this.emitFile({
+          type: 'asset', fileName: 'licenses/hyg.json',
+          source: fs.readFileSync(new URL('./src/views/Observatory/hyg.json', import.meta.url))
         })
       }
     },

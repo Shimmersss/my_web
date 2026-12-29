@@ -37,17 +37,21 @@ test('CSRF survives blocked storage in memory and respects removal in another ta
   try {
     const blocked = () => { throw new Error('storage blocked') }
     globalThis.localStorage = { getItem: blocked, setItem: blocked, removeItem: blocked }
-    setCsrfToken('memory')
+    assert.equal(setCsrfToken('memory'), false)
     assert.equal(getCsrfToken(), 'memory')
     setCsrfToken('')
     assert.equal(getCsrfToken(), '')
     globalThis.localStorage = {
       getItem: () => stored, setItem: (_, value) => { stored = value }, removeItem: () => { stored = null }
     }
-    setCsrfToken('available')
+    assert.equal(setCsrfToken('available'), true)
+    assert.equal(setCsrfToken('available'), false)
     assert.equal(getCsrfToken(), 'available')
     stored = null
     assert.equal(getCsrfToken(), '')
+    assert.equal(setCsrfToken(''), false)
+    assert.equal(setCsrfToken('changed'), true)
+    assert.equal(setCsrfToken(''), true)
   } finally {
     setCsrfToken('')
     globalThis.localStorage = previous

@@ -18,7 +18,7 @@
 
 </div>
 
-> [海边工作台](docs/plans/2026-12-27-shimmer-workbench.md)、[月下改版与放映馆](docs/plans/2026-12-27-moon-cinema.md)均可在[本机预览](#本地隔离预览)，新增功能和界面尚未发布到生产。
+> [海边工作台](docs/plans/2026-12-27-shimmer-workbench.md)、[学习与游乐工具](docs/plans/2026-12-27-coastal-study.md)、[月下改版与放映馆](docs/plans/2026-12-27-moon-cinema.md)均可在[本机预览](#本地隔离预览)，新增功能和界面尚未发布到生产。
 
 ## 目录
 
@@ -55,11 +55,22 @@
 
 ## 功能一览
 
+想先玩一圈，可以从[海岸集章册](http://127.0.0.1:4175/passport)出发。帮站长猫送出一封信，拼好一幅海景，连起一组星星，解一道棋局，再亲手改造一座岛。集齐五枚纪念章，就能印一张海湾花火明信片。学习时也可以把[导图](http://127.0.0.1:4175/mind-map)变成复习卡或一份讲稿。详见[九个入口的本地体验指南](docs/plans/2026-12-27-coastal-study.md)。
+
 | 模块 | 路由 | 说明 | 状态 |
 | --- | --- | --- | --- |
 | 个人任务 | `/tasks` | 只汇总当前账号有权查看的个人任务，可筛选、搜索和回到原工具 | 本地预览 |
 | 专注列车 | `/focus` | 计时、休息、跨标签同步，以及能画星轨、听雨声和拍明信片的[车窗漫游](http://127.0.0.1:4175/focus?window=1) | 本地预览 |
 | 摘录整理 | `/excerpt` | 在浏览器提取 PDF 文字层、选段、合并断行、撤销和复制，附四页试读手册 | 本地预览 |
+| 思维导图 | `/mind-map` | 移动节点，导入导出大纲，保存 PNG，用分支生成复习卡或排练稿 | 本地预览 |
+| 拾贝复习 | `/recall` | 制作问答或填空卡，用 FSRS 安排复习，可选本机保存和 JSON 备份 | 本地预览 |
+| 演讲排练 | `/rehearsal` | PDF 逐页提词、分段计时、选段重练、两轮对比和可选录音回听 | 本地预览 |
+| 海风投递 | `/post-game` | 调整角度和力度，投递 12 封信，还有每日加急件 | 本地预览 |
+| 风景拼图 | `/puzzle` | 6 幅内置画、4 种难度，可用自己的照片或做好的海岛 | 本地预览 |
+| 海边天文台 | `/observatory` | 按时间和地点推演星空，读月相和天体轨迹，完成 8 次连星挑战 | 本地预览 |
+| 海湾棋桌 | `/chess` | 同屏双人国际象棋、3 档陪练、棋谱回看和 8 道一步将死 | 本地预览 |
+| 口袋海岛 | `/island` | 用 10 种工具造岛、调潮位、换光景，导出岛图或可编辑存档 | 本地预览 |
+| 海岸集章册 | `/passport` | 五站集章，摆放印章，换风景、写寄语并保存高清明信片 | 本地预览 |
 | 本地文献夹 | `/publications` | 打开 BibTeX / RIS，按 DOI 或完整书目信息去重，选中条目后导出。每个文件最多 1 MB，总共 500 条 | 本地预览 |
 | 📚 文献库 | `/publications` | 同步 Zotero 私有文献库，按分组、关键词、类型浏览；PDF / Markdown / 网页快照附件由后端按需代理，支持引用导出 | ✅ 已上线 |
 | 🌐 论文翻译 | `/translate` | PDF 由 BabelDOC 输出纯中文 / 双语版，尽量保留版式、图片和公式；无文字层的扫描页先做 Tesseract OCR；参考文献后的附录也会翻译；PNG/JPG 等图片走视觉模型 | ✅ 已上线 |
@@ -75,6 +86,16 @@
 | 📱 Android | `/download-app` | GeckoView 原生壳，支持文件上传下载、App Link，前台恢复时自动刷新 | ✅ 内测 `0.3.7-internal` |
 
 ## 界面预览
+
+### 海岸五站与学习工具
+
+<img src="docs/images/screenshots/coastal-passport.jpg" alt="完成五站后可以选择海湾花火，排列六枚印章并写下寄语" width="860">
+
+| 口袋海岛 | 思维导图 |
+| --- | --- |
+| ![口袋海岛与造岛工具](docs/images/screenshots/coastal-island.jpg) | ![从海岸观察大纲生成练习](docs/images/screenshots/coastal-mind-map.jpg) |
+
+[查看所有新模块与操作说明](docs/plans/2026-12-27-coastal-study.md) · [11 张插画及生成提示](docs/plans/2026-12-27-coastal-art.md)
 
 ### 海边的工作台
 
@@ -212,7 +233,9 @@ VITE_API_BASE_URL=/api npm --prefix front run build
 npm --prefix front run preview:library
 ```
 
-打开[月下收藏库](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02)或[放映馆](http://127.0.0.1:4175/media)。macOS 构建完成后可双击 [cinema.command](cinema.command) 启动或重新打开。按 Ctrl+C 停止启动终端内的服务。
+从[首页](http://127.0.0.1:4175/)进入[海岸集章册](http://127.0.0.1:4175/passport)、[月下收藏库](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02)或[放映馆](http://127.0.0.1:4175/media)。macOS 构建完成后可双击 [cinema.command](cinema.command) 启动或重新打开。按 Ctrl+C 停止启动终端内的服务。
+
+浏览器按端口分开保存本机资料。若已在另一个预览端口使用学习或游乐工具，可以在原页面导出卡组或海岛的 JSON 备份，再到新端口导入。其他游戏成绩和印章保留在原来的浏览器和端口。详见[整合说明](docs/plans/2026-12-29-coastal-integration.md)。
 
 - 普通账号初始有 600 测试积分，初始凭据在 `.run/cinema-local/preview.local`。本机管理员使用独立的 `preview-admin.local`。两个文件都仅当前系统用户可读，请勿提交或转发。
 - 本机资料库重启后保留数据库、藏牌、片库和观看记录。备份前先停服务，完整保留 `.run/cinema-local/`，包括 `server/` 与 `library/`。写入测试请另开独立资料库。

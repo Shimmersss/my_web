@@ -18,7 +18,7 @@
 
 </div>
 
-> The interface is in Chinese. The new workbench, Moonlit redesign and screening room are available in the [local preview](#isolated-local-preview). These changes have not been deployed.
+> The interface is in Chinese. The workbench, study tools, coastal games, Moonlit redesign and screening room are available in the [local preview](#isolated-local-preview). These changes have not been deployed.
 
 ## Contents
 
@@ -55,11 +55,22 @@ Tap the sun or moon on the home page to switch between day and night. Open the t
 
 ## Features
 
+Start at the [coastal passport](http://127.0.0.1:4175/passport). Deliver a letter, finish a puzzle, connect the stars, solve a chess problem and shape an island. Collect all five stamps to unlock a fireworks postcard. For study sessions, turn a [mind map](http://127.0.0.1:4175/mind-map) into flashcards or speaker notes. The [illustrated guide](docs/plans/2026-12-27-coastal-study.md) covers all nine new pages.
+
 | Module | Route | What it does | Status |
 | --- | --- | --- | --- |
 | My tasks | `/tasks` | Search and filter your own recent work, then return to the original tool | Local preview |
 | Focus train | `/focus` | Focus sessions, breaks, cross-tab timer and [interactive train window](http://127.0.0.1:4175/focus?window=1) | Local preview |
 | Excerpts | `/excerpt` | Read a PDF text layer, pick passages, repair line breaks and undo changes. Includes a four-page illustrated sample. | Local preview |
+| Mind maps | `/mind-map` | Move branches, exchange text outlines, save a PNG and turn the map into cards or a talk | Local preview |
+| Flashcards | `/recall` | Write questions and cloze cards, schedule reviews with FSRS, save locally or export JSON | Local preview |
+| Rehearsal | `/rehearsal` | Practice with a PDF or script, compare runs and optionally record and replay sections | Local preview |
+| Sea mail | `/post-game` | Aim twelve deliveries in changing winds and take a daily challenge | Local preview |
+| Jigsaws | `/puzzle` | Six landscapes, four sizes, personal photos and a custom island puzzle | Local preview |
+| Observatory | `/observatory` | Change the time and location, follow the Moon and planets and trace eight star patterns | Local preview |
+| Chess | `/chess` | Two players on one screen, three computer levels, replay and eight mate-in-one puzzles | Local preview |
+| Pocket island | `/island` | Sculpt a coastline, adjust the tide and lighting, save artwork or exchange editable islands | Local preview |
+| Coastal passport | `/passport` | Earn five stamps, arrange them on a landscape, add a message and print a postcard as PNG | Local preview |
 | Local references | `/publications` | Import, deduplicate and export BibTeX and RIS in the browser. Up to 1 MB per file and 500 entries total. | Local preview |
 | 📚 Library | `/publications` | Syncs a private Zotero library; browse by collection, keyword and type. The backend proxies PDF / Markdown / snapshot attachments on demand. Citation export included. | ✅ Live |
 | 🌐 Translation | `/translate` | BabelDOC produces Chinese-only and bilingual PDFs that keep layout, figures and formulas. Scanned pages without a text layer go through Tesseract OCR first, and appendices after the references are translated too. PNG/JPG images go through a vision model. | ✅ Live |
@@ -75,6 +86,16 @@ Tap the sun or moon on the home page to switch between day and night. Open the t
 | 📱 Android | `/download-app` | GeckoView shell with file upload/download and App Links; it refreshes automatically when brought back to the foreground. | ✅ Beta `0.3.7-internal` |
 
 ## Screenshots
+
+### Along the coast
+
+<img src="docs/images/screenshots/coastal-passport.jpg" alt="A fireworks postcard with all five challenge stamps and a departure stamp" width="860">
+
+| Pocket island | Mind maps |
+| --- | --- |
+| ![Island and landscape tools](docs/images/screenshots/coastal-island.jpg) | ![An outline ready for practice](docs/images/screenshots/coastal-mind-map.jpg) |
+
+[All nine new pages](docs/plans/2026-12-27-coastal-study.md) · [Eleven illustrations and their prompts](docs/plans/2026-12-27-coastal-art.md)
 
 ### The view from the train
 
@@ -212,7 +233,9 @@ VITE_API_BASE_URL=/api npm --prefix front run build
 npm --prefix front run preview:library
 ```
 
-Open [Moonlit](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02) or the [screening room](http://127.0.0.1:4175/media). On macOS, double-click [cinema.command](cinema.command) to start or reopen this preview after building. Press Ctrl+C in its terminal to stop it.
+From [Home](http://127.0.0.1:4175/), open the [coastal passport](http://127.0.0.1:4175/passport), [Moonlit](http://127.0.0.1:4175/moonlit-collection?card=major-18-theme-02) or the [screening room](http://127.0.0.1:4175/media). On macOS, double-click [cinema.command](cinema.command) to start or reopen this preview after building. Press Ctrl+C in its terminal to stop it.
+
+Browsers keep separate local data for each port. To move a deck or an island from another preview, export a JSON backup on its original port and import it on the new one. Other scores and stamps stay in the original browser and port.
 
 - An ordinary account starts with 600 test credits. Its initial credentials live in `.run/cinema-local/preview.local`. The local administrator uses a separate `preview-admin.local` file. Both files are owner-only. Keep credentials out of source control.
 - This profile keeps the database, cards, library and playback history across restarts. Stop the preview before backing up the whole `.run/cinema-local/` directory, including `server/` and `library/`. Use a separate profile for integration tests.

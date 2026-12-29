@@ -159,7 +159,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .station-nav button:disabled { cursor: default; opacity: .54; }
 .identity { flex: none; gap: 9px; font-size: 22px; font-weight: 700; letter-spacing: .025em; }
 .links { gap: clamp(18px, 2.2vw, 34px); font-weight: 500; font-size: 15px; }
-.links > a, .links > .disclosure > button { position: relative; line-height: 42px; }
+.links > a, .links > .disclosure > button { position: relative; line-height: 42px; white-space: nowrap; }
+.profile { white-space: nowrap; }
 .links .current, .links .router-link-exact-active, .station-nav button:hover, .links a:hover, .pop-links a:hover, .small-nav .router-link-active {
   color: var(--desk-accent);
 }
@@ -170,6 +171,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 .disclosure { position: relative; }
 .disclosure button[aria-expanded=true] > .n-icon:last-child { transform: rotate(180deg); }
 .pop-links {
+  max-height: calc(100dvh - 90px); overflow-y: auto; overscroll-behavior: contain;
   position: absolute; z-index: 110; top: calc(100% + 8px); left: -14px; width: 200px;
   padding: 8px; box-shadow: 0 12px 44px #1733371c; border-radius: 16px;
   border: 1px solid var(--desk-border); background: var(--desk-surface);
@@ -207,6 +209,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
 @media (max-width: 368px) { .android-label { display: none; } }
 .small-nav p { grid-column: 1/-1; margin: 13px 0 2px; font-size: 12px; color: var(--desk-muted); }
 .small-nav :is(a, button) { padding: 7px 5px; gap: 7px; font-size: 14px; }
+@media (min-width: 1121px) and (max-width: 1320px) {
+  .station-nav { gap: 19px; }
+  .links { gap: clamp(13px, 1.35vw, 18px); }
+  .utilities { gap: 5px; }
+  .station-nav .check, .timer-link { padding-inline: 8px; }
+}
 @media (max-width: 1120px) {
   .station-nav { height: 66px; gap: 14px; }
   .links, .station-nav .wide-only { display: none; }

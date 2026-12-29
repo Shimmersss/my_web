@@ -17,10 +17,16 @@ let storageFailed = false
 export function setCsrfToken(value) {
   tabCsrf = value || ''
   try {
+    // Writing an identical value does not dispatch a storage event in peer tabs.
+    const previous = localStorage.getItem('csrfToken')
     if (tabCsrf) localStorage.setItem('csrfToken', tabCsrf)
     else localStorage.removeItem('csrfToken')
     storageFailed = false
-  } catch { storageFailed = true }
+    return previous !== (tabCsrf || null)
+  } catch {
+    storageFailed = true
+    return false
+  }
 }
 
 export function getCsrfToken() {

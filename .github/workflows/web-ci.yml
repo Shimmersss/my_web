@@ -75,7 +75,9 @@ jobs:
         run: npm --prefix front run build
       - name: Render all 110 card effects in Chrome
         run: npm --prefix front run test:moon:effects
-      - name: Check the library, card gallery, real draws and video playback in Chrome
+      - name: Verify workbench navigation and cross-tab account changes in Chrome
+        run: node tools/ci/preview-check.mjs --temporary
+      - name: Check the passport, card gallery, real draws and video playback in Chrome
         run: node tools/ci/preview-check.mjs --suite
 
   windows:

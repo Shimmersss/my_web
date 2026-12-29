@@ -13,7 +13,7 @@ The **original artwork, films and sound effects** listed below are licensed sepa
 | Images and media under `front/public/tarot/` (`.webp`/`.png`/`.jpg`/`.glb`/`.mp3`, …) | The 22 base tarot faces, the 110 Moonlit theme covers, line art, layers, holographic assets, night scenery and sound effects |
 | `front/public/cinema/` | Two original silent short films and their posters |
 | `output/tarot-progression/` | Tarot theme masters, layered projects, review captures and production notes |
-| `front/src/assets/images/` | Home page and Moonlit illustrations |
+| `front/src/assets/images/` | Station, study, leisure and Moonlit illustrations |
 | App icons in `front/public/icons/` and `android/` | Site and Android app icons |
 | `docs/images/` | README and documentation screenshots |
 
@@ -36,6 +36,7 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 - The assets may contain typical AI-generation artifacts and are not historical or scholarly references.
 - If you build a commercial service on this project, replace these assets with ones you are entitled to use, or contact the author for a separate license.
 - Third-party content visible in screenshots (bibliographic records, GitHub repository summaries, etc.) belongs to its respective owners and is shown only to demonstrate features.
+- The positions plotted in the observatory use David Nash's [HYG 4.1 star catalogue](THIRD_PARTY_NOTICES.md). Its filtered data retains [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## 中文
 
@@ -47,7 +48,7 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 | `front/public/tarot/` 下的图片与媒体（`.webp`/`.png`/`.jpg`/`.glb`/`.mp3` 等） | 22 张基础塔罗牌面、110 款月下主题卡封面、线稿、分层、全息闪卡、海湾插画与环境音效 |
 | `front/public/cinema/` | 两部原创无声短片与封面 |
 | `output/tarot-progression/` | 塔罗主题母版、分层工程、审查截图与制作记录 |
-| `front/src/assets/images/` | 首页与月下视觉插图 |
+| `front/src/assets/images/` | 小站首页、学习与休闲工具、月下视觉插图 |
 | `front/public/icons/`、`android/` 中的应用图标 | 站点与 Android 应用图标 |
 | `docs/images/` | README 与文档截图 |
 
@@ -70,3 +71,4 @@ The HTML/JS/CSS viewer code in `front/public/tarot/flashcards/` stays under MIT;
 - 素材可能含有 AI 生成内容的常见瑕疵，不作为历史牌面或学术依据。
 - 想基于本项目开展商业服务时，请替换为你有权使用的素材，或联系作者另行授权。
 - 截图中出现的第三方内容（文献题录、GitHub 仓库简介等）的权利归原作者所有，仅用于展示功能。
+- 天文台星图使用 David Nash 的 [HYG 4.1 星表](THIRD_PARTY_NOTICES.md)，筛选后的数据沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

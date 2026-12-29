@@ -13,8 +13,8 @@
         </div>
       </div>
       <TransitionGroup name="tool" tag="div" class="tool-grid"
-        :class="{ 'wide-set': shown.length >= 9 || shown.length === 5 }" appear>
-        <article v-for="(tool, index) in shown" :key="tool.key" class="tool" :style="{ '--order': index }"
+        :class="{ 'wide-set': shown.length >= 9 || shown.length === 5, trio: shown.length === 3 }" appear>
+        <article v-for="(tool, index) in shown" :key="tool.key" class="tool" :style="{ '--order': Math.min(index, 8) }"
           @pointermove="spotlight">
           <router-link :to="tool.path" class="tool-link">
             <DeskIllustration :name="tool.key" />
@@ -58,16 +58,13 @@ const focus = useFocus()
 const message = useMessage()
 const selected = ref('全部')
 const tools = computed(() => desk.sorted.filter(item => !['社区', '个人'].includes(item.group)))
-const categories = computed(() => ['全部', ...['研究', '创作', '休闲'].filter(category => tools.value.some(t => group(t) === category)), '已固定'])
+const categories = computed(() => ['全部', ...['研究', '创作', '休闲', '月下'].filter(category => tools.value.some(t => t.group === category)), '已固定'])
 const current = computed(() => categories.value.includes(selected.value) ? selected.value : '全部')
 const shown = computed(() => tools.value.filter(item => {
   if (current.value === '已固定') return desk.pins.includes(item.key)
-  return current.value === '全部' || current.value === group(item)
+  return current.value === '全部' || current.value === item.group
 }))
 
-function group(tool) {
-  return tool.group === '月下' ? '休闲' : tool.group
-}
 function spotlight(event) {
   if (event.pointerType !== 'mouse') return
   const tile = event.currentTarget
@@ -76,9 +73,12 @@ function spotlight(event) {
   tile.style.setProperty('--y', (event.clientY - bounds.top) + 'px')
 }
 
+let pinNotice
 function pin(tool) {
-  if (!desk.togglePin(tool.key)) message.info('浏览器无法保存偏好，仅本次访问有效')
-  else message.success(desk.pins.includes(tool.key) ? '已固定到最前' : '已取消固定', { duration: 1200 })
+  pinNotice?.destroy()
+  pinNotice = desk.togglePin(tool.key)
+    ? message.success(desk.pins.includes(tool.key) ? '已固定到最前' : '已取消固定', { duration: 1200 })
+    : message.info('浏览器无法保存偏好，仅本次访问有效')
 }
 </script>
 
@@ -120,12 +120,14 @@ html.dark .pin[aria-pressed=true] { color: #ffc071; }
   .tool-grid { gap: 12px; }
 }
 @media (min-width: 921px) {
+  .tool-grid.trio { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .tool-grid.wide-set {
     grid-template-columns: repeat(5, minmax(0,1fr));
     .tool-link { padding-inline: clamp(13px, 1.35vw, 19px); }
   }
 }
 @media (max-width: 920px) {
+  .filters button { padding-inline: 10px; }
   .tool-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .tool-link { flex-direction: row; align-items: center; padding: 24px 35px 24px 16px; }
   .art { flex: none; width: 52px; }
@@ -135,8 +137,8 @@ html.dark .pin[aria-pressed=true] { color: #ffc071; }
   .home { padding-top: 3px; }
   .heading-row { flex-wrap: wrap; gap: 10px; margin-bottom: 13px; }
   .tasks-link { order: 0; }
-  .filters { flex-basis: 100%; justify-content: space-between; }
-  .filters button { padding: 8px 12px; }
+  .filters { flex-basis: 100%; display: grid; grid-template-columns: repeat(5, 1fr) 1.3fr; gap: 2px; }
+  .filters button { padding: 8px 2px; }
   .tool-link { flex-direction: column; align-items: flex-start; gap: 9px; padding: 14px; }
   .tool-copy h3 { font-size: 16px; }
   .tool-copy p { font-size: 12px; line-height: 1.55; }
@@ -148,7 +150,7 @@ html.dark .pin[aria-pressed=true] { color: #ffc071; }
   .heading-row { gap: 5px; margin-bottom: 9px; }
 }
 @media (max-width: 380px) {
-  .filters button { padding: 7px 8px; font-size: 13px; }
+  .filters button { padding-block: 7px; font-size: 13px; }
   .tool-grid { gap: 9px; }
   .tool-link { padding: 11px; }
 }

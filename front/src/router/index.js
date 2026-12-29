@@ -36,6 +36,60 @@ const routes = [
     meta: { title: '摘录整理', regularOnly: true }
   },
   {
+    path: '/mind-map',
+    name: 'MindMap',
+    component: () => import('@/views/MindMap/index.vue'),
+    meta: { title: '思维导图', regularOnly: true }
+  },
+  {
+    path: '/recall',
+    name: 'Recall',
+    component: () => import('@/views/Recall/index.vue'),
+    meta: { title: '拾贝复习', regularOnly: true }
+  },
+  {
+    path: '/rehearsal',
+    name: 'Rehearsal',
+    component: () => import('@/views/Rehearsal/index.vue'),
+    meta: { title: '演讲排练', regularOnly: true }
+  },
+  {
+    path: '/post-game',
+    name: 'PostGame',
+    component: () => import('@/views/PostGame/index.vue'),
+    meta: { title: '海风投递', regularOnly: true }
+  },
+  {
+    path: '/puzzle',
+    name: 'Puzzle',
+    component: () => import('@/views/Puzzle/index.vue'),
+    meta: { title: '风景拼图', regularOnly: true }
+  },
+  {
+    path: '/observatory',
+    name: 'Observatory',
+    component: () => import('@/views/Observatory/index.vue'),
+    meta: { title: '海边天文台', regularOnly: true }
+  },
+  {
+    path: '/chess',
+    name: 'Chess',
+    component: () => import('@/views/Chess/index.vue'),
+    meta: { title: '海湾棋桌', regularOnly: true }
+  },
+  {
+    path: '/island',
+    name: 'Island',
+    component: () => import('@/views/Island/index.vue'),
+    meta: { title: '口袋海岛', regularOnly: true }
+  },
+  {
+    path: '/passport',
+    name: 'Passport',
+    component: () => import('@/views/Passport/index.vue'),
+    meta: { title: '海岸集章册', regularOnly: true }
+  },
+  {
     path: '/focus',
     name: 'Focus',
     component: () => import('@/views/Focus/index.vue'),

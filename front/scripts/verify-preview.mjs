@@ -52,6 +52,29 @@ try {
   await button('摸摸站长猫').click()
   await page.locator('.cat-plane .note').waitFor()
   await layout()
+  const categories = new Map([
+    ['研究', ['/translate', '/publications', '/excerpt', '/mind-map', '/recall']],
+    ['创作', ['/contact', '/image-generate', '/rehearsal']],
+    ['休闲', ['/focus', '/media', '/post-game', '/puzzle', '/observatory', '/chess', '/island', '/passport']],
+    ['月下', ['/tarot-reading', '/moonlit-collection', '/moonlit-draw']]
+  ])
+  const all = [...categories.values()].flat()
+  const filterBar = page.getByRole('group', { name: '筛选工具' })
+  const links = page.locator('#quick-access .tool-link')
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    for (const [label, expected] of [...categories, ['全部', all]]) {
+      const filter = filterBar.getByRole('button', { name: label, exact: true })
+      await filter.click()
+      assert.equal(await filter.getAttribute('aria-pressed'), 'true')
+      await page.waitForFunction(count => document.querySelectorAll('#quick-access .tool-link').length === count, expected.length)
+      assert.deepEqual(await links.evaluateAll(items => items.map(a => a.pathname).sort()), [...expected].sort(), label)
+      await layout()
+    }
+    assert.equal(await filterBar.evaluate(bar => bar.scrollWidth - bar.clientWidth), 0, 'Filters fit at ' + width)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  console.log('All 19 workbench links and four filters passed at 1440, 390 and 320px')
   await button('固定专注列车').click()
   await button('已固定').click()
   await page.waitForFunction(() => document.querySelectorAll('.tool').length === 1)

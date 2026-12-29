@@ -32,7 +32,7 @@ const address = 'http://127.0.0.1:' + port + '/'
 const env = {
   ...process.env, CI:'true', SHIMMER_PREVIEW_PORT:String(port), SHIMMER_MEDIA_PORT:String(port),
   SHIMMER_MEDIA_ACCOUNTS:profileHome, SHIMMER_LIBRARY_PROFILE:profile, SHIMMER_MEDIA_ROOT:'1',
-  SHIMMER_MEDIA_PUBLIC:'', SHIMMER_MOON_EVIDENCE:'', SHIMMER_MEDIA_EVIDENCE:''
+  SHIMMER_MEDIA_PUBLIC:'', SHIMMER_MOON_EVIDENCE:'', SHIMMER_MEDIA_EVIDENCE:'', SHIMMER_PASSPORT_EVIDENCE:''
 }
 if (windows) env.LOCALAPPDATA = local
 const serverEnv = { ...env }
@@ -181,6 +181,8 @@ try {
     await assert.rejects(lstat(join(home,'server','cinema.mv.db')), { code:'ENOENT' })
     await assert.rejects(lstat(join(home,'preview-admin.local')), { code:'ENOENT' })
     await check('verify-preview')
+    await check('session-workspace.browser', basename(home))
+    await check('session-workspace.browser', basename(home), '--without-storage')
   } else if (process.argv.includes('--measure')) {
     const { measurePreview } = await import('./preview-performance.mjs')
     await measurePreview(address,profileHome,process.argv[process.argv.indexOf('--measure') + 1])
@@ -193,6 +195,7 @@ try {
     if (process.argv.includes('--suite')) {
       await checkForms(address, profileHome)
       await check('verify-preview')
+      await check('passport.browser')
       await check('moon-gallery.browser','--depth')
       await check('moon-draw.browser')
       await check('media-accounts')

@@ -38,7 +38,7 @@
               @loadedmetadata="ready" @timeupdate="tick" @durationchange="measure" @progress="buffer"
               @waiting="waiting = true" @playing="started" @pause="paused" @ended="ended"
               @error="failed" @canplay="canPlay" @seeking="loop.cancel" @seeked="seeked" @ratechange="loop.schedule" @volumechange="volumeChanged" />
-            <div v-if="isAudio" class="sound-art">
+            <div v-if="isAudio && permitted" class="sound-art">
               <CoverArt :series="series" />
               <div class="record" :class="{ spinning: playing }"><CineIcon name="audio" :size="30" /></div>
               <p>{{ ep.title }}</p>
@@ -467,13 +467,18 @@ async function picture() {
     else await video.value.requestPictureInPicture()
   } catch { flash('浏览器未允许画中画') }
 }
+// load() can reselect the old poster before Vue updates the element.
+function detachSource(el) {
+  el.removeAttribute('poster')
+  el.removeAttribute('src')
+}
 function release() {
   network.reset()
   const el = video.value
   if (!el) return
   if (document.pictureInPictureElement === el) document.exitPictureInPicture().catch(() => {})
   el.pause()
-  el.removeAttribute('src')
+  detachSource(el)
   el.load()
 }
 function switchTo(item) {
@@ -512,7 +517,7 @@ function retry() {
   loop.cancel()
   track.reset()
   network.reset()
-  if (!permitted.value) el.removeAttribute('src')
+  if (!permitted.value) detachSource(el)
   el.load()
   nextTick(prepare)
 }

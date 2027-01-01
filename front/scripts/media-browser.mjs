@@ -39,7 +39,9 @@ const desktop = { width: 1440, height: 920 }
 const windows = [desktop, { width: 390, height: 844 }, { width: 320, height: 568 }]
 const libraryUrl = base + '/api/media/library'
 const faults = []
-const expectedDenial = new WeakMap()
+const withdrawals = new Map()
+let phase = 'login'
+let pages = 0
 const owners = new Set()
 let ranges = 0
 let chunks = 0
@@ -57,22 +59,44 @@ const browser = await chromium.launch(process.env.CHROME_PATH
   ? { executablePath: process.env.CHROME_PATH }
   : { channel: 'chrome' })
 
+// Keep URLs, account data and arbitrary console output out of CI logs.
+function resource(url) {
+  if (url?.startsWith('blob:')) return 'blob'
+  const path = url?.split('?')[0]
+  return /\/(stream|progress|cover|library|uploads|series|bookmarks|login|logout|session)$/.exec(path)?.[1]
+    || /\/(uploads|series|bookmarks)\//.exec(path)?.[1] || 'other'
+}
+
 async function newPage(sibling) {
   const context = sibling ? sibling.context() : await browser.newContext({
     locale: 'zh-CN', viewport: desktop, colorScheme: 'light'
   })
   const page = await context.newPage()
   page.setDefaultTimeout(18000)
-  page.on('pageerror', () => faults.push('uncaught browser error'))
+  const number = ++pages
+  const fault = message => faults.push(`${phase} page ${number} ${message}`)
+  page.on('pageerror', () => fault('uncaught browser error'))
   page.on('console', e => {
-    if (expectedDenial.has(page) && expectedDenial.get(page) === e.location().url && e.text().includes('404')) return
-    if (e.type() === 'warning' || e.type() === 'error') faults.push(e.type())
+    if (e.type() !== 'warning' && e.type() !== 'error') return
+    const url = e.location().url
+    const code = e.text().match(/\b[45]\d\d\b|net::ERR_[A-Z_]+/)?.[0]
+    const denied = withdrawals.get(url)
+    // Chromium can report this after the dialog closes. Allow at most one
+    // resource error per confirmed HEAD denial, never a second request.
+    if (denied?.page === page && !denied.reported && e.type() === 'error' && code === '404'
+        && e.text().startsWith('Failed to load resource')) {
+      denied.reported = true
+      return
+    }
+    fault([e.type(), resource(url), code].filter(Boolean).join(' '))
   })
   page.on('request', r => {
     const u = new URL(r.url())
     if (u.protocol === 'blob:' || u.protocol === 'data:') return
     if (u.origin !== base) faults.push('unexpected cross-origin request')
     if (!u.pathname.startsWith('/api/media/')) return
+    const denied = withdrawals.get(r.url())
+    if (denied?.page === page) denied.methods.push(r.method())
     if (r.method() === 'POST' && u.pathname === '/api/media/series') createdCount++
     if (r.resourceType() === 'fetch') {
       const owner = r.headers()['x-media-owner']
@@ -82,6 +106,12 @@ async function newPage(sibling) {
     if (r.method() === 'PUT' && u.searchParams.has('offset')) chunks++
   })
   page.on('response', r => {
+    if (r.status() >= 400) {
+      const denied = withdrawals.get(r.url())
+      if (denied?.page !== page || r.request().method() !== 'HEAD' || r.status() !== 404) {
+        fault(`${r.request().method()} ${resource(r.url())} HTTP ${r.status()}`)
+      }
+    }
     if (new URL(r.url()).pathname.endsWith('/stream') && r.status() === 206) ranges++
   })
   // Observe the browser's actual Blob lifecycle without replacing media or
@@ -632,7 +662,10 @@ async function checkAccountSwitch(page) {
   await btn(sibling, '管理剧集' + title).waitFor()
   await btn(page, '继续观看' + title + '第1集').click()
   await page.waitForFunction(() => document.querySelector('video')?.currentTime > 9)
+  const checkpoint = page.waitForResponse(r => r.url().endsWith('/progress') && r.request().method() === 'PUT'
+    && r.status() === 200 && r.request().postDataJSON().position > 9)
   await btn(page, '暂停').click()
+  await checkpoint
   await captions(page)
   await logout(sibling)
   await btn(page, '登录后打开片库').waitFor()
@@ -683,6 +716,37 @@ async function removeFixture(page, name) {
   await confirm.waitFor({ state: 'hidden' })
 }
 
+// Twelve seconds of 16 kHz mono silence. Exercise an actual second decoder
+// without requiring a system encoder in the extracted Windows distribution.
+function silentWav() {
+  const bytes = 12 * 16000 * 2
+  const buffer = Buffer.alloc(44 + bytes)
+  buffer.write('RIFF')
+  buffer.writeUInt32LE(36 + bytes, 4)
+  buffer.write('WAVEfmt ', 8)
+  buffer.writeUInt32LE(16, 16)
+  buffer.writeUInt16LE(1, 20)
+  buffer.writeUInt16LE(1, 22)
+  buffer.writeUInt32LE(16000, 24)
+  buffer.writeUInt32LE(32000, 28)
+  buffer.writeUInt16LE(2, 32)
+  buffer.writeUInt16LE(16, 34)
+  buffer.write('data', 36)
+  buffer.writeUInt32LE(bytes, 40)
+  return { name: 'silence.wav', mimeType: 'audio/wav', buffer }
+}
+
+async function checkWithdrawn(page, url, trigger) {
+  withdrawals.set(url, { page, methods: [], reported: false })
+  const denied = page.waitForResponse(r => r.url() === url && r.request().method() === 'HEAD')
+  await trigger.click()
+  assert.equal((await denied).status(), 404)
+  await page.getByText(/这一集已删除或分享已撤回/).waitFor()
+  assert.equal(await page.locator('.screen video').evaluate(el => el.currentSrc || el.src || el.poster), '')
+  assert.equal(await page.locator('.screen .sound-art img').count(), 0)
+  await btn(page, '关闭播放器').click()
+}
+
 async function checkShared(page) {
   const admin = await newPage()
   const initial = await login(admin, 'root')
@@ -697,8 +761,13 @@ async function checkShared(page) {
   await manualLink(admin)
   const dialog = await beginReference(admin, admin.locator('.entry').filter({ has: by(admin, 'link', savedTitle) }), savedUrl)
   await field(dialog, '名称').fill(sharedTitle)
-  await dialog.locator('input[aria-label="上传媒体文件"]').setInputFiles([clips[1]])
-  await btn(dialog, '保存并上传 1 集').click()
+  await dialog.locator('input[aria-label="上传媒体文件"]').setInputFiles([
+    { name: 'orbit.mp4', mimeType: 'video/mp4', buffer: await readFile(clips[1]) }, silentWav()
+  ])
+  await dialog.locator('input[aria-label="封面文件"]').setInputFiles(
+    fileURLToPath(new URL('../public/cinema/orbit.webp', import.meta.url)))
+  await dialog.locator('img[alt="预览封面"]').waitFor()
+  await btn(dialog, '保存并上传 2 集').click()
   await btn(admin, '管理剧集' + sharedTitle).waitFor()
   await queue(admin).waitFor({ state: 'hidden' })
   await btn(admin, '管理剧集' + sharedTitle).click()
@@ -729,22 +798,32 @@ async function checkShared(page) {
   const progressed = page.waitForResponse(r => r.url().endsWith('/progress') && r.status() === 200)
   await btn(page, '暂停').click()
   await progressed
+  const video = await page.locator('.screen video').elementHandle()
+  const nextAccess = page.waitForResponse(r => r.url().endsWith('/stream') && r.request().method() === 'HEAD')
+  await btn(page, '下一集').click()
+  const audio = await nextAccess
+  assert.equal(audio.status(), 200)
+  assert.ok(audio.url() !== allowed.url())
+  await page.waitForFunction(() => document.querySelector('.sound-art img')?.naturalWidth > 0 &&
+    document.querySelector('.screen video')?.currentTime > .7)
+  assert.ok(await video.evaluate(el => !el.hasAttribute('src') && !el.hasAttribute('poster')))
+  await video.dispose()
+  const audioProgress = page.waitForResponse(r => r.url().endsWith('/progress') && r.status() === 200)
+  await btn(page, '暂停').click()
+  await audioProgress
   await btn(page, '关闭播放器').click()
   const refreshed = waitShelf(admin)
   await btn(admin, '刷新片库').click()
   const current = await responseData(await refreshed)
-  assert.ok(!current.series.find(s => s.title === sharedTitle).episodes[0].progress)
+  assert.ok(current.series.find(s => s.title === sharedTitle).episodes.every(ep => !ep.progress))
   await removeFixture(admin, sharedTitle)
   // Do not refresh the viewer yet. Even previously decoded bytes must not
   // let a stale card reopen a removed share from the browser's memory.
-  expectedDenial.set(page, allowed.url())
-  const denied = page.waitForResponse(r => r.url() === allowed.url() && r.request().method() === 'HEAD')
-  await btn(page, '播放' + sharedTitle).click()
-  assert.equal((await denied).status(), 404)
-  await page.getByText(/这一集已删除或分享已撤回/).waitFor()
-  assert.equal(await page.locator('.screen video').evaluate(el => el.currentSrc || el.src), '')
-  await btn(page, '关闭播放器').click()
-  expectedDenial.delete(page)
+  phase = 'withdrawal'
+  await checkWithdrawn(page, audio.url(), btn(page, '播放' + sharedTitle))
+  await btn(page, '查看剧集' + sharedTitle).click()
+  await checkWithdrawn(page, allowed.url(), btn(detail, '播放第 1 集 · orbit'))
+  console.log('PASS  Shared video and WAV playback, poster release and revoked access without reattaching sources')
   await btn(admin, '收藏夹').click()
   await btn(admin, '移除收藏' + savedTitle).click()
   await btn(admin, '确认移除' + savedTitle).click()
@@ -785,13 +864,14 @@ try {
   const page = await newPage()
   const initial = await login(page, 'screen')
   assert.equal(initial.uploads.length, 0, 'Use a dedicated test account with an empty upload queue')
-  await checkCinema(page)
-  await checkQueue(page)
-  await checkEpisodes(page)
-  await checkBookmarks(page)
-  await checkAccountSwitch(page)
-  if (process.env.SHIMMER_MEDIA_ROOT === '1') await checkShared(page)
+  for (const check of [checkCinema, checkQueue, checkEpisodes, checkBookmarks, checkAccountSwitch, checkShared]) {
+    if (check === checkShared && process.env.SHIMMER_MEDIA_ROOT !== '1') continue
+    phase = check.name
+    await check(page)
+  }
+  phase = 'removal'
   await checkRemoval(page)
+  for (const denied of withdrawals.values()) assert.deepEqual(denied.methods, ['HEAD'])
   assert.deepEqual(faults, [])
   console.log(JSON.stringify({ status: 'pass', widths: windows.map(v => v.width), owners: owners.size, ranges, chunks, providers }))
 } finally {

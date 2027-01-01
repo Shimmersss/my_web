@@ -11,6 +11,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.security.SecureRandom;
@@ -47,8 +49,14 @@ class MoonlitMySqlIT {
   for(int i=0;i<4;i++){final int n=i;futures.add(pool.submit(()->{start.await();return n%2==0?service.draw(3,"daily",1):tx.execute(status->quota.claimDailyCheckin(3));}));}
   start.countDown();Set<Object> variants=new HashSet<>();for(var f:futures){var r=f.get(15,TimeUnit.SECONDS);var card=r.containsKey("tarotCard")?(Map<?,?>)r.get("tarotCard"):r;variants.add(card.get("variantId"));}pool.shutdownNow();assertEquals(1,variants.size());
   assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM moonlit_draws WHERE user_id=3 AND method='daily'",Integer.class));assertEquals(1,jdbc.queryForObject("SELECT SUM(acquisitions) FROM moonlit_collections WHERE user_id=3",Integer.class));assertEquals(2,quota.balance(3));
-  var old=TarotDeck.dailyCard("major-18");old.put("deckVersion",TarotDeck.VERSION);String payload=new ObjectMapper().writeValueAsString(old);jdbc.update("INSERT INTO daily_checkins(user_id,checkin_date,deck_version,card_id,tarot_payload) VALUES(4,CURRENT_DATE,?,?,?)",TarotDeck.VERSION,"major-18",payload);
-  assertEquals(old.get("dailyGuidanceZh"),((Map<?,?>)quota.dailyCheckinStatus(4).get("tarotCard")).get("dailyGuidanceZh"));assertEquals(0,quota.balance(4));
+  var old=TarotDeck.dailyCard("major-18");old.put("deckVersion",TarotDeck.VERSION);String payload=new ObjectMapper().writeValueAsString(old);
+  // Seed the business date even when MySQL and the JVM run in UTC.
+  LocalDate today=LocalDate.now(ZoneId.of("Asia/Shanghai"));
+  jdbc.update("INSERT INTO daily_checkins(user_id,checkin_date,deck_version,card_id,tarot_payload) VALUES(4,?,?,?,?)",today,TarotDeck.VERSION,"major-18",payload);
+  var legacy=quota.dailyCheckinStatus(4);
+  assertEquals(today.toString(),legacy.get("date"));
+  var snapshot=assertInstanceOf(Map.class,legacy.get("tarotCard"));
+  assertEquals(old.get("dailyGuidanceZh"),snapshot.get("dailyGuidanceZh"));assertEquals(0,quota.balance(4));
   var spendingPool=Executors.newFixedThreadPool(4);var drawFutures=new ArrayList<Future<?>>();for(int i=0;i<4;i++)drawFutures.add(spendingPool.submit(()->service.draw(1,"credits",1)));for(var f:drawFutures)f.get(15,TimeUnit.SECONDS);spendingPool.shutdownNow();
   assertEquals(6,jdbc.queryForObject("SELECT acquisitions FROM moonlit_collections WHERE user_id=1 AND card_id='major-00-theme-05'",Integer.class));assertEquals(82,quota.balance(1));
   assertEquals(110,MoonlitDeck.catalogue().size());assertEquals(110,MoonlitDeck.catalogue().stream().map(c->c.get("dailyGuidanceZh")).distinct().count());

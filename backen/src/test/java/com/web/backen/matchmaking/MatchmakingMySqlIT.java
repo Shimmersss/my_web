@@ -12,6 +12,8 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.file.Files;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,8 +54,12 @@ class MatchmakingMySqlIT {
             jdbc.update("INSERT INTO users(id,username,password_hash,role,credits) VALUES(3,'parallel-checkin','x','USER',0)");
             var quota = new QuotaService(jdbc); quota.initializeDefaults();
             var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
-            jdbc.update("INSERT INTO daily_checkins(user_id,checkin_date) VALUES(2,CURRENT_DATE)");
-            assertNotNull(quota.dailyCheckinStatus(2).get("tarotCard"));
+            // A UTC database may still be on the previous day when Shanghai has rolled over.
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+            jdbc.update("INSERT INTO daily_checkins(user_id,checkin_date) VALUES(2,?)", today);
+            var legacy = quota.dailyCheckinStatus(2);
+            assertEquals(today.toString(), legacy.get("date"));
+            assertNotNull(legacy.get("tarotCard"));
             assertEquals(0, quota.balance(2));
             var checkinPool = Executors.newFixedThreadPool(4); var checkinStart = new CountDownLatch(1);
             try {

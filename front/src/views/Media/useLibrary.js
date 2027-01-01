@@ -8,7 +8,7 @@ export function useLibrary(media) {
   const owner = new AbortController()
   const signal = owner.signal
   const reads = requestChannel(signal)
-  const library = reactive({ series: [], bookmarks: [], uploads: [], quota: null })
+  const library = reactive({ series: [], bookmarks: [], uploads: [], copies: [], quota: null })
   const loading = ref(false)
   const error = ref('')
   const progressError = ref('')
@@ -24,6 +24,7 @@ export function useLibrary(media) {
     library.series = []
     library.bookmarks = []
     library.uploads = []
+    library.copies = []
     library.quota = null
   }
   onScopeDispose(dispose)
@@ -50,6 +51,10 @@ export function useLibrary(media) {
       library.series = latest.series.map(series => mergeSeries(known.get(series.id), series, progressSinceRead))
       library.bookmarks = latest.bookmarks
       library.uploads = latest.uploads
+      library.copies = (latest.copies || []).map(copy => {
+        const current = library.copies.find(item => item.id === copy.id)
+        return current?.offset > copy.offset ? current : copy
+      })
       library.quota = latest.quota
       return true
     } catch (reason) {
@@ -85,6 +90,8 @@ export function useLibrary(media) {
     if (signal.aborted) return
     invalidate()
     const i = library.series.findIndex(s => s.id === series.id)
+    library.copies = library.copies.filter(item => item.seriesId !== series.id
+      || series.episodes.some(episode => episode.id === item.id))
     if (i === -1) library.series.unshift(series)
     else library.series[i] = mergeSeries(library.series[i], series)
   }
@@ -112,10 +119,28 @@ export function useLibrary(media) {
     setSeries(series)
   }
 
+  function updateCopy(copy, removed = false) {
+    if (signal.aborted) return
+    const index = library.copies.findIndex(item => item.id === copy.id)
+    const old = library.copies[index]
+    if (!removed && old?.offset > copy.offset) return
+    if (removed || !old || copy.seriesId) invalidate()
+    if (old) library.copies.splice(index, 1)
+    if (!removed) library.copies.unshift(copy)
+    const quota = library.quota
+    if (!quota) return
+    if (!old && !removed && !copy.seriesId) quota.reservedBytes += copy.bytes
+    if (old && !old.seriesId && (removed || copy.seriesId)) {
+      quota.reservedBytes = Math.max(0, quota.reservedBytes - old.bytes)
+      if (!removed) quota.usedBytes += copy.bytes
+    }
+  }
+
   function deleteLocal(key) {
     if (signal.aborted) return
     invalidate()
     library.series = library.series.filter(s => s.id !== key)
+    library.copies = library.copies.filter(item => item.seriesId !== key)
   }
 
   function updateBookmark(item, deleted = false) {
@@ -201,6 +226,6 @@ export function useLibrary(media) {
   }
   return {
     media, library, loading, error, signal, refresh, setSeries, deleteLocal, reserveUpload,
-    commitUpload, updateBookmark, persist, progressError, dismissProgressErrors, pending, dispose
+    commitUpload, updateCopy, updateBookmark, persist, progressError, dismissProgressErrors, pending, dispose
   }
 }

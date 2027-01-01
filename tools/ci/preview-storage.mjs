@@ -80,6 +80,9 @@ export async function checkStorage(address, home, restart) {
     readFile(new URL('../../front/public/cinema/' + name + '.mp4', import.meta.url))))
   const offset = 2200400
   const draft = await session(address,first.member,async (call, write) => {
+    assert.deepEqual(await call('GET','/discover/sources'), { desktop:false, video:true })
+    assert.deepEqual((await call('GET','/library')).copies, [])
+    console.log('PASS public video lookup enabled and private cache empty in the isolated library')
     const series = await call('POST','/series',{ title, description:'重启后从上一秒继续', kind:'series', tags:['海岸'] })
     const path = '/series/' + series.id
     const reserve = (title,source,duration) => call('POST',path + '/uploads',{

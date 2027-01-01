@@ -80,6 +80,25 @@ class DiscoveryHttp {
         return reader.readValue(exchange(request, false, JSON_LIMIT, 7200).body());
     }
 
+    JsonNode videoMetadata(URI endpoint) throws IOException {
+        return reader.readValue(exchange(HttpRequest.newBuilder(endpoint).GET(), false, JSON_LIMIT, 9500).body());
+    }
+
+    VideoBody video(VideoOrigin origin, long start, long end, long size, String version) throws IOException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(origin.file()).GET()
+                .header("User-Agent", AGENT).header("Accept", origin.mime())
+                .header("Accept-Encoding", "identity").header("Range", "bytes=" + start + "-" + end)
+                .timeout(Duration.ofSeconds(12));
+        if (version != null && version.startsWith("\"")) request.header("If-Range", version);
+        try {
+            return client.send(request.build(), response ->
+                    new VideoBody(response, origin, start, end, size, version)).body();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException();
+        }
+    }
+
     JsonNode episodes(DiscoveryEpisodes.Request request) throws IOException {
         byte[] bytes = exchange(HttpRequest.newBuilder(request.endpoint()).GET(), false, JSON_LIMIT, 7200).body();
         return reader.with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readValue(bytes);

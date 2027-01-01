@@ -1,6 +1,7 @@
 import { apiUrl, requestWithOptions } from '@/utils/request'
 
 const id = encodeURIComponent
+const videoPath = key => '/discover/videos/' + id(key)
 const seriesPath = key => '/series/' + id(key)
 const episodePath = (series, episode) => seriesPath(series) + '/episodes/' + id(episode)
 
@@ -90,6 +91,13 @@ export function mediaFor(userId, recheck) {
     cancelUpload: (key, signal) => call('/uploads/' + id(key), signal, 'DELETE'),
     sources: signal => call('/discover/sources', signal),
     discover: (query, source, page, signal) => call('/discover?' + new URLSearchParams({ q: query, source, page }), signal),
+    previewVideo: (key, compact, signal) => call(videoPath(key) + '?compact=' + !!compact, signal,
+      'GET', undefined, 'application/json', { timeoutMs: 45000 }),
+    cacheVideo: (key, video, signal) => call(videoPath(key) + '/cache?' +
+      new URLSearchParams({ compact: video.compact, v: video.revision }), signal, 'POST', {}),
+    cacheNext: (key, offset, signal) => call('/discover/videos/cache/' + id(key) + '/next?offset=' + offset,
+      signal, 'POST', {}, 'application/json', { timeoutMs: 90000 }),
+    cancelCache: (key, signal) => call('/discover/videos/cache/' + id(key), signal, 'DELETE'),
     episodeGuide: (source, showId, page, signal) => call('/discover/episodes?' + new URLSearchParams({ source, id: showId, page }), signal),
     bookmark: (fields, signal) => call('/bookmarks', signal, 'POST', fields),
     removeBookmark: (key, signal) => call('/bookmarks/' + id(key), signal, 'DELETE')

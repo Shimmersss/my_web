@@ -42,6 +42,7 @@ export function selectResults(items, { query, within, order, saved }) {
   }
   if (order === 'newest') return matches.sort((a,b) => year(b) - year(a))
   if (order === 'oldest') return matches.sort((a,b) => (year(a) || Infinity) - (year(b) || Infinity))
+  if (order === 'videos') return matches.filter(item => !!item.videoId)
   if (order === 'unsaved') return matches.filter(item => !saved.has(externalLink(item.url)))
   if (order === 'title') return matches.sort((a,b) => priority(a) - priority(b))
   return matches
@@ -52,7 +53,7 @@ export function trimInput(text, limit) {
   return value.length > limit ? value.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '') : value
 }
 
-const providerNames = new Set([...directories.map(entry => entry.name), 'Bangumi', 'Wikimedia Commons'])
+const providerNames = new Set([...directories.map(entry => entry.name), 'Bangumi', 'Wikimedia Commons', '维基共享资源'])
 export function sourceLabel(item) {
   const label = item.sourceName || directories.find(s => s.id === item.source)?.name || item.source
   return providerNames.has(label) ? label : '手动添加'

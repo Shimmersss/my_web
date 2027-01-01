@@ -3,7 +3,7 @@
     <div class="finder" :class="{ desktop, compact: !!searched }">
       <div class="lead">
         <h2 id="finder-title">{{ desktop ? '本机片单' : '查找公开资源' }}</h2>
-        <p>{{ desktop ? '仅查询管理员接入的本机目录，关键词不会发给公开来源。' : '在所选的公开目录中搜索剧集、番剧和影像。收藏来源页，按原站授权获取内容。' }}</p>
+        <p>{{ desktop ? '仅查询管理员接入的本机目录，关键词不会发给公开来源。' : videoEnabled ? '搜索剧集、番剧和公开影像。带播放按钮的结果可以核验片源，在线试看或缓存到私人片库。' : '在所选的公开目录中搜索剧集、番剧和影像。收藏来源页，按原站授权获取内容。' }}</p>
       </div>
       <form role="search" @submit.prevent="submit">
         <div class="search-field">
@@ -16,6 +16,12 @@
       <div class="source-choices" role="group" aria-label="搜索来源">
         <button v-for="source in choices" :key="source.id" :aria-pressed="source.id === selected" @click="choose(source.id)">
           {{ source.name }}
+        </button>
+      </div>
+      <div v-if="videoEnabled && !searched && !desktop" class="trails">
+        <span>试试公开影像</span>
+        <button v-for="pick in picks" :key="pick.id" @click="suggest(pick)">
+          <CineIcon name="play" :size="13" />{{ pick.title }}
         </button>
       </div>
       <span class="orbit" aria-hidden="true"></span>
@@ -60,8 +66,20 @@
         <span></span>正在请求{{ currentName }}…
       </div>
       <p v-else-if="noItems" class="cine-note">
-        {{ unavailable ? '所选来源暂时无法查询，请稍后重试。' : '本页没有匹配的条目。可以试试更短的片名或英文关键词。' }}
+        {{ unavailable ? '所选来源暂时无法查询，请稍后重试。' : selected === 'video' ? '本页没有符合条件的公开视频，可以换个英文关键词或查看全部来源。' : '本页没有匹配的条目。可以试试更短的片名或英文关键词。' }}
+        <button v-if="selected === 'video'" class="cine-bare" @click="lookup(searched.term, 'all', 1)">搜索全部来源</button>
       </p>
+      <p v-if="videoEnabled && !desktop && items.length && !videoCount && !loading" class="cine-note">
+        这页只有资料和来源链接。
+        <button class="cine-bare" @click="lookup(searched.term, 'video', 1)">改搜公开视频</button>
+      </p>
+      <div v-if="videoCount" class="video-tools">
+        <span><CineIcon name="film" :size="17" />本页 {{ videoCount }} 条候选片源</span>
+        <button v-if="items.length > videoCount" class="cine-pill" :aria-pressed="order === 'videos'" @click="order = order === 'videos' ? 'source' : 'videos'">
+          {{ order === 'videos' ? '显示全部' : '只看视频' }}
+        </button>
+        <label v-if="canReduce"><input type="checkbox" v-model="cache.state.compact" />省流优先</label>
+      </div>
       <div v-if="items.length > 1" class="refine" role="group" aria-label="筛选本页结果">
         <label class="cine-query">
           <CineIcon name="search" />
@@ -70,6 +88,7 @@
         <span class="cine-caption" role="status">{{ visibleItems.length }} / {{ items.length }} 条</span>
         <select class="cine-select" v-model="order" aria-label="本页排序与范围">
           <option value="source">来源顺序</option>
+          <option v-if="videoCount" value="videos">只看视频</option>
           <option value="title">片名匹配优先</option>
           <option value="newest">年份从新到旧</option>
           <option value="oldest">年份从旧到新</option>
@@ -84,7 +103,7 @@
       </p>
       <ul v-if="visibleItems.length" class="cards" :class="{ rows: compact }">
         <li v-for="item in visibleItems" :key="item.source + '/' + item.id">
-          <SourceEntry :item="item" :compact="compact" :allow-save="!desktop" :busy="busy.has(externalLink(item.url))"
+          <SourceEntry :item="item" :cache="cache" :compact="compact" :allow-save="!desktop" :busy="busy.has(externalLink(item.url))"
             :saved="saved.has(externalLink(item.url))" @save="$emit('save', resultBookmark(item))" @build="$emit('build', $event)" />
         </li>
       </ul>
@@ -95,7 +114,9 @@
       </nav>
     </div>
 
-    <p v-if="!desktop" class="cine-caption note">结果仅含公开目录信息，授权和可播放范围以来源页为准。打开外部链接后将离开本站。</p>
+    <p v-if="!desktop" class="cine-caption note">
+      {{ videoEnabled ? '视频按钮会在点击时核验许可和文件格式。部分结果仅提供资料或原站入口。' : '授权和可播放范围以来源页为准。' }}打开外部链接后将离开本站。
+    </p>
   </section>
 </template>
 
@@ -107,7 +128,7 @@ import { directories, destinationLinks, resultBookmark, selectResults } from './
 import CineIcon from './CineIcon.vue'
 import SourceEntry from './SourceEntry.vue'
 
-const props = defineProps({ client: { type: Object, required: true }, root: Boolean, visible: Boolean, saved: Set, busy: Set })
+const props = defineProps({ cache: { type: Object, required: true }, client: { type: Object, required: true }, root: Boolean, visible: Boolean, saved: Set, busy: Set })
 defineEmits(['save', 'build'])
 const lifetime = new AbortController()
 const channel = requestChannel(lifetime.signal)
@@ -120,6 +141,14 @@ const error = ref('')
 const loading = ref(false)
 const searched = ref(null)
 const items = ref([])
+const videoEnabled = ref(false)
+const videoCount = computed(() => items.value.filter(item => item.videoId).length)
+const canReduce = computed(() => items.value.some(item => item.videoId && item.source !== 'commons'))
+const picks = [
+  { id: 'nasa', title: '太阳耀斑', term: 'solar flare' },
+  { id: 'archive', title: '溪谷瀑布', term: 'Fern Creek Falls' },
+  { id: 'commons', title: '山间水流', term: 'waterfall' }
+]
 const compact = ref(false)
 const within = ref('')
 const order = ref('source')
@@ -132,7 +161,8 @@ const local = ref(false)
 let configured = false
 const desktop = computed(() => selected.value === 'desktop')
 const choices = computed(() => [
-  { id: 'all', name: '全部公开来源' }, ...directories,
+  { id: 'all', name: '全部公开来源' },
+  ...(videoEnabled.value ? [{ id: 'video', name: '公开视频' }] : []), ...directories,
   ...(props.root && local.value ? [{ id: 'desktop', name: '本机片单' }] : [])
 ])
 const currentName = computed(() => choices.value.find(c => c.id === searched.value?.source)?.name)
@@ -147,13 +177,14 @@ watch(() => props.visible, async visible => {
     if (loading.value || desktop.value) reset(desktop.value)
     return
   }
-  if (props.root && !configured) {
+  if (!configured) {
     const signal = configReads.begin()
     try {
       const config = await props.client.sources(signal)
       if (signal.aborted) return
       configured = true
-      local.value = config.desktop === true
+      videoEnabled.value = config.video === true
+      local.value = props.root && config.desktop === true
     } catch { if (!signal.aborted) local.value = false }
   }
 }, { immediate: true })
@@ -254,6 +285,18 @@ form { margin-top: 28px; max-width: 720px; }
 }
 .source-choices button[aria-pressed=true] { border-color: #ffffff75; background: #ffffff21; }
 .source-choices button:focus-visible { outline-color: #fff; }
+.trails, .trails button, .video-tools, .video-tools span, .video-tools label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.trails { margin-top: 18px; font-size: 14px; }
+.trails > span { margin-right: 8px; color: #ebebf7; }
+.trails button { min-height: 37px; border-radius: 30px; padding: 7px 14px; background: #ffffff1a; border: 1px solid #ffffff36; color: #fff; }
+.trails button:hover, .trails button:focus-visible { background: #fff2db; color: #14223b; }
+.video-tools { color: var(--station-teal); font-size: 14px; margin-bottom: 12px; }
+.video-tools label { min-height: 38px; margin-left: auto; color: var(--desk-muted); cursor: pointer; }
+.video-tools input { width: 17px; height: 17px; }
+@media (max-width: 520px) {
+  .trails > span { flex: 0 0 100%; }
+  .trails button { font-size: 13px; padding-inline: 9px; }
+}
 .finder.compact {
   padding: clamp(18px, 2.5vw, 34px);
   display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center;

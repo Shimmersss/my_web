@@ -63,6 +63,22 @@ class MediaSchema {
                 )
                 """);
         db.execute("""
+                CREATE TABLE IF NOT EXISTS media_video_copies (
+                    id CHAR(36) PRIMARY KEY,
+                    owner_id BIGINT NOT NULL,
+                    source_id VARCHAR(200) NOT NULL,
+                    title VARCHAR(120) NOT NULL,
+                    compact BOOLEAN NOT NULL,
+                    revision CHAR(64) NOT NULL,
+                    total_bytes BIGINT NOT NULL,
+                    received_bytes BIGINT NOT NULL DEFAULT 0,
+                    updated_ms BIGINT NOT NULL,
+                    episode_id CHAR(36) UNIQUE,
+                    FOREIGN KEY (owner_id) REFERENCES users(id),
+                    FOREIGN KEY (episode_id) REFERENCES media_episodes(id) ON DELETE CASCADE
+                )
+                """);
+        db.execute("""
                 CREATE TABLE IF NOT EXISTS media_progress (
                     viewer_id BIGINT NOT NULL,
                     episode_id CHAR(36) NOT NULL,

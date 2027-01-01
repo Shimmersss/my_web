@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Web, services and MySQL
+    name: Ubuntu 24.04 x64 preview, services and MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -61,13 +61,13 @@ jobs:
         run: mvn -B -ntp -f backen/pom.xml clean package
       - name: Exercise transactions and recovery in disposable MySQL schemas
         env:
-          WEB_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports[3306] }}/?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+          WEB_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
           WEB_TEST_MYSQL_USER: root
           WEB_TEST_MYSQL_PASSWORD: isolated-ci-test
         run: mvn -B -ntp -f backen/pom.xml -Dtest=MatchmakingMySqlIT,MoonlitMySqlIT,WorkspaceRecoveryMySqlIT,MediaMySqlIT test
       - name: Test document workers and validate shell scripts
         run: |
-          for script in preview.command cinema.command project.sh deploy/*.sh; do bash -n "$script"; done
+          for script in preview.command cinema.command project.sh deploy/*.sh tools/ubuntu/*.sh; do bash -n "$script"; done
           npm --prefix backen test
       - name: Test and build the site
         env:
@@ -81,6 +81,21 @@ jobs:
         run: node tools/ci/preview-check.mjs --suite
       - name: Measure private video replay, scrubbing, continuous playback and reconnection
         run: node tools/ci/preview-check.mjs --playback .run/preview-playback.json --reconnect
+      - name: Build, unpack and hash the Ubuntu preview
+        run: ./tools/ubuntu/package.sh "$RUNNER_TEMP"
+      - name: Test the unpacked Ubuntu launchers without system Node or Java
+        run: |
+          bundle="$RUNNER_TEMP/闪闪小站 Ubuntu/Shimmer-Ubuntu-x64"
+          node tools/ci/preview-check.mjs --portable "$bundle" --temporary
+          node tools/ci/preview-check.mjs --portable "$bundle" --suite
+      - name: Save the tested Ubuntu archive
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/Shimmer-Ubuntu-x64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
 
   windows:
     name: Windows x64 preview

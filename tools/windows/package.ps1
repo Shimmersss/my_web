@@ -15,10 +15,10 @@ $unpacked = Join-Path $Destination '闪闪小站 Windows'
 foreach ($entry in @($folder, $zip, $unpacked)) {
     if (Test-Path -LiteralPath $entry) { throw "Use a fresh folder, already present: $entry" }
 }
-node "$PSScriptRoot/package.mjs" $folder
+node "$PSScriptRoot/../ci/package-preview.mjs" $folder
 if ($LASTEXITCODE) { throw 'Package assembly failed' }
 [IO.Compression.ZipFile]::CreateFromDirectory($folder, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
-node "$PSScriptRoot/package.mjs" (Join-Path $unpacked 'Shimmer-Windows-x64') --verify
+node "$PSScriptRoot/../ci/package-preview.mjs" (Join-Path $unpacked 'Shimmer-Windows-x64') --verify
 if ($LASTEXITCODE) { throw 'Package verification failed' }
 Get-FileHash -Algorithm SHA256 -LiteralPath $zip | Format-List

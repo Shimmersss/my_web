@@ -12,7 +12,7 @@ export function prefixSize(episode, connection) {
 export function usePlayerNetwork({ props, ep, next, time, length, rate, playing, continuous,
   waiting, problem, looping, bufferedEnd, video, leaving }) {
   const verified = ref(null)
-  const permitted = computed(() => props.series.sample || props.series.mine || verified.value === ep.value.id)
+  const permitted = computed(() => props.series.sample || props.series.remote || props.series.mine || verified.value === ep.value.id)
   const online = ref(true)
   let checking
   function reset() {

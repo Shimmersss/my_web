@@ -18,6 +18,18 @@
       </div>
       <p v-if="item.license" class="license">{{ item.license }}</p>
       <p v-if="!link" class="cine-caption">此条目未提供可打开的公开来源页。</p>
+      <div v-if="item.videoId && cache && !stored && allowSave" class="video-actions">
+        <button v-if="copy?.seriesId" class="cine-action primary" @click="cache.choose(item, 'local')">
+          <CineIcon name="play" :size="16" />播放本地
+        </button>
+        <button class="cine-action" :class="{ primary: !copy?.seriesId }" @click="cache.choose(item)">
+          <CineIcon v-if="!copy?.seriesId" name="play" :size="16" />在线播放
+        </button>
+        <button v-if="!copy?.seriesId" class="cine-action" @click="cache.choose(item, 'cache')"
+          :disabled="!!copy && (cache.state.active === copy.id || !!cache.position(copy) || !!cache.state.cancelling)">
+          <CineIcon name="down" :size="16" />{{ cacheLabel }}
+        </button>
+      </div>
       <div v-if="link || stored" class="actions">
         <a v-if="link" :href="link" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" class="visit">
           {{ stored ? domain : '前往' + name }}<CineIcon name="external" :size="15" />
@@ -47,10 +59,17 @@ import { catalogueSource, directories, sourceLabel } from './discovery'
 import CineIcon from './CineIcon.vue'
 import StockArt from './StockArt.vue'
 const props = defineProps({
-  item: {type: Object, required: true}, stored: Boolean, saved: Boolean, busy: Boolean, compact: Boolean,
+  item: {type: Object, required: true}, cache: Object, stored: Boolean, saved: Boolean, busy: Boolean, compact: Boolean,
   allowSave: {type: Boolean, default: true}
 })
 const emit = defineEmits(['save','remove','build'])
+const copy = computed(() => props.cache?.find(props.item.id))
+const cacheLabel = computed(() => {
+  if (!copy.value) return '缓存到片库'
+  if (props.cache.state.active === copy.value.id) return '缓存中'
+  if (props.cache.position(copy.value)) return '已排队'
+  return props.cache.state.active ? '加入队列' : '继续缓存'
+})
 const confirming = ref(false)
 const expanded = ref(false)
 const failed = ref(false)
@@ -98,6 +117,9 @@ h3 { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.55; }
 .description p.limit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .description button { color: var(--desk-accent); font-size: 13px; margin-top: 3px; min-height: 32px; }
 .license { font-size: 12px; }
+.video-actions { display: flex; margin-top: auto; gap: 7px; flex-wrap: wrap; }
+.video-actions .cine-action { padding-inline: 9px; flex: 1 1 auto; gap: 5px; }
+.video-actions + .actions { margin-top: 0; }
 .actions { margin-top: auto; border-top: 1px solid var(--desk-border); padding-top: 9px; row-gap: 2px; }
 .create {
   display: flex; align-items: center; gap: 8px; border-radius: 10px; min-height: 42px;
@@ -115,6 +137,7 @@ h3 { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.55; }
   @media (min-width: 770px) {
     .copy { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; }
     .copy > :is(.credit,h3,.description,.license,p) { grid-column: 1; }
+    .video-actions { grid-column: 1 / -1; margin-top: 7px; justify-self: start; }
     .actions { grid-column: 2; grid-row: 1 / 3; }
     .create { grid-column: 3; grid-row: 1 / 3; }
   }

@@ -4,6 +4,7 @@ import { effectScope, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { playbackExit } from '../src/views/Media/playbackExit.js'
 import { useLibrary } from '../src/views/Media/useLibrary.js'
+import { remoteSeries, useVideoCache } from '../src/views/Media/useVideoCache.js'
 import { useTransfers } from '../src/views/Media/useTransfers.js'
 import { bufferedParts } from '../src/views/Media/usePlayerTrack.js'
 import { prefixSize } from '../src/views/Media/usePlayerNetwork.js'
@@ -244,4 +245,220 @@ test('losing an upload completion reply reconciles the series before allowing an
   assert.equal(jobs.rows.length, 0)
   assert.equal(shelf.library.series[0].episodes.length, 3)
   assert.equal(jobs.available.value, 85)
+})
+
+const videoItem = { id: 'archive:River', title: '山溪', videoId: 'b6f5a2ba-c979-4c34-bd72-4bb933ea1287' }
+const videoPreview = {
+  video: { sourceId: videoItem.id, title: videoItem.title, bytes: 50, mime: 'video/mp4', duration: 30,
+    name: 'Internet Archive', quality: '720p', revision: 'a'.repeat(64), compact: false, license: 'CC0' },
+  streamUrl: '/api/media/discover/videos/' + videoItem.videoId + '/stream?compact=false&v=' + 'a'.repeat(64)
+}
+const copy = { id: 'cached', bytes: 50, offset: 0, title: videoItem.title, sourceId: videoItem.id, seriesId: null }
+
+test('online playback is scoped to its search hit, local stream path and verified version', () => {
+  const film = remoteSeries(videoItem, videoPreview)
+  assert.equal(film.remote, true)
+  assert.equal(film.episodes[0].streamUrl, videoPreview.streamUrl)
+  assert.equal(film.description, 'CC0')
+  for (const streamUrl of ['https://example.org/movie.mp4', '/api/media/series/x/stream',
+    videoPreview.streamUrl.replace('false','true'), videoPreview.streamUrl.replace('stream?', 'stream/other?')]) {
+    assert.throws(() => remoteSeries(videoItem, { ...videoPreview, streamUrl }))
+  }
+  assert.throws(() => remoteSeries({ ...videoItem, id: 'archive:Other' }, videoPreview))
+})
+
+test('dismissing a delayed video lookup never starts a player or a reservation', async t => {
+  const deferredPreview = deferred()
+  const { shelf } = room(t, { previewVideo: () => deferredPreview.promise })
+  const cache = useVideoCache(shelf, assert.fail, assert.fail)
+  const result = cache.choose(videoItem)
+  cache.dismiss()
+  deferredPreview.resolve(videoPreview)
+  await result
+  assert.equal(cache.state.dialog, null)
+  assert.equal(cache.pending.length, 0)
+})
+
+test('online lookup alone does not write to the library and sign-out discards late chunks', async t => {
+  const next = deferred()
+  const writes = []
+  const { shelf } = room(t, {
+    library: async () => snapshot(), previewVideo: async () => videoPreview,
+    cacheVideo: async () => { writes.push('begin'); return copy },
+    cacheNext: (id, offset, signal) => { writes.push(offset); next.signal = signal; return next.promise }
+  })
+  await shelf.refresh()
+  const played = []
+  const cache = useVideoCache(shelf, assert.fail, s => played.push(s.id))
+  await cache.choose(videoItem)
+  assert.deepEqual(played, ['remote-' + videoItem.videoId])
+  await cache.choose(videoItem, 'cache')
+  assert.deepEqual(writes, [])
+  await Promise.all([cache.confirm(), cache.confirm()])
+  assert.deepEqual(writes, ['begin', 0])
+  assert.equal(shelf.library.quota.reservedBytes, 50)
+  shelf.dispose()
+  assert.equal(next.signal.aborted, true)
+  next.resolve({ ...copy, offset: 50, seriesId: 'film' })
+  await nextTick()
+  assert.equal(cache.state.active, '')
+  assert.deepEqual(shelf.library.copies, [])
+  assert.equal(shelf.library.quota, null)
+})
+
+test('cache pauses at a committed offset, ignores stale listings and resumes without double counting', async t => {
+  const chunk = deferred()
+  const calls = []
+  let current = copy
+  const { shelf } = room(t, {
+    library: async () => ({ ...snapshot(series(5, ['cached'])), copies: [current],
+      quota: { usedBytes: current.seriesId ? 50 : 0, reservedBytes: current.seriesId ? 0 : 50 } }),
+    cacheNext: async (id, position) => {
+      calls.push(position)
+      if (!position) return chunk.promise
+      current = { ...copy, offset: 50, seriesId: 'film', reusedBytes: 25 }
+      return current
+    }
+  })
+  await shelf.refresh()
+  const messages = []
+  const cache = useVideoCache(shelf, message => messages.push(message), assert.fail)
+  const transfer = cache.resume(copy)
+  cache.pause()
+  chunk.resolve({ ...copy, offset: 25 })
+  await transfer
+  await shelf.refresh()
+  assert.equal(cache.pending[0].offset, 25)
+  await cache.resume(cache.pending[0])
+  assert.deepEqual(calls, [0, 25])
+  assert.equal(cache.pending.length, 0)
+  assert.equal(cache.find(copy.sourceId).seriesId, 'film')
+  assert.equal(shelf.library.quota.usedBytes, 50)
+  assert.equal(shelf.library.quota.reservedBytes, 0)
+  assert.match(messages.at(-1), /25 B/)
+  shelf.deleteLocal('film')
+  assert.equal(cache.find(copy.sourceId), undefined)
+})
+
+test('cancelling a pending cache prevents a late response from resurrecting it', async t => {
+  const chunk = deferred()
+  const { shelf } = room(t, {
+    library: async () => ({ ...snapshot(), copies: [copy], quota: { usedBytes: 0, reservedBytes: 50 } }),
+    cacheNext: async () => chunk.promise, cancelCache: async id => assert.equal(id, copy.id)
+  })
+  await shelf.refresh()
+  const cache = useVideoCache(shelf, () => {}, assert.fail)
+  const inFlight = cache.resume(copy)
+  await cache.cancel(copy)
+  chunk.resolve({ ...copy, offset: 25 })
+  await inFlight
+  assert.equal(cache.pending.length, 0)
+  assert.equal(shelf.library.quota.reservedBytes, 0)
+})
+
+const secondCopy = { ...copy, id: 'falls', sourceId: 'commons:456', title: '溪谷' }
+const lastCopy = { ...copy, id: 'sun', sourceId: 'nasa:Sun', title: '太阳' }
+const settleCache = () => new Promise(resolve => setImmediate(resolve))
+
+async function cacheQueue(t, initial = [copy, secondCopy, lastCopy]) {
+  let copies = initial
+  const calls = []
+  const { shelf } = room(t, {
+    library: async () => ({ ...snapshot(), copies }),
+    previewVideo: async () => videoPreview,
+    cacheVideo: async () => { copies = [copy, ...copies]; return copy },
+    cacheNext(id, offset, signal) {
+      const task = deferred()
+      calls.push({ id, offset, signal, ...task })
+      return task.promise.then(next => {
+        if (!signal.aborted) copies = copies.map(item => item.id === id ? next : item)
+        return next
+      })
+    },
+    cancelCache: async id => { copies = copies.filter(item => item.id !== id) }
+  })
+  await shelf.refresh()
+  const cache = useVideoCache(shelf, () => {}, assert.fail)
+  return { shelf, cache, calls, ids: () => calls.map(item => item.id) }
+}
+
+test('confirmed videos wait in order without starting a second transfer or duplicating queued clicks', async t => {
+  const { shelf, cache, calls, ids } = await cacheQueue(t, [secondCopy, lastCopy])
+  assert.deepEqual(ids(), [])
+  cache.resume(secondCopy)
+  await cache.choose(videoItem, 'cache')
+  await cache.confirm()
+  cache.resume(lastCopy)
+  cache.resume(copy)
+  assert.deepEqual(ids(), ['falls'])
+  assert.deepEqual(cache.pending.map(row => row.id), ['falls', 'cached', 'sun'])
+  assert.equal(cache.position(copy), 1)
+  assert.equal(cache.position(lastCopy), 2)
+  calls[0].resolve({ ...secondCopy, offset: 50, seriesId: 'complete' })
+  await settleCache()
+  assert.deepEqual(ids(), ['falls','cached'])
+  assert.equal(cache.position(lastCopy), 1)
+  cache.pause(lastCopy)
+  calls[1].resolve({ ...copy, offset: 50, seriesId: 'done' })
+  await settleCache()
+  assert.deepEqual(ids(), ['falls','cached'])
+  assert.equal(cache.state.active, '')
+  assert.equal(shelf.library.copies.filter(row => !row.seriesId).length, 1)
+})
+
+test('pause all retains the current block and order while a new page keeps all reservations idle', async t => {
+  const { shelf, cache, calls, ids } = await cacheQueue(t, [lastCopy, secondCopy, copy])
+  cache.resume(copy)
+  cache.resume(secondCopy)
+  cache.resume(lastCopy)
+  cache.pauseAll()
+  calls[0].resolve({ ...copy, offset: 24 })
+  await settleCache()
+  assert.deepEqual(ids(), ['cached'])
+  assert.equal(cache.state.active, '')
+  assert.deepEqual(cache.pending.map(row => row.id), ['cached', 'falls', 'sun'])
+  cache.resumeAll()
+  assert.equal(calls[1].offset, 24)
+  assert.equal(cache.position(secondCopy), 1)
+  assert.equal(cache.position(lastCopy), 2)
+  const saved = shelf.library.copies.slice()
+  shelf.dispose()
+  assert.equal(calls[1].signal.aborted, true)
+  assert.equal(cache.position(secondCopy), 0)
+  calls[1].resolve({ ...copy, offset: 50, seriesId: 'stale' })
+  await settleCache()
+  assert.deepEqual(ids(), ['cached','cached'])
+  const nextPage = await cacheQueue(t, saved)
+  assert.equal(nextPage.cache.pending.length, 3)
+  assert.deepEqual(nextPage.ids(), [])
+})
+
+test('a failed origin pauses that reservation only and cancelling a waiting video never starts it', async t => {
+  const { cache, calls, ids } = await cacheQueue(t)
+  cache.resumeAll()
+  await cache.cancel(secondCopy)
+  assert.equal(cache.position(lastCopy), 1)
+  calls[0].reject(Object.assign(new Error('版本已变动'), { status: 409 }))
+  await settleCache()
+  assert.ok(cache.state.errors[copy.id])
+  assert.deepEqual(ids(), ['cached', 'sun'])
+  assert.equal(cache.find(secondCopy.sourceId), undefined)
+  cache.pause(lastCopy)
+  calls[1].resolve({ ...lastCopy, offset: 28 })
+  await settleCache()
+  assert.equal(cache.state.active, '')
+})
+
+test('cancelling the active video releases one slot and ignores its late result', async t => {
+  const { cache, calls, ids } = await cacheQueue(t)
+  cache.resumeAll()
+  await cache.cancel(copy)
+  assert.equal(calls[0].signal.aborted, true)
+  assert.deepEqual(ids(), ['cached','falls'])
+  calls[0].resolve({ ...copy, offset: 24 })
+  await settleCache()
+  assert.equal(cache.find(copy.sourceId), undefined)
+  assert.equal(cache.state.active, secondCopy.id)
+  assert.equal(cache.position(lastCopy), 1)
+  assert.deepEqual(ids(), ['cached','falls'])
 })

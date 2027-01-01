@@ -6,7 +6,8 @@
         <div class="now">
           <span class="signal" :class="{ live: playing }" aria-hidden="true"><i></i><i></i><i></i></span>
           <h2 id="playing-title" class="cine-trim">{{ series.title }}</h2>
-          <span class="episode-no">{{ pad(ep.order) }} / {{ pad(series.episodes.length) }}</span>
+          <span v-if="series.remote" class="episode-no">在线</span>
+          <span v-else class="episode-no">{{ pad(ep.order) }} / {{ pad(series.episodes.length) }}</span>
         </div>
         <div class="room-actions">
           <button class="chapter-button" :class="{ marked: from != null }" aria-label="章节与循环" title="章节与循环" :aria-expanded="chapterOpen" @click="toggleChapters">
@@ -16,7 +17,7 @@
             <span aria-hidden="true">CC</span>
           </button>
           <button class="key-help" :aria-expanded="showHelp" @click="toggleHelp">快捷键</button>
-          <button v-if="!fullscreen" class="screen-button" :aria-pressed="!collapsed && !subtitleOpen && !chapterOpen" @click="togglePlaylist" aria-label="剧集列表" title="剧集列表">
+          <button v-if="!fullscreen && !series.remote" class="screen-button" :aria-pressed="!collapsed && !subtitleOpen && !chapterOpen" @click="togglePlaylist" aria-label="剧集列表" title="剧集列表">
             <CineIcon name="list" :size="22" />
           </button>
           <button class="screen-button" aria-label="关闭播放器" title="关闭播放器" @click="close"><CineIcon name="close" :size="24" /></button>
@@ -30,7 +31,7 @@
         <span><kbd>C</kbd> 字幕</span><span><kbd>[</kbd> <kbd>]</kbd> 字幕提前或延迟半秒</span>
         <span><kbd>?</kbd> 收起帮助</span>
       </p>
-      <div :class="['auditorium', { wide: collapsed || fullscreen || subtitleOpen || chapterOpen }]">
+      <div :class="['auditorium', { wide: collapsed || series.remote || fullscreen || subtitleOpen || chapterOpen }]">
         <div class="screen-rail">
           <div class="screen" @click="screenClick">
             <video ref="video" :key="ep.id" :class="{ resuming }" :src="permitted && stream || undefined" :poster="permitted && poster || undefined"
@@ -138,11 +139,31 @@
               <CineIcon name="time" :size="16"/><span>{{ sheet.chapters.length }} 章<span v-if="current"> · {{ current.title }}</span></span>
             </button>
             <p v-if="sheet.text || series.description">{{ sheet.text || series.description }}</p>
-            <p class="sync-warning" v-if="progressError && !series.sample" role="alert">{{ progressError }}</p>
+            <div v-if="series.remote" class="online-actions">
+              <a v-if="sourcePage" :href="sourcePage" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">查看来源<CineIcon name="external" :size="14" /></a>
+              <button v-if="!remoteCopy" @click="cache.choose(series.item, 'cache', series.source.compact)">
+                <CineIcon name="down" :size="16" />缓存到片库
+              </button>
+              <span v-else-if="remoteCopy.seriesId" role="status">已缓存到私人片库</span>
+              <template v-else>
+                <button v-if="cache.state.active === remoteCopy.id" :disabled="cache.state.pausing" @click="cache.pause(remoteCopy)">
+                  <CineIcon name="pause" :size="16" />{{ cache.state.pausing ? '正在暂停' : '暂停缓存' }}
+                </button>
+                <button v-else-if="cache.position(remoteCopy)" @click="cache.pause(remoteCopy)">
+                  <CineIcon name="pause" :size="16" />暂停排队
+                </button>
+                <button v-else :disabled="!!cache.state.cancelling" @click="cache.resume(remoteCopy)">
+                  <CineIcon name="down" :size="16" />{{ cache.state.active ? '加入队列' : '继续缓存' }}
+                </button>
+                <span role="status">{{ cache.position(remoteCopy) ? '排队第 ' + cache.position(remoteCopy) + ' 位' : Math.floor(100 * remoteCopy.offset / remoteCopy.bytes) + '%' }}</span>
+                <span v-if="cache.state.errors[remoteCopy.id]" role="alert">{{ cache.state.errors[remoteCopy.id] }}</span>
+              </template>
+            </div>
+            <p class="sync-warning" v-if="progressError && !series.sample && !series.remote" role="alert">{{ progressError }}</p>
           </div>
         </div>
 
-        <EpisodeRail v-if="!collapsed && !fullscreen && !subtitleOpen && !chapterOpen" v-model:continuous="continuous" :series="series"
+        <EpisodeRail v-if="!series.remote && !collapsed && !fullscreen && !subtitleOpen && !chapterOpen" v-model:continuous="continuous" :series="series"
           :selected="ep.id" :playing="playing" :finished="finished" @select="switchTo" />
       </div>
     </div>
@@ -151,7 +172,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { duration, elapsed, episodeTitle, localResource, pad, percent, position } from './catalogue'
+import { duration, elapsed, episodeTitle, externalLink, localResource, pad, percent, position } from './catalogue'
 import DialogFrame from './DialogFrame.vue'
 import CineIcon from './CineIcon.vue'
 import CoverArt from './CoverArt.vue'
@@ -166,7 +187,7 @@ import { usePlayerNetwork } from './usePlayerNetwork'
 
 const props = defineProps({
   series: { type: Object, required: true }, initial: { type: String, required: true },
-  playback: { type: Object, required: true }, progressError: String, nativeLocked: Boolean
+  playback: { type: Object, required: true }, cache: Object, progressError: String, nativeLocked: Boolean
 })
 const emit = defineEmits(['close', 'progress', 'change'])
 const surface = ref()
@@ -177,6 +198,8 @@ const cueText = ref('')
 const chapterOpen = ref(false)
 const leaving = ref(false)
 const video = ref()
+const sourcePage = computed(() => externalLink(props.series.source?.url))
+const remoteCopy = computed(() => props.series.remote && props.cache?.find(props.series.item.id))
 const selected = ref(props.initial)
 const index = computed(() => Math.max(0, props.series.episodes.findIndex(e => e.id === selected.value)))
 const ep = computed(() => props.series.episodes[index.value])
@@ -367,7 +390,7 @@ function seeked() {
 }
 function save(done = false) {
   const el = video.value
-  if (disposed || changing || leaving.value || !dirty || !el?.readyState || resuming.value || !length.value || props.series.sample) return
+  if (disposed || changing || leaving.value || !dirty || !el?.readyState || resuming.value || !length.value || props.series.sample || props.series.remote) return
   const current = done ? length.value : el.currentTime
   if (!Number.isFinite(current)) return
   dirty = false

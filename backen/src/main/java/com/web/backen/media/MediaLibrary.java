@@ -30,9 +30,7 @@ class MediaLibrary {
         boolean share = shared(actor, data, false);
         if (source != null && share) throw invalid("请先将来源存入私人资料库，再核对分享许可");
         return catalog.write(actor, () -> {
-            if (catalog.number("SELECT COUNT(*) FROM media_series WHERE owner_id=?", actor.id()) >= 100) {
-                throw new AuthException(409, "每位用户最多可创建 100 部作品");
-            }
+            catalog.checkSeriesLimit(actor.id());
             String key = newId();
             long now = System.currentTimeMillis();
             db.update("""

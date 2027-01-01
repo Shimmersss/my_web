@@ -36,7 +36,7 @@ class DiscoveryController {
 
     @GetMapping("/sources")
     Map<String, Object> sources(@RequestAttribute AuthUser viewer) {
-        return Map.of("code", 200, "data", Map.of("desktop", service.desktop(viewer)));
+        return Map.of("code", 200, "data", Map.of("desktop", service.desktop(viewer), "video", service.videosEnabled()));
     }
 
     @GetMapping

@@ -11,6 +11,7 @@
         <CineIcon name="add" :size="21" />新建剧集
       </button>
     </header>
+    <CachePanel :cache="cache" :quota="library.quota" />
     <TransferQueue :transfers="transfers" :series="library.series" />
     <p v-if="error" role="alert" class="cine-error"><span>{{ error }}</span><button @click="refresh">重试</button></p>
     <p v-if="progressError && !player" role="alert" class="cine-error"><span>{{ progressError }}</span><button @click="shelf.dismissProgressErrors">知道了</button></p>
@@ -19,14 +20,14 @@
       <LibraryShelf :series="library.series" :continued="ongoing.slice(1)" :loading="loading" :quota="library.quota"
         @open="open" @play="start" @refresh="refresh" @import="files => open(null, files)" @discover="active = 'discover'" />
     </div>
-    <SearchDesk v-if="visited" :client="media" v-show="active === 'discover'" :visible="active === 'discover'" :root="auth.isRoot"
+    <SearchDesk v-if="visited" :cache="cache" :client="media" v-show="active === 'discover'" :visible="active === 'discover'" :root="auth.isRoot"
       :busy="bookmarking" :saved="saved" @save="saveLink" @build="build" />
     <BookmarksShelf v-if="active === 'bookmarks'" :bookmarks="library.bookmarks" :busy="bookmarking" :loading="loading"
       @save="saveLink" @remove="removeLink" @refresh="refresh" @discover="active = 'discover'" @build="build" />
     <SeriesPanel v-if="panel" :initial-id="panel.id" :initial-files="panel.files" :initial-source="panel.source" @created="active = 'library'"
       :root="auth.isRoot" :shelf="shelf" :transfers="transfers" @close="panel = null" @play="start" @notice="announce" />
     <div role="status" class="messages"><p v-if="notice"><CineIcon name="check" />{{ notice }}</p></div>
-    <PlayerDialog v-if="playingSeries" ref="playerDialog" :series="playingSeries" :initial="player.episode" :playback="media.playback"
+    <PlayerDialog v-if="playingSeries" :cache="cache" ref="playerDialog" :series="playingSeries" :initial="player.episode" :playback="media.playback"
       :progress-error="progressError" :native-locked="transfers.nativeLocked.value" @close="player = null" @progress="shelf.persist" @change="player.episode = $event" />
   </div>
 </template>
@@ -43,6 +44,8 @@ import PlayerDialog from './PlayerDialog.vue'
 import LibraryShelf from './LibraryShelf.vue'
 import SeriesPanel from './SeriesPanel.vue'
 import TransferQueue from './TransferQueue.vue'
+import CachePanel from './CachePanel.vue'
+import { useVideoCache } from './useVideoCache'
 import { useTransfers } from './useTransfers'
 import SearchDesk from './SearchDesk.vue'
 import BookmarksShelf from './BookmarksShelf.vue'
@@ -79,7 +82,7 @@ function build(source) {
 }
 function start(series, episode) {
   panel.value = null
-  player.value = { id: series.id, episode: episode.id, sample: series.sample }
+  player.value = { id: series.id, episode: episode.id, sample: series.sample, remote: series.remote ? series : null }
 }
 const media = mediaFor(auth.user.id, () => {
   if (!shelf.signal.aborted) {
@@ -90,10 +93,12 @@ const media = mediaFor(auth.user.id, () => {
 const shelf = useLibrary(media)
 const { error, loading, library, refresh, progressError } = shelf
 const transfers = useTransfers(shelf, announce)
+const cache = useVideoCache(shelf, announce, start)
 const ongoing = computed(() => library.series.map(resumeFor).filter(Boolean).sort((a,b) => b.updated - a.updated))
 const playingSeries = computed(() => {
   if (!player.value) return null
   if (player.value.sample) return reel
+  if (player.value.remote) return player.value.remote
   const series = library.series.find(item => item.id === player.value.id)
   return series?.episodes.some(ep => ep.id === player.value.episode) ? series : null
 })

@@ -157,6 +157,9 @@ async function start() {
   await fs.access(jar)
   await fs.access(path.join(front, 'dist/index.html'))
   const run = previewRunRoot()
+  if (process.platform === 'linux' && process.env.SHIMMER_XDG_PREVIEW === '1') {
+    await fs.mkdir(path.dirname(run), { recursive:true, mode:0o700 })
+  }
   const state = await prepareProfile(run, library, profile, withAdmin)
   const { home, cwd, runtime, logPath, instance } = state
   const desktopEnv = desktop ? await desktopCatalogue(home) : {}
@@ -176,6 +179,8 @@ async function start() {
     java = await windowsJava(path.join(root,'runtime/java'),state.tmp)
   } else if (windows && process.env.JAVA_HOME) {
     java = await windowsJava(process.env.JAVA_HOME,state.tmp)
+  } else if (process.platform === 'linux' && process.execPath === path.join(root,'runtime/node/node')) {
+    java = path.join(root,'runtime/java/bin/java')
   }
   const env = {
     PATH: process.env.PATH,
@@ -186,9 +191,10 @@ async function start() {
       USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TEMP: state.tmp, TMP: state.tmp
     } : {}),
     CODEX_HOME: path.join(home, '.codex'),
-    LANG: 'en_US.UTF-8',
+    LANG: process.platform === 'linux' ? 'C.UTF-8' : 'en_US.UTF-8',
     SERVER_ADDRESS: host,
     MEDIA_STORAGE_DIR: path.join(home, 'library'),
+    MEDIA_DISCOVERY_VIDEO: library ? 'true' : 'false',
     ...desktopEnv,
     ROOT_PASSWORD: state.pending?.root.password || '',
     ADMIN_KEY: password(),

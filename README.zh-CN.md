@@ -79,7 +79,7 @@
 | 🌙 月下收藏库 | `/moonlit-collection` | 22 张大阿卡纳各有 5 个独立主题。110 款动态牌面支持倾斜、分层、同牌对照和本机选集 | 原功能已上线，改版本地预览 |
 | ✨ 月下抽卡 | `/moonlit-draw` | 单抽、五连、十连。先看费用再确认，逐张揭示或整组查看，断线后可核对结果。每日签到仍在站点原入口 | 原功能已上线，改版本地预览 |
 | 🔮 月下占卜 | `/tarot-reading` | 选牌阵、洗牌切牌、从牌扇挑选、翻牌与即时解读。后端决定牌序、正逆位和主题，另可用积分申请 AI 解读 | 原功能已上线，改版本地预览 |
-| 🎬 放映馆 | `/media` | 私人片库、断点上传、流式播放、进度续播、分集核对和五个公开目录的聚合搜索 | 本地预览 |
+| 🎬 放映馆 | `/media` | 私人片库、断点上传、流式播放、分集核对、五个目录聚合搜索和公开影像缓存 | 本地预览 |
 | 🐙 GitHub 项目 | `/news` | 展示指定仓库，并按周、按月统计全 GitHub 新项目 Star 榜，附 AI 摘要；README 由后端代理获取 | ✅ 已上线 |
 | 💬 留言板 | `/guestbook` | 公开留言，支持单层回复和点赞，并有站内通知；作者可删除自己的内容，root 可统一管理 | ✅ 已上线 |
 | 🛠️ 管理后台 | `/admin` | 累计入账和扣费、分区检索、权限与模型设置、任务保留、计费与签到、邀请码、用户和积分流水 | 原功能已上线，分区改版本地预览 |
@@ -152,7 +152,9 @@
 
 ### 🎬 放映馆
 
-先看两部原创短片，再试着建一部私有剧集。批量加入有权保存的文件，按季集号排序，打开分集目录核对缺集和重号。搜索来自番组计划、TVmaze、维基共享资源、NASA 和 Internet Archive，结果保留来源和原页链接。站外影片不会自动导入。
+先看两部原创短片，再试着建一部私有剧集。批量加入有权保存的文件，按季集号排序，打开分集目录核对缺集和重号。搜索来自番组计划、TVmaze、维基共享资源、NASA 和 Internet Archive，结果保留来源和原页链接。
+
+持久化本机预览中，进入「全网搜索」，选「公开视频」或试试「溪谷瀑布」。点击「在线播放」即可核对片源并试看。选择「缓存到片库」能先看大小和署名，再将可用版本保存为私人分集。多部视频可依次加入队列。暂停后可在 24 小时内继续，完成后只需启动本机服务并登录即可观看。可用范围见[公开影像播放与缓存](docs/plans/2027-01-01-discovery-video.md)。
 
 <img src="docs/images/screenshots/cinema-library.jpg" alt="继续观看已经上传的私有剧集" width="860">
 
@@ -221,9 +223,19 @@ flowchart LR
 **Windows x64** 可以在 [GitHub Actions](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench) 打开开发分支最近一次通过的推送，下载产物 `Shimmer-Windows-x64.zip`。完整解压到本地文件夹，双击 `Shimmer.exe`。打开「查看账号」可查看首次登录口令，关闭启动窗口即可停止。包内含 Node.js 与 Java，无需另装开发环境。桌面应用未做代码签名，请核对来源与文件摘要。
 
 - Windows 的持久资料目录是 `%LOCALAPPDATA%\ShimmerWeb\cinema-local`。退出后备份整个文件夹，更新时将新包解压到另一目录即可。命令行用户可双击 [cinema.cmd](cinema.cmd)，输入 `q` 回车退出。[preview.cmd](preview.cmd) 启动独立临时库。
-- 从源码构建、权限及测试步骤见 [Windows 与 CI](docs/plans/2026-12-27-windows-ci.md)。Windows 使用当前用户的应用数据目录代替下文中的 `.run/`。本机摘录等设备本地资料仍与浏览器和端口关联。
+- 从源码构建、权限及测试步骤见 [Windows、Ubuntu 与 CI](docs/plans/2026-12-27-windows-ci.md)。Windows 使用当前用户的应用数据目录代替下文中的 `.run/`。本机摘录等设备本地资料仍与浏览器和端口关联。
 
-**macOS 与 Linux**
+**Ubuntu 24.04 x64** 在同一次 [Actions 构建](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench)中下载 `Shimmer-Ubuntu-x64.tar.gz`，先核对日志中的压缩包 SHA-256。在下载目录用普通用户执行以下命令，包内已附 Node.js 与 Java。
+
+```bash
+tar -xzf Shimmer-Ubuntu-x64.tar.gz
+cd Shimmer-Ubuntu-x64
+sha256sum --check --strict --quiet SHA256SUMS.txt && ./cinema.sh
+```
+
+启动后按 Ctrl+C 停止。`./cinema.sh --no-open` 可关闭自动打开浏览器的行为，`./preview.sh` 可试用独立临时库。升级前停止预览，备份 `~/.local/share/ShimmerWeb/cinema-local`，再将新版解压到新文件夹。若设置了 `XDG_DATA_HOME`，资料位于 `$XDG_DATA_HOME/ShimmerWeb/cinema-local`。
+
+**macOS 与 Linux 从源码启动**
 
 在仓库根目录执行以下命令。首次安装会下载锁定的依赖。前端包含完整的月下素材，请预留数 GB 空间。
 
@@ -283,6 +295,7 @@ PROJECT_DB_MODE=h2 ./project.sh start # 用内存 H2，不需要 MySQL
 | 账号 | `ROOT_USERNAME`、`ROOT_PASSWORD`、`ADMIN_KEY`、`AUTH_COOKIE_SECURE` | root 初始化、会话 Cookie |
 | 数据库 | `DB_URL`、`DB_DRIVER`、`DB_USERNAME`、`DB_PASSWORD` | 本地 H2，生产 MySQL |
 | 放映馆 | `MEDIA_STORAGE_DIR`、`MEDIA_MAX_BYTES`、`MEDIA_MAX_FILE_BYTES`、`MEDIA_MIN_FREE_BYTES` | 私有文件目录、账号配额、单文件上限和最小可用空间。可选本机片单默认关闭 |
+| 公开视频 | `MEDIA_DISCOVERY_VIDEO` | 服务端默认关闭。持久化本机启动器自动开启[播放与缓存](docs/plans/2027-01-01-discovery-video.md)，临时预览关闭 |
 | 文献 | `ZOTERO_API_KEY`、`ZOTERO_USER_ID` | Zotero 同步 |
 | 文本模型 | `LLM_API_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_VISION_*` | 图片翻译、摘要与解读，接口需兼容 OpenAI |
 | PDF 翻译 | `BABELDOC_*`、`TRANSLATION_*` | BabelDOC 命令、模型、分片与资源保护 |

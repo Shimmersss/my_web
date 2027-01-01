@@ -98,8 +98,12 @@ class MediaFiles {
     }
 
     String inspect(MediaModels.Upload upload) {
-        try (FileChannel file = open(upload.id(), upload.bytes())) {
-            return MediaFormats.media(upload.filename(), file);
+        return inspect(upload.id(), upload.bytes(), upload.filename());
+    }
+
+    String inspect(String id, long bytes, String filename) {
+        try (FileChannel file = open(id, bytes)) {
+            return MediaFormats.media(filename, file);
         } catch (IOException ex) {
             throw unavailable();
         }

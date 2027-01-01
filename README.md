@@ -152,7 +152,9 @@ A crystal ball, an astrolabe and a 22-card fan guide single-card, three-card and
 
 ### 🎬 Screening room
 
-Start with two original shorts. Create a private series, add authorized files in a batch and check episode gaps and duplicates against a public guide. Search Bangumi, TVmaze, Wikimedia Commons, NASA and Internet Archive. Results link to the source. External videos are never imported automatically.
+Start with two original shorts. Create a private series, add authorized files in a batch and check episode gaps and duplicates against a public guide. Search Bangumi, TVmaze, Wikimedia Commons, NASA and Internet Archive. Each result links to its source.
+
+In the persistent local preview, choose **全网搜索 → 公开视频** or try **溪谷瀑布**. Eligible videos support same-origin playback and an optional private copy. Review the size and credit before saving. Queue multiple clips and resume within 24 hours of pausing. You can play saved clips without an external connection while signed in to the running local server. See [video sources and caching](docs/plans/2027-01-01-discovery-video.md).
 
 <img src="docs/images/screenshots/cinema-library.jpg" alt="Resuming a private series" width="860">
 
@@ -219,9 +221,19 @@ flowchart LR
 **Windows x64.** Open the latest passing push on the [development branch in Actions](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench). Download `Shimmer-Windows-x64.zip` under Artifacts, extract the whole folder and run `Shimmer.exe`. Select **查看账号** for local credentials. Close the window to stop the service. Node.js and Java are bundled. The executable is unsigned. Verify the source and checksum before running it.
 
 - Stop the app before backing up the entire `%LOCALAPPDATA%\ShimmerWeb\cinema-local` folder. Extract updates to a new program folder. On Windows, `%LOCALAPPDATA%\ShimmerWeb` replaces `.run` for preview data. Browser-only data remains tied to the browser profile and port.
-- Console launchers are [cinema.cmd](cinema.cmd) for a persistent library and [preview.cmd](preview.cmd) for a temporary session. Type `q` and press Enter to quit. See [Windows builds and CI](docs/plans/2026-12-27-windows-ci.md) for source builds.
+- Console launchers are [cinema.cmd](cinema.cmd) for a persistent library and [preview.cmd](preview.cmd) for a temporary session. Type `q` and press Enter to quit. See [Windows and Ubuntu builds in CI](docs/plans/2026-12-27-windows-ci.md) for source builds.
 
-**macOS and Linux**
+**Ubuntu 24.04 x64.** Download `Shimmer-Ubuntu-x64.tar.gz` from the same successful [Actions run](https://github.com/Shimmersss/my_web/actions?query=workflow%3A%22Shimmer+Web+CI%22+branch%3Acodex%2Fshimmer-workbench). Match its SHA-256 to the build log, then run these commands as your regular user. Both Node.js and Java are included.
+
+```bash
+tar -xzf Shimmer-Ubuntu-x64.tar.gz
+cd Shimmer-Ubuntu-x64
+sha256sum --check --strict --quiet SHA256SUMS.txt && ./cinema.sh
+```
+
+Press Ctrl+C to stop. Use `./cinema.sh --no-open` to skip the browser or `./preview.sh` for a temporary session. Before upgrading, stop the app and back up `~/.local/share/ShimmerWeb/cinema-local` (or `$XDG_DATA_HOME/ShimmerWeb/cinema-local` when configured). Unpack the new version into a separate folder.
+
+**From source on macOS or Linux**
 
 Run the following commands from the repository root. Allow several GB of free space for dependencies and the bundled Moonlit artwork.
 
@@ -281,6 +293,7 @@ All secrets are read from the root `.env.local`, which Git ignores. [`.env.local
 | Accounts | `ROOT_USERNAME`, `ROOT_PASSWORD`, `ADMIN_KEY`, `AUTH_COOKIE_SECURE` | root bootstrap, session cookie |
 | Database | `DB_URL`, `DB_DRIVER`, `DB_USERNAME`, `DB_PASSWORD` | H2 for development, MySQL in production |
 | Screening room | `MEDIA_STORAGE_DIR`, `MEDIA_MAX_BYTES`, `MEDIA_MAX_FILE_BYTES`, `MEDIA_MIN_FREE_BYTES` | Private media path, per-owner limit, file limit and minimum free space. The optional loopback catalogue is off by default. |
+| Public videos | `MEDIA_DISCOVERY_VIDEO` | Off by default. The persistent local launcher enables [streaming and private copies](docs/plans/2027-01-01-discovery-video.md). The temporary preview keeps this off. |
 | Library | `ZOTERO_API_KEY`, `ZOTERO_USER_ID` | Zotero sync |
 | Text model | `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_VISION_*` | OpenAI-compatible API for image translation, summaries and readings |
 | PDF translation | `BABELDOC_*`, `TRANSLATION_*` | BabelDOC command, model, chunking and resource guards |

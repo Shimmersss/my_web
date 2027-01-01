@@ -1,5 +1,6 @@
 package com.web.backen.discovery;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.web.backen.auth.AuthException;
 import com.web.backen.auth.AuthUser;
 import jakarta.annotation.PreDestroy;
@@ -17,15 +18,17 @@ import static com.web.backen.discovery.DiscoverySource.*;
 class DiscoveryService {
     static final long CACHE_MILLIS = 180_000;
     record Item(String id, String source, String sourceName, String title, String description, String url,
-                String year, String license, String kind, String thumbnail) {}
+                String year, String license, String kind, String thumbnail,
+                @JsonInclude(JsonInclude.Include.NON_NULL) String videoId) {}
     record Status(String id, String name, String state, int count) {}
     record Results(List<Item> items, List<Status> sources, int page, boolean hasMore) {}
-    private record Query(DiscoverySource source, String text, int page) {}
+    private record Query(DiscoverySource source, String text, int page, boolean licensedOnly) {}
     private record Cache(DiscoveryProviders.Page results, long until) {}
 
     private final DiscoveryHttp http;
     private final DiscoveryProviders providers;
     private final DiscoveryImages images;
+    private final DiscoveryVideos videos;
     private final DiscoveryLimits limits;
     private final DiscoveryEpisodes episodeIndex;
     private final Map<Query, Cache> recent = new LinkedHashMap<>(64, .75f, true);
@@ -36,13 +39,17 @@ class DiscoveryService {
                 return worker;
             }, new ThreadPoolExecutor.AbortPolicy());
 
-    DiscoveryService(DiscoveryHttp http, DiscoveryProviders providers, DiscoveryImages images, DiscoveryLimits limits) {
+    DiscoveryService(DiscoveryHttp http, DiscoveryProviders providers, DiscoveryImages images, DiscoveryLimits limits,
+                     DiscoveryVideos videos) {
+        this.videos = videos;
         this.http = http;
         this.providers = providers;
         this.images = images;
         this.limits = limits;
         this.episodeIndex = new DiscoveryEpisodes(http, limits);
     }
+
+    boolean videosEnabled() { return videos.enabled(); }
 
     boolean desktop(AuthUser actor) {
         return actor.isRoot() && http.hasDesktop();
@@ -79,7 +86,9 @@ class DiscoveryService {
     Results search(AuthUser actor, String phrase, String source, int page) {
         String text = normalize(phrase);
         if (page < 1 || page > 10) throw new AuthException(400, "页码范围为 1 至 10");
-        List<DiscoverySource> requested = "all".equals(source) ? PUBLIC
+        boolean videoOnly = "video".equals(source) && videos.enabled();
+        List<DiscoverySource> requested = videoOnly ? List.of(NASA, COMMONS, ARCHIVE)
+                : "all".equals(source) ? PUBLIC
                 : List.of(known(source).orElseThrow(() -> new AuthException(400, "未支持的资源来源")));
         if (requested.contains(DESKTOP)) {
             if (!actor.isRoot()) throw new AuthException(403, "本机目录仅管理员可用");
@@ -89,7 +98,9 @@ class DiscoveryService {
         }
         limits.search(actor.id());
         List<Callable<DiscoveryProviders.Page>> tasks = new ArrayList<>();
-        for (DiscoverySource service : requested) tasks.add(() -> load(new Query(service, text, page)));
+        for (DiscoverySource service : requested) {
+            tasks.add(() -> load(new Query(service, text, page, videoOnly && service == ARCHIVE)));
+        }
         List<Future<DiscoveryProviders.Page>> replies = runTasks(tasks);
         List<Status> states = new ArrayList<>();
         List<List<DiscoveryProviders.Entry>> sections = new ArrayList<>();
@@ -98,8 +109,10 @@ class DiscoveryService {
             DiscoverySource current = requested.get(i);
             try {
                 DiscoveryProviders.Page result = replies.get(i).get();
-                states.add(new Status(current.key, current.label, "ok", result.items().size()));
-                sections.add(result.items());
+                List<DiscoveryProviders.Entry> rows = videoOnly
+                        ? result.items().stream().filter(VideoOrigin::candidate).toList() : result.items();
+                states.add(new Status(current.key, current.label, "ok", rows.size()));
+                sections.add(rows);
                 more |= result.more();
             } catch (ExecutionException | CancellationException unavailable) {
                 // Never propagate provider payloads, request URLs or connection details to the frontend.
@@ -118,7 +131,7 @@ class DiscoveryService {
                 if (!unique.add(item.id())) continue;
                 items.add(new Item(item.id(), item.source().key, item.source().label, item.title(),
                         item.description(), item.url(), item.year(), item.license(), item.kind(),
-                        images.register(actor.id(), item)));
+                        images.register(actor.id(), item), videos.register(actor.id(), item)));
             }
         }
         return new Results(items, states, page, page < 10 && more);
@@ -145,7 +158,8 @@ class DiscoveryService {
             }
         }
         if (!limits.upstream(query.source())) throw new IOException();
-        DiscoveryProviders.Page result = providers.fetch(query.source(), query.text(), query.page());
+        DiscoveryProviders.Page result = query.licensedOnly()
+                ? providers.licensedArchive(query.text(), query.page()) : providers.fetch(query.source(), query.text(), query.page());
         // Never cache desktop contents or unavailable sources, and never write search history to disk.
         if (query.source() != DESKTOP) {
             synchronized (recent) {

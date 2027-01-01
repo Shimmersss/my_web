@@ -13,7 +13,14 @@ const unix = process.platform !== 'win32'
 const noFollow = constants.O_NOFOLLOW || 0
 const privateJson = 'initializing.local'
 
+export function xdgRunRoot({ XDG_DATA_HOME, HOME }) {
+  const base = XDG_DATA_HOME || (HOME && path.join(HOME,'.local','share'))
+  if (!base || !path.isAbsolute(base)) throw new Error('请为本机用户指定绝对路径的资料目录')
+  return path.join(base,'ShimmerWeb')
+}
+
 export function previewRunRoot() {
+  if (process.platform === 'linux' && process.env.SHIMMER_XDG_PREVIEW === '1') return xdgRunRoot(process.env)
   if (unix) return path.resolve(fileURLToPath(new URL('../../.run/', import.meta.url)))
   const local = process.env.LOCALAPPDATA
   if (!local || !/^[A-Za-z]:[\\/]/.test(local)) throw new Error('请使用当前 Windows 用户的本机应用数据目录')

@@ -1,7 +1,6 @@
 package com.web.backen.media;
 
 import com.web.backen.auth.AuthException;
-import com.web.backen.auth.AuthException;
 import com.web.backen.auth.AuthUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -77,8 +76,20 @@ class MediaCatalog {
             long owner = user.id();
             return new Library(series(owner, null), bookmarks(owner),
                     db.query(UPLOADS + " AND u.updated_ms>? ORDER BY u.updated_ms DESC", UPLOAD, owner, deadline()),
-                    quota(owner));
+                    quota(owner), copies(owner, null));
         });
+    }
+
+    List<VideoCopy> copies(long owner, String key) {
+        String filter = key == null ? " ORDER BY c.updated_ms DESC" : " AND c.id=?";
+        Object[] args = key == null ? new Object[]{owner, deadline()} : new Object[]{owner, deadline(), id(key)};
+        return db.query("""
+                SELECT c.id,c.source_id,c.title,c.compact,c.total_bytes,c.received_bytes,c.updated_ms,
+                       e.series_id,c.revision
+                FROM media_video_copies c LEFT JOIN media_episodes e ON c.episode_id=e.id
+                WHERE c.owner_id=? AND (c.episode_id IS NOT NULL OR c.updated_ms>?)
+                """ + filter, (rs, i) -> new VideoCopy(rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getBoolean(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), rs.getString(8), rs.getString(9)), args);
     }
 
     Series single(long viewer, String seriesId) {
@@ -151,7 +162,45 @@ class MediaCatalog {
                 SELECT SUM(u.total_bytes) FROM media_uploads u JOIN media_series s ON s.id=u.series_id
                 WHERE s.owner_id=? AND u.updated_ms>?
                 """, owner, deadline());
+        reserved += number("""
+                SELECT SUM(total_bytes) FROM media_video_copies
+                WHERE owner_id=? AND episode_id IS NULL AND updated_ms>?
+                """, owner, deadline());
         return new Quota(used, reserved, files.maxBytes, files.maxFileBytes, MediaFiles.COVER, MediaFiles.CHUNK);
+    }
+
+    /** Serialize the disk space check and its reservation across both upload paths. */
+    synchronized <T> T reserve(AuthUser actor, Supplier<T> operation) {
+        return write(actor, operation);
+    }
+
+    private long pendingCopies(long owner) {
+        return number("SELECT COUNT(*) FROM media_video_copies WHERE owner_id=? AND episode_id IS NULL AND updated_ms>?",
+                owner, deadline());
+    }
+
+    void checkSeriesLimit(long owner) {
+        if (number("SELECT COUNT(*) FROM media_series WHERE owner_id=?", owner) + pendingCopies(owner) >= 100) {
+            throw new AuthException(409, "每位用户最多可创建 100 部作品");
+        }
+    }
+
+    void checkTransfer(long owner, long bytes) {
+        if (bytes < 1 || bytes > files.maxFileBytes) throw new AuthException(413, "文件超过单集大小限制");
+        long pending = pendingCopies(owner) + number("""
+                SELECT COUNT(*) FROM media_uploads u JOIN media_series s ON s.id=u.series_id
+                WHERE s.owner_id=? AND u.updated_ms>?
+                """, owner, deadline());
+        if (pending >= 8) throw new AuthException(409, "请先完成或取消待传任务，每人最多保留 8 个");
+        long episodes = number("""
+                SELECT COUNT(*) FROM media_episodes e JOIN media_series s ON s.id=e.series_id WHERE s.owner_id=?
+                """, owner);
+        if (episodes + pending >= 1200) throw new AuthException(409, "个人分集总数已达上限");
+        checkQuota(owner, bytes);
+        long outstanding = number("SELECT SUM(total_bytes-received_bytes) FROM media_uploads WHERE updated_ms>?", deadline())
+                + number("SELECT SUM(total_bytes-received_bytes) FROM media_video_copies WHERE episode_id IS NULL AND updated_ms>?",
+                deadline());
+        files.requireSpace(bytes, outstanding);
     }
 
     void checkQuota(long owner, long increase) {

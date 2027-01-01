@@ -16,11 +16,12 @@ import { checkForms } from './preview-forms.mjs'
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const windows = process.platform === 'win32'
 const portable = process.argv.indexOf('--portable')
+const ubuntu = portable > 0 && process.platform === 'linux'
 const distribution = portable > 0 ? resolve(process.argv[portable + 1]) : repo
 const temporary = process.argv.includes('--temporary')
 const profile = 'cinema-test-' + randomBytes(9).toString('hex')
-const local = windows ? await mkdtemp(join(tmpdir(), '小站 测试 ')) : null
-const run = windows ? join(local, 'ShimmerWeb') : previewRunRoot()
+const local = windows || ubuntu ? await mkdtemp(join(tmpdir(), '小站 测试 ')) : null
+const run = local ? join(local, 'ShimmerWeb') : previewRunRoot()
 const profileHome = join(run, profile)
 const probe = createServer()
 probe.listen(0, '127.0.0.1')
@@ -35,14 +36,22 @@ const env = {
   SHIMMER_MEDIA_PUBLIC:'', SHIMMER_MOON_EVIDENCE:'', SHIMMER_MEDIA_EVIDENCE:'', SHIMMER_PASSPORT_EVIDENCE:''
 }
 if (windows) env.LOCALAPPDATA = local
+if (ubuntu) env.XDG_DATA_HOME = local
 const serverEnv = { ...env }
 if (portable > 0) {
-  assert.ok(windows)
-  // Hide build tools and global dependencies. The extracted zip must be sufficient.
+  assert.ok(windows || ubuntu)
+  // Only test clients get this hint. The actual .sh launcher must choose the correct data root.
+  if (ubuntu) {
+    env.SHIMMER_XDG_PREVIEW = '1'
+    delete serverEnv.SHIMMER_XDG_PREVIEW
+    serverEnv.HOME = local
+  }
+  // Hide build tools and global dependencies. The extracted archive must be sufficient.
   for (const key in serverEnv) {
     if (/^(?:path|java_home|jdk_home|node_path|node_options|java_tool_options)$/i.test(key)) delete serverEnv[key]
   }
-  serverEnv.Path = join(process.env.SystemRoot, 'System32') + ';' + process.env.SystemRoot
+  if (windows) serverEnv.Path = join(process.env.SystemRoot, 'System32') + ';' + process.env.SystemRoot
+  else serverEnv.PATH = join(local,'no-system-tools')
 }
 let home
 let owned
@@ -51,10 +60,11 @@ let previous = new Set()
 
 function launch(otherProfile) {
   const cmd = temporary ? 'preview.cmd' : 'cinema.cmd'
+  const program = windows ? process.env.ComSpec : ubuntu ? join(distribution,temporary ? 'preview.sh' : 'cinema.sh') : process.execPath
   const flags = ['--no-open','--control-stdin']
-  const child = spawn(windows ? process.env.ComSpec : process.execPath, windows
+  const child = spawn(program, windows
     ? ['/d', '/c', cmd, ...flags]
-    : ['front/scripts/preview-local.mjs','--reuse', ...temporary ? [] : ['--library','--with-admin'], ...flags], {
+    : ubuntu ? flags : ['front/scripts/preview-local.mjs','--reuse', ...temporary ? [] : ['--library','--with-admin'], ...flags], {
     cwd:distribution, env:otherProfile ? { ...serverEnv, SHIMMER_LIBRARY_PROFILE:otherProfile } : serverEnv,
     stdio:['pipe','pipe','pipe'], windowsHide:true
   })
@@ -183,6 +193,9 @@ try {
     await check('verify-preview')
     await check('session-workspace.browser', basename(home))
     await check('session-workspace.browser', basename(home), '--without-storage')
+  } else if (process.argv.includes('--discovery-video')) {
+    const { checkDiscovery } = await import('./preview-discovery.mjs')
+    await checkDiscovery(address, profileHome, async () => { await stop(); await start() })
   } else if (process.argv.includes('--measure')) {
     const { measurePreview } = await import('./preview-performance.mjs')
     await measurePreview(address,profileHome,process.argv[process.argv.indexOf('--measure') + 1])

@@ -50,6 +50,9 @@ class MediaMySqlIT {
         assertTrue(f.library.delete(f.owner, series));
         assertEquals(0, f.catalog.quota(f.owner.id()).usedBytes());
         assertEquals(0, f.catalog.number("SELECT COUNT(*) FROM media_episodes"));
+        var storage = directory.resolve("private-cache");
+        MediaVideoCopiesTest.checkCopy(new MediaFixture(ds, storage, 8 * 1024 * 1024L), storage);
+        assertEquals(0, f.catalog.number("SELECT COUNT(*) FROM media_video_copies"));
         System.out.println("Media MySQL test passed on an isolated, empty test schema.");
     }
 }

@@ -1,5 +1,6 @@
 package com.web.backen.media;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
@@ -9,7 +10,11 @@ import java.util.List;
 final class MediaModels {
     private MediaModels() {}
 
-    record Library(List<Series> series, List<Bookmark> bookmarks, List<Upload> uploads, Quota quota) {}
+    record Library(List<Series> series, List<Bookmark> bookmarks, List<Upload> uploads, Quota quota,
+                   List<VideoCopy> copies) {}
+
+    record VideoCopy(String id, String sourceId, String title, boolean compact, long bytes, long offset,
+                     long updatedAt, String seriesId, @JsonIgnore String revision) {}
 
     record Series(String id, String title, String description, String kind, List<String> tags,
                   String coverUrl, boolean shared, boolean mine, long createdAt, long updatedAt,

@@ -28,8 +28,7 @@ class MediaUploads {
         this.retirement = retirement;
     }
 
-    /** Serialize new reservations on this single storage server, not the transfer of individual chunks. */
-    synchronized Upload begin(AuthUser actor, String key, JsonNode data) {
+    Upload begin(AuthUser actor, String key, JsonNode data) {
         String requestId = requestId(data);
         String filename = text(data, "filename", "", 255, true);
         MediaFormats.extension(filename);
@@ -44,7 +43,7 @@ class MediaUploads {
         long bytes = declared.longValue();
         if (bytes > files.maxFileBytes) throw new AuthException(413, "文件超过单集大小限制");
         double duration = seconds(data, "duration");
-        return catalog.write(actor, () -> {
+        return catalog.reserve(actor, () -> {
             catalog.lockMine(actor.id(), key);
             if (requestId != null) {
                 List<String> ids = db.queryForList("""
@@ -60,11 +59,8 @@ class MediaUploads {
                     return active;
                 }
             }
-            checkLimits(actor.id(), key);
-            catalog.checkQuota(actor.id(), bytes);
-            long outstanding = catalog.number(
-                    "SELECT SUM(total_bytes-received_bytes) FROM media_uploads WHERE updated_ms>?", deadline());
-            files.requireSpace(bytes, outstanding);
+            checkSeriesEpisodes(key);
+            catalog.checkTransfer(actor.id(), bytes);
             String uploadId = newId();
             db.update("""
                     INSERT INTO media_uploads
@@ -95,16 +91,7 @@ class MediaUploads {
         }
     }
 
-    private void checkLimits(long owner, String seriesId) {
-        long pending = catalog.number("""
-                SELECT COUNT(*) FROM media_uploads u JOIN media_series s ON s.id=u.series_id
-                WHERE s.owner_id=? AND u.updated_ms>?
-                """, owner, deadline());
-        if (pending >= 8) throw new AuthException(409, "请先完成或取消待传任务，每人最多保留 8 个");
-        long episodes = catalog.number("""
-                SELECT COUNT(*) FROM media_episodes e JOIN media_series s ON s.id=e.series_id WHERE s.owner_id=?
-                """, owner);
-        if (episodes + pending >= 1200) throw new AuthException(409, "个人分集总数已达上限");
+    private void checkSeriesEpisodes(String seriesId) {
         long planned = catalog.number("SELECT COUNT(*) FROM media_uploads WHERE series_id=? AND updated_ms>?",
                 seriesId, deadline()) + catalog.number("SELECT COUNT(*) FROM media_episodes WHERE series_id=?", seriesId);
         if (planned >= MAX_EPISODES_PER_SERIES) throw new AuthException(409, "单部作品最多可收录 500 集");

@@ -35,7 +35,12 @@ class DiscoveryProviders {
     private final ObjectMapper mapper;
 
     record Entry(String id, DiscoverySource source, String title, String description, String url,
-                 String year, String license, String kind, URI thumbnail) {}
+                 String year, String license, String kind, URI thumbnail, boolean compatible) {
+        Entry(String id, DiscoverySource source, String title, String description, String url,
+              String year, String license, String kind, URI thumbnail) {
+            this(id, source, title, description, url, year, license, kind, thumbnail, true);
+        }
+    }
     record Page(List<Entry> items, boolean more) {}
 
     DiscoveryProviders(DiscoveryHttp http, ObjectMapper mapper) {
@@ -50,7 +55,7 @@ class DiscoveryProviders {
             case TVMAZE -> tvmaze(query, offset);
             case COMMONS -> commons(literal(query), offset);
             case NASA -> nasa(query, page);
-            case ARCHIVE -> archive(literal(query), page);
+            case ARCHIVE -> archive(literal(query), page, false);
             case DESKTOP -> local(query, offset);
         };
     }
@@ -102,7 +107,7 @@ class DiscoveryProviders {
     private Page commons(String query, int offset) throws IOException {
         String parameters = "action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrsearch="
                 + enc(query + " filetype:video") + "&gsrlimit=" + LIMIT + "&gsroffset=" + offset
-                + "&prop=imageinfo&iiprop=url%7Cextmetadata&iiextmetadatafilter=LicenseShortName%7CDateTimeOriginal%7CImageDescription&iiurlwidth=360";
+                + "&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiextmetadatafilter=LicenseShortName%7CDateTimeOriginal%7CImageDescription&iiurlwidth=360";
         JsonNode result = http.query(COMMONS, parameters, null);
         if (result.has("error")) throw new IOException();
         if (!result.has("query") && result.has("batchcomplete")) return new Page(List.of(), false);
@@ -119,7 +124,7 @@ class DiscoveryProviders {
                     plain(fields.path("ImageDescription").path("value"), 320),
                     "https://commons.wikimedia.org/?curid=" + pageId, year(fields.path("DateTimeOriginal").path("value")),
                     plain(fields.path("LicenseShortName").path("value"), 70), "视频",
-                    COMMONS.thumbnail(info.path("thumburl").asText(""))));
+                    COMMONS.thumbnail(info.path("thumburl").asText("")), "video/webm".equals(info.path("mime").asText())));
             if (entries.size() == LIMIT) break;
         }
         return new Page(entries, result.has("continue"));
@@ -149,8 +154,13 @@ class DiscoveryProviders {
         return new Page(entries, collection.path("metadata").path("total_hits").asLong() > (long) page * LIMIT);
     }
 
-    private Page archive(String query, int page) throws IOException {
+    Page licensedArchive(String query, int page) throws IOException {
+        return archive(literal(query), page, true);
+    }
+
+    private Page archive(String query, int page, boolean licensedOnly) throws IOException {
         String filter = "mediatype:movies AND (title:\"" + query + "\" OR subject:\"" + query + "\")";
+        if (licensedOnly) filter += " AND licenseurl:*";
         // Explicit tie-breaking avoids adjacent pages repeating entries on different archive nodes.
         String parameters = "q=" + enc(filter) + "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description"
                 + "&sort%5B%5D=downloads%20desc&sort%5B%5D=identifier%20asc"
@@ -229,7 +239,7 @@ class DiscoveryProviders {
         return text.replaceAll("[^\\p{L}\\p{M}\\p{N}]+", " ").strip();
     }
 
-    private static String enc(String value) {
+    static String enc(String value) {
         return URLEncoder.encode(value, UTF_8).replace("+", "%20");
     }
 

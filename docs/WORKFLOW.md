@@ -39,7 +39,7 @@
 | 纯 Markdown | 链接目标、命令存在性、陈旧/冲突规则、`git diff --check` | 本地归档仍受忽略；无敏感信息进入公共文件 |
 | Vue/JS/样式 | `npm --prefix front run build` | 受影响路由、桌面/移动、控制台、权限/空态/错误态。隔离预览运行时可用 `npm --prefix front run test:preview` 做游客回归 |
 | 月下动效、抽卡与放映馆 | [专项检查](plans/2026-12-27-moon-cinema.md#可复现的检查) | 动态像素、离屏释放、触控和键盘。扣费、上传、断点恢复与分享测试仅在专用隔离实例执行 |
-| Windows 启动与打包 | [Windows 与 CI](plans/2026-12-27-windows-ci.md) | 中文路径、凭据遮挡、临时与持久预览、重启恢复、退出释放、无外部运行时的解压包 |
+| Windows、Ubuntu 启动与打包 | [预览包与 CI](plans/2026-12-27-windows-ci.md) | 中文路径、凭据遮挡、用户资料目录、临时与持久预览、重启恢复、退出释放、归档摘要与执行权限、隐藏系统 Node 和 Java 后从解压包启动 |
 | Java 业务 | 定向测试，随后 `mvn -f backen/pom.xml test` | 相关API、错误码、事务与权限 |
 | Node PPT/HTML worker | `npm --prefix backen test` | 改渲染时验真实产物、预览、字体与质量报告 |
 | SQL/计费/异步任务 | Java测试 + 隔离MySQL集成 | 并发、回滚、重启、退款失败、删除竞态 |

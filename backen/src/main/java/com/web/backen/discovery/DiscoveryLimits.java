@@ -11,10 +11,14 @@ import java.util.Map;
 @Component
 class DiscoveryLimits {
     private final Gate searches = new Gate(18, 90);
+    private final Gate probes = new Gate(24, 90);
+    private final Gate ranges = new Gate(240, 720);
     private final Gate images = new Gate(120, 480);
     private final Map<DiscoverySource, ArrayDeque<Long>> networks = new LinkedHashMap<>();
 
     void search(long user) { searches.admit(user); }
+    void probe(long user) { probes.admit(user); }
+    void range(long user) { ranges.admit(user); }
     void image(long user) { images.admit(user); }
 
     synchronized boolean upstream(DiscoverySource source) {

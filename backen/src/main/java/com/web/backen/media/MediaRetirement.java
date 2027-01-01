@@ -47,8 +47,10 @@ class MediaRetirement {
     void sweep() {
         List<Long> users = db.queryForList("""
                 SELECT DISTINCT s.owner_id FROM media_uploads u JOIN media_series s ON u.series_id=s.id
-                WHERE u.updated_ms<=? ORDER BY s.owner_id LIMIT 128
-                """, Long.class, deadline());
+                WHERE u.updated_ms<=?
+                UNION SELECT owner_id FROM media_video_copies WHERE episode_id IS NULL AND updated_ms<=?
+                ORDER BY owner_id LIMIT 128
+                """, Long.class, deadline(), deadline());
         for (long owner : users) {
             try {
                 catalog.collect(owner, () -> {
@@ -56,6 +58,11 @@ class MediaRetirement {
                             SELECT u.id FROM media_uploads u JOIN media_series s ON u.series_id=s.id
                             WHERE u.updated_ms<=? AND s.owner_id=?
                             """, String.class, deadline(), owner);
+                    List<String> copies = db.queryForList("""
+                            SELECT id FROM media_video_copies WHERE episode_id IS NULL AND updated_ms<=? AND owner_id=?
+                            """, String.class, deadline(), owner);
+                    queue(copies);
+                    for (String key : copies) db.update("DELETE FROM media_video_copies WHERE id=?", key);
                     queue(stale);
                     for (String key : stale) db.update("DELETE FROM media_uploads WHERE id=?", key);
                 });
@@ -67,6 +74,7 @@ class MediaRetirement {
                 SELECT d.file_id FROM media_deletions d
                 WHERE NOT EXISTS (SELECT 1 FROM media_episodes e WHERE e.id=d.file_id)
                   AND NOT EXISTS (SELECT 1 FROM media_uploads u WHERE u.id=d.file_id)
+                  AND NOT EXISTS (SELECT 1 FROM media_video_copies c WHERE c.id=d.file_id)
                 ORDER BY d.queued_ms LIMIT 512
                 """, String.class);
         for (String key : pending) {

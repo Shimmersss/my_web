@@ -3,7 +3,16 @@ import { test } from 'node:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
-import { desktopCatalogue, password, prepareProfile, previewInstance } from './preview-profile.mjs'
+import { desktopCatalogue, password, prepareProfile, previewInstance, xdgRunRoot } from './preview-profile.mjs'
+
+test('Ubuntu packages keep data outside the installation across versions', () => {
+  const home = join(tmpdir(),'本机 资料')
+  const data = join(home,'library')
+  assert.equal(xdgRunRoot({ HOME:home }), join(home,'.local','share','ShimmerWeb'))
+  assert.equal(xdgRunRoot({ HOME:home, XDG_DATA_HOME:data }), join(data,'ShimmerWeb'))
+  assert.throws(() => xdgRunRoot({}), /绝对路径/)
+  assert.throws(() => xdgRunRoot({ HOME:home, XDG_DATA_HOME:'relative' }), /绝对路径/)
+})
 
 async function workspace(t) {
   const root = await mkdtemp(join(tmpdir(), 'shimmer-profile-'))

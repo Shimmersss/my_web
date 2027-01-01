@@ -168,7 +168,7 @@ class DiscoveryControllerTest {
         upstream = new Stub(mapper);
         var limits = new DiscoveryLimits();
         var images = new DiscoveryImages(upstream, limits);
-        service = new DiscoveryService(upstream, new DiscoveryProviders(upstream, mapper), images, limits);
+        service = new DiscoveryService(upstream, new DiscoveryProviders(upstream, mapper), images, limits, new DiscoveryVideos(upstream, limits, false));
         api = MockMvcBuilders.standaloneSetup(new DiscoveryController(authentication, service, images))
                 .setControllerAdvice(new AuthExceptionHandler()).build();
     }

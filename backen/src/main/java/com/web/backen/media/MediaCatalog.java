@@ -174,16 +174,29 @@ class MediaCatalog {
                 viewer, id(seriesId), id(episodeId)).stream().findFirst().orElseThrow(MediaInput::missing);
     }
 
+    private static final String COVER_ACCESS = ACCESS +
+            " AND s.id=? AND s.cover_id IS NOT NULL AND s.cover_image IS NOT NULL";
+
+    private static String coverTag(String id, long publisher, long viewer) {
+        return publisher == viewer ? id : id + "-public";
+    }
+
+    String coverVersion(long viewer, String seriesId) {
+        return db.query("SELECT s.cover_id, s.owner_id FROM media_series s " + COVER_ACCESS,
+                (rs, n) -> coverTag(rs.getString(1), rs.getLong(2), viewer),
+                viewer, id(seriesId)).stream().findFirst().orElseThrow(MediaInput::missing);
+    }
+
     Asset cover(long viewer, String seriesId) {
         return db.query("""
                 SELECT s.cover_id, s.cover_mime, s.cover_image, s.owner_id FROM media_series s
-                """ + ACCESS + " AND s.id=? AND s.cover_id IS NOT NULL", (rs, n) -> {
-            String version = rs.getString(1);
+                """ + COVER_ACCESS, (rs, n) -> {
+            long publisher = rs.getLong(4);
+            String version = coverTag(rs.getString(1), publisher, viewer);
             String mime = rs.getString(2);
             byte[] bytes = rs.getBytes(3);
-            if (rs.getLong(4) != viewer) {
+            if (publisher != viewer) {
                 bytes = MediaCoverMetadata.publicView(bytes, mime);
-                version += "-public";
             }
             return new Asset(version, bytes.length, mime, bytes);
         }, viewer, id(seriesId)).stream().findFirst().orElseThrow(MediaInput::missing);

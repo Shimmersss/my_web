@@ -85,7 +85,8 @@ class MediaController {
     @GetMapping("/series/{key}/cover")
     void image(@RequestAttribute AuthUser mediaActor, @PathVariable String key, HttpServletRequest req,
                HttpServletResponse res) {
-        streaming.deliver(mediaActor.id(), () -> catalog.cover(mediaActor.id(), key), req, res);
+        streaming.deliver(mediaActor.id(), () -> catalog.cover(mediaActor.id(), key),
+                () -> catalog.coverVersion(mediaActor.id(), key), req, res);
     }
 
     @GetMapping("/series/{key}/episodes/{episodeId}/stream")

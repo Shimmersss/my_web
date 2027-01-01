@@ -5,6 +5,31 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { playbackExit } from '../src/views/Media/playbackExit.js'
 import { useLibrary } from '../src/views/Media/useLibrary.js'
 import { useTransfers } from '../src/views/Media/useTransfers.js'
+import { bufferedParts } from '../src/views/Media/usePlayerTrack.js'
+import { prefixSize } from '../src/views/Media/usePlayerNetwork.js'
+
+test('buffered islands stay separate after a seek and never extend past the duration', () => {
+  const ranges = { length: 3, start: i => [-.01, 65, 90][i], end: i => [2.75, 75, 109][i] }
+  assert.deepEqual(bufferedParts(ranges, 108), [
+    { start: 0, end: 2.75 }, { start: 65, end: 75 }, { start: 90, end: 108 }
+  ])
+  assert.deepEqual(bufferedParts(ranges, 3), [{ start: 0, end: 2.75 }])
+  assert.deepEqual(bufferedParts(ranges, NaN), [])
+  assert.deepEqual(bufferedParts(null, 108), [])
+})
+
+test('a next-episode hint respects the connection, file size and resume point', () => {
+  const episode = { bytes: 1024 ** 3 }
+  assert.equal(prefixSize(episode), 512 * 1024)
+  assert.equal(prefixSize({ bytes: 256 * 1024 }), 64 * 1024)
+  assert.equal(prefixSize(null), 0)
+  assert.equal(prefixSize({ bytes: 65536 }), 0)
+  assert.equal(prefixSize({ ...episode, progress: { position: 7 } }), 0)
+  assert.equal(prefixSize({ ...episode, progress: { position: 7, finished: true } }), 512 * 1024)
+  for (const connection of [{ saveData: true }, { type: 'cellular' }, { effectiveType: '3g' }, { downlink: 1 }]) {
+    assert.equal(prefixSize(episode, connection), 0)
+  }
+})
 
 const deferred = () => {
   let resolve, reject

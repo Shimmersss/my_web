@@ -1,4 +1,4 @@
-import { requestWithOptions } from '@/utils/request'
+import { apiUrl, requestWithOptions } from '@/utils/request'
 
 const id = encodeURIComponent
 const seriesPath = key => '/series/' + id(key)
@@ -35,7 +35,36 @@ export function mediaFor(userId, recheck) {
       throw error
     }
   }
+  // Binary reads use the same owner binding as the JSON client. Do not pass
+  // arbitrary URLs or write authentication material to video element URLs.
+  async function stream(series, episode, signal, bytes = 0) {
+    const instance = document.documentElement.dataset.shimmerInstance
+    const response = await fetch(apiUrl('/media' + episodePath(series, episode.id) + '/stream'), {
+      method: bytes ? 'GET' : 'HEAD',
+      signal, credentials: 'same-origin', mode: 'same-origin', redirect: 'error',
+      ...(bytes ? { priority: 'low' } : { cache: 'no-store' }),
+      headers: {
+        'X-Media-Owner': owner,
+        ...(instance ? { 'X-Shimmer-Instance': instance } : {}),
+        ...(bytes ? { Range: 'bytes=0-' + (bytes - 1) } : {})
+      }
+    })
+    if (!signal.aborted && [401, 403].includes(response.status)) recheck()
+    if (!bytes) return response.status
+    // A proxy that ignores Range must not turn a hint into an entire download.
+    if (response.status !== 206 || response.headers.get('Content-Length') !== String(bytes)
+        || response.headers.get('Content-Range') !== 'bytes 0-' + (bytes - 1) + '/' + episode.bytes) {
+      await response.body?.cancel()
+      return
+    }
+    // Only the browser's private HTTP cache retains the validated prefix.
+    await response.arrayBuffer()
+  }
   return {
+    playback: {
+      check: (series, episode, signal) => stream(series, episode, signal),
+      warm: (series, episode, signal, bytes) => stream(series, episode, signal, bytes)
+    },
     library: signal => call('/library', signal),
     saveSeries: (key, fields, signal) => key
       ? call(seriesPath(key), signal, 'PUT', fields)

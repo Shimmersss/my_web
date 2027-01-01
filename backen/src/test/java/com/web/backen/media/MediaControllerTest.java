@@ -280,6 +280,46 @@ class MediaControllerTest {
     }
 
     @Test
+    void cachedBytesRequireAnAuthorizedAndAvailableRepresentationOnEveryValidation() throws Exception {
+        String key = f.series(f.root, true);
+        byte[] bytes = wav(1200);
+        String episode = f.addEpisode(f.root, key, bytes);
+        String stream = BASE + "/series/" + key + "/episodes/" + episode + "/stream";
+        String tag = api.perform(as(get(stream).header("Range", "bytes=0-9"), bob))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string("Cache-Control", "private, no-cache, must-revalidate, no-transform"))
+                .andExpect(header().string("Vary", containsString("Cookie")))
+                .andExpect(header().string("X-Accel-Buffering", "no"))
+                .andReturn().getResponse().getHeader("ETag");
+        assertNotNull(tag);
+        for (String value : List.of(tag, "*", "\"stale\", W/" + tag)) {
+            api.perform(as(get(stream).header("If-None-Match", value).header("Range", "bytes=99999-"), bob))
+                    .andExpect(status().isNotModified())
+                    .andExpect(header().string("Cache-Control", containsString("must-revalidate")))
+                    .andExpect(header().string("ETag", tag))
+                    .andExpect(header().doesNotExist("Content-Range"))
+                    .andExpect(content().bytes(new byte[0]));
+        }
+        api.perform(as(head(stream).header("If-None-Match", tag, "\"stale\""), bob))
+                .andExpect(status().isNotModified());
+        api.perform(as(get(stream).header("If-None-Match", "\"other\"").header("Range", "bytes=10-19"), bob))
+                .andExpect(status().isPartialContent()).andExpect(content().bytes(Arrays.copyOfRange(bytes, 10, 20)));
+        api.perform(as(get(stream).header("Range", "bytes=100000-"), bob))
+                .andExpect(status().isRequestedRangeNotSatisfiable())
+                .andExpect(header().string("Cache-Control", "private, no-store"));
+        api.perform(as(get(stream).header("If-None-Match", tag).header("X-Media-Owner", "1"), bob))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist("ETag"));
+        api.perform(get(stream).header("If-None-Match", tag)).andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "private, no-store"));
+        ok(json(put(BASE + "/series/" + key), "shared", false), root);
+        api.perform(as(get(stream).header("If-None-Match", tag), bob)).andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist("ETag")).andExpect(header().string("Cache-Control", "private, no-store"));
+        Files.delete(directory.resolve(episode + ".blob"));
+        api.perform(as(get(stream).header("If-None-Match", tag), root)).andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist("ETag"));
+    }
+
+    @Test
     void posterReplacementSharingAndRemovalUseServerTypesAndPrivateStorage() throws Exception {
         String key = f.series(f.root, true);
         String path = BASE + "/series/" + key + "/cover";
@@ -291,13 +331,23 @@ class MediaControllerTest {
         api.perform(as(put(path).contentType("image/png").content(bytes), alice)).andExpect(status().isNotFound());
         String first = ok(put(path).contentType("image/png").content(bytes), root).path("coverUrl").asText();
         assertTrue(first.startsWith(path + "?v="));
+        String ownerTag = api.perform(as(get(first), root)).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("ETag");
+        String sharedTag = api.perform(as(get(first).header("If-None-Match", ownerTag), bob))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+        assertNotEquals(ownerTag, sharedTag);
+        api.perform(as(get(first).header("If-None-Match", sharedTag), bob))
+                .andExpect(status().isNotModified()).andExpect(header().string("ETag", sharedTag));
+        api.perform(as(head(first).header("If-None-Match", ownerTag), root)).andExpect(status().isNotModified());
         assertNotEquals(first, ok(put(path).contentType("image/png").content(bytes), root).path("coverUrl").asText());
-        api.perform(as(get(path), bob)).andExpect(status().isOk()).andExpect(content().contentType("image/png"))
+        api.perform(as(get(path).header("If-None-Match", sharedTag), bob))
+                .andExpect(status().isOk()).andExpect(content().contentType("image/png"))
+                .andExpect(header().string("ETag", not(sharedTag)))
                 .andExpect(content().bytes(bytes));
         assertEquals(bytes.length, f.catalog.quota(f.root.id()).usedBytes());
         assertTrue(ok(delete(path), root).get("coverUrl").isNull());
         assertEquals(0, f.catalog.quota(f.root.id()).usedBytes());
-        api.perform(as(get(path), bob)).andExpect(status().isNotFound());
+        api.perform(as(get(path).header("If-None-Match", "*"), bob)).andExpect(status().isNotFound());
     }
 
     @Test

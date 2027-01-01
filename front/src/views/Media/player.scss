@@ -46,6 +46,7 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid #ffffff36; bord
   background: black; position: relative; display: grid; place-items: center; overflow: hidden; cursor: pointer;
 }
 video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
+video.resuming { opacity: 0; }
 .sound-art { display: grid; justify-items: center; gap: 24px; padding: 22px; width: 100%; isolation: isolate; }
 .sound-art .sleeve { position: absolute; inset: 0; filter: blur(22px); opacity: .5; z-index: -1; }
 .sound-art p { font-size: clamp(16px, 2vw, 26px); font-family: var(--station-serif); }
@@ -69,8 +70,8 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
 .readout { font-size: 12px; font-variant-numeric: tabular-nums; color: #dce2ee; }
 .track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 36px; }
 .buffer, .buffer i { position: absolute; height: 4px; width: 100%; border-radius: 8px; background: #37404a; }
-.buffer i { left: 0; background: #697481; }
-.buffer i + i { background: var(--light); }
+.buffer .buffered { background: #87a7b5; }
+.buffer .played { left: 0; background: var(--light); }
 .chapter-marker, .loop-marker { position: absolute; top: -2px; width: 2px; height: 8px; background: #061423; box-shadow: 1px 0 #fff5; }
 .loop-marker { top: -4px; height: 12px; background: #76e9d7; }
 .loop-marker.range { background: #74f0d855; border-inline: 2px solid #76e9d7; }
@@ -96,6 +97,8 @@ output {
 .volume { max-width: 82px; width: 8vw; accent-color: white; cursor: pointer; }
 select { border-radius: 8px; border: 1px solid #ffffff30; min-height: 36px; padding-inline: 7px; color: white; background: #121b2a; font-size: 14px; max-width: 75px; }
 .episode-info { padding: 16px 24px 22px; border-top: 1px solid #ffffff1a; }
+.episode-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; }
+.buffer-note { font-variant-numeric: tabular-nums; font-size: 12px; color: #a6c6d1; }
 .episode-info h3 { font-size: 17px; }
 .episode-info p { margin-top: 8px; white-space: pre-line; color: var(--muted); font-size: 14px; }
 .episode-info .sync-warning { color: #ffc5b3; }

@@ -158,6 +158,8 @@
 
 按行在单集简介里写入 `00:00 破晓`、`00:05 金色海岸`，即可跳转或循环某一章。可以导入本地 SRT 或 WebVTT 字幕，搜台词定位。原文件按需分段读取，播放能力取决于浏览器。
 
+拖动进度条可预览时间和章节，松开才跳转。蓝灰色表示已缓冲区间。网络中断时可以等待恢复，长时间卡住可点「重新连接」，同一集会保留字幕和倍速。打开「自动连播」后，当前集缓冲到片尾时可以[预读下一集开头](docs/plans/2027-01-01-screening-playback.md)，每次最多 512 KiB。
+
 <img src="docs/images/screenshots/cinema-player.jpg" alt="章节列表与十秒到十二秒的区间循环" width="860">
 
 详见[体验与技术选型](docs/plans/2026-12-27-moon-cinema.md)、[片库接口](docs/plans/2026-12-27-media-api.md)和[素材制作工具](tools/cinema/README.md)。

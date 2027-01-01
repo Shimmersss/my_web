@@ -48,10 +48,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install rendering and OCR dependencies
+      - name: Install rendering, OCR and playback test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk fontconfig tesseract-ocr tesseract-ocr-eng
+          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk fontconfig tesseract-ocr tesseract-ocr-eng ffmpeg
           python -m pip install --only-binary=:all: pymupdf==1.26.7 numpy==2.3.5 PyYAML==6.0.3
           npm --prefix backen ci
           npm --prefix front ci
@@ -79,6 +79,8 @@ jobs:
         run: node tools/ci/preview-check.mjs --temporary
       - name: Check the passport, card gallery, real draws and video playback in Chrome
         run: node tools/ci/preview-check.mjs --suite
+      - name: Measure private video replay, scrubbing, continuous playback and reconnection
+        run: node tools/ci/preview-check.mjs --playback .run/preview-playback.json --reconnect
 
   windows:
     name: Windows x64 preview

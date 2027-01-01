@@ -186,6 +186,12 @@ try {
   } else if (process.argv.includes('--measure')) {
     const { measurePreview } = await import('./preview-performance.mjs')
     await measurePreview(address,profileHome,process.argv[process.argv.indexOf('--measure') + 1])
+  } else if (process.argv.includes('--playback')) {
+    const { measurePlayback } = await import('./preview-playback.mjs')
+    const output = process.argv[process.argv.indexOf('--playback') + 1]
+    const { runs } = await measurePlayback(address, profileHome, output)
+    assert.equal(runs.find(r => r.name === 'scrub').seeks, 1, 'One drag should seek once')
+    assert.ok(runs.find(r => r.name === 'recovery').frameAtMs >= 36000)
   } else if (process.argv.includes('--long-series')) {
     const { checkEpisodes } = await import('./preview-episodes.mjs')
     await checkEpisodes(address, profileHome, 500)

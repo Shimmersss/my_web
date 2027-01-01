@@ -26,7 +26,7 @@
     <SeriesPanel v-if="panel" :initial-id="panel.id" :initial-files="panel.files" :initial-source="panel.source" @created="active = 'library'"
       :root="auth.isRoot" :shelf="shelf" :transfers="transfers" @close="panel = null" @play="start" @notice="announce" />
     <div role="status" class="messages"><p v-if="notice"><CineIcon name="check" />{{ notice }}</p></div>
-    <PlayerDialog v-if="playingSeries" ref="playerDialog" :series="playingSeries" :initial="player.episode"
+    <PlayerDialog v-if="playingSeries" ref="playerDialog" :series="playingSeries" :initial="player.episode" :playback="media.playback"
       :progress-error="progressError" :native-locked="transfers.nativeLocked.value" @close="player = null" @progress="shelf.persist" @change="player.episode = $event" />
   </div>
 </template>

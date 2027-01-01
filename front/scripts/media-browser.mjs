@@ -39,6 +39,7 @@ const desktop = { width: 1440, height: 920 }
 const windows = [desktop, { width: 390, height: 844 }, { width: 320, height: 568 }]
 const libraryUrl = base + '/api/media/library'
 const faults = []
+const expectedDenial = new WeakMap()
 const owners = new Set()
 let ranges = 0
 let chunks = 0
@@ -64,6 +65,7 @@ async function newPage(sibling) {
   page.setDefaultTimeout(18000)
   page.on('pageerror', () => faults.push('uncaught browser error'))
   page.on('console', e => {
+    if (expectedDenial.has(page) && expectedDenial.get(page) === e.location().url && e.text().includes('404')) return
     if (e.type() === 'warning' || e.type() === 'error') faults.push(e.type())
   })
   page.on('request', r => {
@@ -419,6 +421,41 @@ async function checkQueue(page) {
   console.log('PASS  Ordered upload, cover capture, pause, reload, middle alteration blocked, proof cancellation and verified resume')
 }
 
+async function checkDrag(page) {
+  const slider = by(page, 'slider', '播放进度')
+  const video = page.locator('.screen video')
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.screen video')
+    return v.paused && !v.seeking && document.querySelector('.buffered')
+  })
+  const before = await video.evaluate(el => {
+    window.dragSeeks = 0
+    el.addEventListener('seeking', () => window.dragSeeks++)
+    return el.currentTime
+  })
+  await slider.scrollIntoViewIfNeeded()
+  const box = await slider.boundingBox()
+  const move = fraction => page.mouse.move(box.x + fraction * box.width, box.y + box.height / 2)
+  await move(.07)
+  await page.mouse.down()
+  for (let i = 1; i <= 21; i++) await move(.07 + .03 * i)
+  assert.ok((await slider.evaluate(el => el.valueAsNumber)) > 12)
+  assert.match(await slider.getAttribute('aria-valuetext'), /风起/)
+  assert.equal(await video.evaluate(el => el.currentTime), before)
+  assert.equal(await page.evaluate(() => window.dragSeeks), 0)
+  const saved = page.waitForResponse(r => r.url().endsWith('/progress') && r.status() === 200 &&
+    r.request().method() === 'PUT' && r.request().postDataJSON().position >= 12)
+  await page.mouse.up()
+  await saved
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.screen video')
+    return v.currentTime >= 12 && v.currentTime <= 13 && !v.seeking && v.paused
+  })
+  assert.equal(await page.evaluate(() => window.dragSeeks), 1)
+  await layouts(page, 'scrubbed')
+  console.log('PASS  22-step scrub previews the chapter, commits one seek and saves the landing point')
+}
+
 async function checkEpisodes(page) {
   await btn(page, '管理剧集' + title).click()
   const dialog = by(page, 'dialog', title)
@@ -462,6 +499,7 @@ async function checkEpisodes(page) {
   await btn(page,'循环章节风起').waitFor()
   await btn(page,'收起章节与循环').click()
   await btn(page, '暂停').click()
+  await checkDrag(page)
   await shot(page, 'resumed')
   await btn(page, '关闭播放器').click()
   assert.ok(ranges > 0)
@@ -683,7 +721,10 @@ async function checkShared(page) {
   assert.ok(!(await detail.innerText()).includes('这段私人备注'))
   assert.equal(await btn(detail, '编辑').count(), 0)
   assert.equal(await btn(detail, '上传分集').count(), 0)
+  const access = page.waitForResponse(r => r.url().endsWith('/stream') && r.request().method() === 'HEAD')
   await btn(detail, '播放第 1 集 · orbit').click()
+  const allowed = await access
+  assert.equal(allowed.status(), 200)
   await page.waitForFunction(() => document.querySelector('video')?.currentTime > .7)
   const progressed = page.waitForResponse(r => r.url().endsWith('/progress') && r.status() === 200)
   await btn(page, '暂停').click()
@@ -694,6 +735,16 @@ async function checkShared(page) {
   const current = await responseData(await refreshed)
   assert.ok(!current.series.find(s => s.title === sharedTitle).episodes[0].progress)
   await removeFixture(admin, sharedTitle)
+  // Do not refresh the viewer yet. Even previously decoded bytes must not
+  // let a stale card reopen a removed share from the browser's memory.
+  expectedDenial.set(page, allowed.url())
+  const denied = page.waitForResponse(r => r.url() === allowed.url() && r.request().method() === 'HEAD')
+  await btn(page, '播放' + sharedTitle).click()
+  assert.equal((await denied).status(), 404)
+  await page.getByText(/这一集已删除或分享已撤回/).waitFor()
+  assert.equal(await page.locator('.screen video').evaluate(el => el.currentSrc || el.src), '')
+  await btn(page, '关闭播放器').click()
+  expectedDenial.delete(page)
   await btn(admin, '收藏夹').click()
   await btn(admin, '移除收藏' + savedTitle).click()
   await btn(admin, '确认移除' + savedTitle).click()

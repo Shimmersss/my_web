@@ -33,11 +33,11 @@
       <div :class="['auditorium', { wide: collapsed || fullscreen || subtitleOpen || chapterOpen }]">
         <div class="screen-rail">
           <div class="screen" @click="screenClick">
-            <video ref="video" :key="ep.id + '-' + attempt" :src="stream || undefined" :poster="poster || undefined"
+            <video ref="video" :key="ep.id" :class="{ resuming }" :src="permitted && stream || undefined" :poster="permitted && poster || undefined"
               preload="metadata" playsinline tabindex="-1" :aria-label="episodeTitle(ep)"
               @loadedmetadata="ready" @timeupdate="tick" @durationchange="measure" @progress="buffer"
               @waiting="waiting = true" @playing="started" @pause="paused" @ended="ended"
-              @error="failed" @canplay="waiting = false" @seeking="loop.cancel" @seeked="seeked" @ratechange="loop.schedule" @volumechange="volumeChanged" />
+              @error="failed" @canplay="canPlay" @seeking="loop.cancel" @seeked="seeked" @ratechange="loop.schedule" @volumechange="volumeChanged" />
             <div v-if="isAudio" class="sound-art">
               <CoverArt :series="series" />
               <div class="record" :class="{ spinning: playing }"><CineIcon name="audio" :size="30" /></div>
@@ -52,28 +52,30 @@
               <button v-if="next" class="bright" @click="switchTo(next)"><CineIcon name="next" /> 下一集</button>
             </div>
             <div v-else-if="waiting && stalled" class="overlay failure" role="status" @click.stop>
-              <p>缓冲时间较长，可以继续等待或重新连接。</p>
+              <p>{{ online ? '缓冲时间较长，可以继续等待或重新连接。' : '网络已断开，恢复后可以重新连接。' }}</p>
               <button @click="retry"><CineIcon name="refresh" /> 重新连接</button>
             </div>
-            <div v-else-if="waiting" class="overlay pending" role="status"><i></i>正在缓冲…</div>
+            <div v-else-if="waiting" class="overlay pending" role="status"><i></i>{{ online ? '正在缓冲…' : '正在等待网络恢复…' }}</div>
             <button v-else-if="!playing" class="centre-play" @click.stop="toggle" aria-label="播放当前集"><CineIcon name="play" :size="30" /></button>
             <span v-if="cue && !problem" class="cue" role="status">{{ cue }}</span>
           </div>
 
           <div class="deck">
             <div class="scrub">
-              <span class="readout">{{ elapsed(time) }}</span>
-              <div class="track" @pointermove="previewPoint" @pointerleave="point = null">
+              <span class="readout">{{ elapsed(displayTime) }}</span>
+              <div class="track" @pointermove="track.preview" @pointerleave="track.hide">
                 <div class="buffer" aria-hidden="true">
-                  <i :style="{ width: percent(buffered, length) + '%' }"></i>
-                  <i :style="{ width: percent(time, length) + '%' }"></i>
+                  <i v-for="part in parts" :key="part.start" class="buffered"
+                    :style="{ left: percent(part.start, length) + '%', width: percent(part.end - part.start, length) + '%' }"></i>
+                  <i class="played" :style="{ width: percent(displayTime, length) + '%' }"></i>
                   <span v-for="part in markers" :key="part.start" class="chapter-marker" :style="{left: percent(part.start,length) + '%'}"></span>
                   <span v-if="from != null" :class="['loop-marker', {range:looping}]"
                     :style="{left: percent(from,length)+'%', width: looping ? percent(until-from,length)+'%' : '2px'}"></span>
                 </div>
                 <input type="range" aria-label="播放进度" :disabled="!length || !!problem"
-                  min="0" :max="length || 0" step="0.1" :value="time" :aria-valuetext="current ? elapsed(time) + ' ' + current.title : elapsed(time)"
-                  @input="jump(Number($event.target.value))" @change="save()" />
+                  min="0" :max="length || 0" step="0.1" :value="displayTime"
+                  :aria-valuetext="current ? elapsed(displayTime) + ' ' + current.title : elapsed(displayTime)"
+                  @pointerdown="track.begin" @input="track.input" @change="save()" />
                 <output v-if="point != null && length" :style="{ left: point + '%', transform: 'translateX(-' + point + '%)' }" aria-hidden="true">
                   {{ elapsed(length * point / 100) }} {{ pointed?.title }}
                 </output>
@@ -121,12 +123,17 @@
           <ChapterPanel v-if="chapterOpen" :from="from" :until="until" :length="length" :disabled="!length || !!problem"
             :chapters="sheet.chapters" :current="current" @close="chapterOpen = false" @mark="loop.mark" @clear="loop.clear()"
             @repeat="loop.begin" @select="captionJump" />
-          <SubtitlePanel :key="ep.id + '-' + attempt" ref="subtitles" :open="subtitleOpen"
+          <SubtitlePanel :key="ep.id" ref="subtitles" :open="subtitleOpen"
             :overlay="overlayCue" :video="video" :length="length" :native-locked="nativeLocked"
             @state="hasSubtitles = $event" @close="subtitleOpen = false"
             @flash="flash" @overlay-cue="cueText = $event" @jump="captionJump" />
           <div v-if="!fullscreen && !subtitleOpen && !chapterOpen" class="episode-info">
-            <h3>{{ ep.title }}</h3>
+            <div class="episode-heading">
+              <h3>{{ ep.title }}</h3>
+              <span v-if="bufferedEnd != null && !problem && !finished" class="buffer-note">
+                {{ bufferedEnd >= length - .1 ? '已缓冲至片尾' : '已缓冲至 ' + elapsed(bufferedEnd) }}
+              </span>
+            </div>
             <button v-if="sheet.chapters.length" class="cue-link" @click="toggleChapters">
               <CineIcon name="time" :size="16"/><span>{{ sheet.chapters.length }} 章<span v-if="current"> · {{ current.title }}</span></span>
             </button>
@@ -154,10 +161,12 @@ import ChapterPanel from './ChapterPanel.vue'
 import { chapterSheet, chapterAt } from './chapters'
 import { usePlayerLoop } from './usePlayerLoop'
 import { usePlayerDisplay } from './usePlayerDisplay'
+import { usePlayerTrack } from './usePlayerTrack'
+import { usePlayerNetwork } from './usePlayerNetwork'
 
 const props = defineProps({
   series: { type: Object, required: true }, initial: { type: String, required: true },
-  progressError: String, nativeLocked: Boolean
+  playback: { type: Object, required: true }, progressError: String, nativeLocked: Boolean
 })
 const emit = defineEmits(['close', 'progress', 'change'])
 const surface = ref()
@@ -187,8 +196,8 @@ const volume = ref(1)
 const muted = ref(false)
 const time = ref(0)
 const length = ref(duration(ep.value))
-const point = ref(null)
-const buffered = ref(0)
+const track = usePlayerTrack({ video, time, length, jump, save })
+const { displayTime, point, parts, bufferedEnd, buffer } = track
 const playing = ref(false)
 const finished = ref(false)
 const waiting = ref(true)
@@ -200,10 +209,14 @@ const immersive = computed(() => fullscreen.value && !subtitleOpen.value && !cha
 const overlayCue = computed(() => isAudio.value || (immersive.value && !pip.value))
 const sheet = computed(() => chapterSheet(ep.value.description, length.value))
 const markers = computed(() => sheet.value.chapters.filter(part => part.start > 0))
-const current = computed(() => chapterAt(sheet.value.chapters, time.value))
+const current = computed(() => chapterAt(sheet.value.chapters, displayTime.value))
 const pointed = computed(() => chapterAt(sheet.value.chapters, length.value * point.value / 100))
 const loop = usePlayerLoop({ video, length, jump, play, flash })
 const { from, until, active:looping } = loop
+const network = usePlayerNetwork({ props, ep, next, time, length, rate, playing, continuous,
+  waiting, problem, looping, bufferedEnd, video, leaving })
+const { permitted, online } = network
+const resuming = ref(false)
 const concealed = ref(false)
 const attempt = ref(0)
 const cue = ref('')
@@ -216,7 +229,7 @@ let dirty = false
 let disposed = false
 let changing = false
 let pausedForNavigation
-let retryPosition
+let pendingResume = position(ep.value)
 
 function reveal() {
   clearTimeout(controlsTimer)
@@ -252,31 +265,36 @@ function measure() {
   const n = video.value?.duration
   if (Number.isFinite(n) && n > 0) length.value = n
 }
-function buffer() {
-  const el = video.value
-  if (!el) return
-  buffered.value = 0
-  for (let i = 0; i < el.buffered.length; ++i) {
-    if (el.buffered.start(i) <= el.currentTime && el.buffered.end(i) >= el.currentTime) buffered.value = el.buffered.end(i)
-  }
-}
 function ready() {
   const el = video.value
   if (!el) return
   measure()
-  const resume = retryPosition ?? position(ep.value)
-  retryPosition = undefined
-  if (resume >= .5 && resume < length.value - .25) {
+  buffer()
+  // A seek at loadedmetadata can abort the browser's in-flight cache
+  // revalidation. Let the first playable data settle, then seek once.
+  if (!(pendingResume >= .5 && pendingResume < length.value - .25)) pendingResume = undefined
+  resuming.value = pendingResume != null
+  applyRate()
+}
+function canPlay() {
+  const el = video.value
+  if (!el || changing || disposed || problem.value) return
+  buffer()
+  if (pendingResume != null) {
+    const resume = pendingResume
+    pendingResume = undefined
     try {
       el.currentTime = resume
       time.value = resume
-      flash('已接着上次的 ' + elapsed(resume) + ' 播放')
+      if (el.seeking) return
     } catch { flash('暂不能跳转，已从头播放') }
+    resuming.value = false
   }
-  applyRate()
+  waiting.value = false
 }
 function started() {
   if (leaving.value) { video.value?.pause(); return }
+  if (disposed || changing || !video.value || video.value.seeking || video.value.paused) return
   playing.value = true
   dirty = true
   finished.value = false
@@ -285,10 +303,16 @@ function started() {
 }
 function paused() {
   loop.cancel()
-  if (disposed || changing || !video.value) return
+  const el = video.value
+  if (disposed || changing || !el) return
   playing.value = false
   waiting.value = false
-  if (!video.value.ended && !problem.value) save()
+  if (!el.ended && !problem.value) {
+    // play() can promote a metadata-only preload to a continuous read.
+    // Restore the hint on pause without unloading the current frame.
+    if (el.paused && el.networkState === el.NETWORK_LOADING) el.preload = 'metadata'
+    save()
+  }
 }
 function ended() {
   if (disposed || changing || leaving.value || loop.repeatAtEnd()) return
@@ -302,6 +326,8 @@ function ended() {
 }
 function failed() {
   if (disposed || changing) return
+  resuming.value = false
+  track.cancel()
   const code = video.value?.error?.code
   if (code === 1) return
   loop.clear()
@@ -313,7 +339,8 @@ function failed() {
 }
 function tick() {
   const el = video.value
-  if (disposed || changing || leaving.value || !el || problem.value) return
+  // load() can queue an empty timeupdate at 0 before metadata arrives.
+  if (disposed || changing || leaving.value || !el?.readyState || resuming.value || problem.value) return
   time.value = el.currentTime
   if (el.paused || el.ended || el.seeking) return
   if (looping.value && el.currentTime >= until.value) { loop.schedule(); return }
@@ -324,14 +351,23 @@ function seeked() {
   if (disposed || changing || leaving.value || !video.value) return
   buffer()
   time.value = video.value.currentTime
+  if (resuming.value) {
+    resuming.value = false
+    flash('已回到 ' + elapsed(time.value))
+  }
   if (video.value.paused) {
     waiting.value = false
+    video.value.preload = 'metadata'
     save()
+  } else if (!video.value.ended && video.value.readyState >= 3) {
+    // WebKit may deliver its only playing event during the resume seek.
+    // Reconcile the controls with the actual element once that seek settles.
+    started()
   } else loop.schedule()
 }
 function save(done = false) {
   const el = video.value
-  if (disposed || changing || leaving.value || !dirty || !el || !length.value || props.series.sample) return
+  if (disposed || changing || leaving.value || !dirty || !el?.readyState || resuming.value || !length.value || props.series.sample) return
   const current = done ? length.value : el.currentTime
   if (!Number.isFinite(current)) return
   dirty = false
@@ -340,15 +376,16 @@ function save(done = false) {
     position: Math.min(length.value, Math.max(0, current)), duration: length.value, finished: done
   })
 }
-function previewPoint(event) {
-  if (event.pointerType === 'touch') return
-  const rect = event.currentTarget.getBoundingClientRect()
-  point.value = percent(event.clientX - rect.left, rect.width)
-}
 function jump(value) {
   if (leaving.value || !video.value || !length.value || problem.value) return
+  resuming.value = false
   finished.value = false
   const desired = Math.min(length.value, Math.max(0, value))
+  if (!video.value.readyState) {
+    pendingResume = time.value = desired
+    return
+  }
+  pendingResume = undefined
   try {
     loop.seeking(desired)
     video.value.currentTime = desired
@@ -358,7 +395,7 @@ function jump(value) {
 }
 async function play() {
   const el = video.value
-  if (!el || disposed || changing || leaving.value) return
+  if (!el || disposed || changing || leaving.value || !permitted.value) return
   if (!stream.value) { problem.value = '播放地址不可用。'; waiting.value = false; return }
   try {
     await el.play()
@@ -431,6 +468,7 @@ async function picture() {
   } catch { flash('浏览器未允许画中画') }
 }
 function release() {
+  network.reset()
   const el = video.value
   if (!el) return
   if (document.pictureInPictureElement === el) document.exitPictureInPicture().catch(() => {})
@@ -438,20 +476,21 @@ function release() {
   el.removeAttribute('src')
   el.load()
 }
-function switchTo(item, force = false) {
+function switchTo(item) {
   if (disposed || changing || leaving.value || !item) return
-  if (!force && item.id === ep.value.id) return toggle()
+  if (item.id === ep.value.id) return toggle()
   save()
-  retryPosition = force ? (video.value?.currentTime || time.value || retryPosition) : undefined
+  pendingResume = position(item)
+  resuming.value = false
+  track.reset()
   loop.clear()
   changing = true
   release()
-  if (force) attempt.value++
   subtitleOpen.value = hasSubtitles.value = chapterOpen.value = false
   cueText.value = ''
   selected.value = item.id
   emit('change', item.id)
-  time.value = buffered.value = 0
+  time.value = 0
   length.value = duration(item)
   dirty = false
   playing.value = finished.value = false
@@ -459,10 +498,29 @@ function switchTo(item, force = false) {
   problem.value = cue.value = ''
   nextTick(prepare)
 }
-function retry() { switchTo(ep.value, true) }
-function prepare() {
+// A reconnect is still the same episode. Retain the media element, its
+// local text tracks, playback settings and A/B markers.
+function retry() {
+  const el = video.value
+  if (!el || disposed || changing || leaving.value) return
+  pendingResume ??= el.currentTime || time.value
+  changing = true
+  dirty = playing.value = finished.value = resuming.value = false
+  problem.value = cue.value = ''
+  waiting.value = true
+  attempt.value++
+  loop.cancel()
+  track.reset()
+  network.reset()
+  if (!permitted.value) el.removeAttribute('src')
+  el.load()
+  nextTick(prepare)
+}
+async function prepare() {
   if (disposed || !video.value) return
   changing = false
+  if (!permitted.value && !await network.authorize()) return
+  if (changing || disposed || !video.value) return
   lastCheckpoint = Date.now()
   video.value.volume = volume.value
   video.value.muted = muted.value
@@ -494,6 +552,7 @@ function quiesce() {
   if (leaving.value || disposed) return
   const el = video.value
   pausedForNavigation = el && !el.paused && !el.ended ? el : null
+  track.cancel()
   loop.cancel()
   el?.pause()
   save()
@@ -506,7 +565,7 @@ function thaw() {
   pausedForNavigation = null
 }
 defineExpose({ checkpoint, quiesce, thaw })
-function visibility() { if (document.hidden) save() }
+function visibility() { if (document.hidden) { track.cancel(); save() } }
 onMounted(() => {
   document.addEventListener('enterpictureinpicture', updatePip, true)
   document.addEventListener('leavepictureinpicture', updatePip, true)
